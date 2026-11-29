@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use MeetingOS, please cite it as below."
+title: "MeetingOS: evidence-first meeting memory"
+type: software
+authors:
+  - family-names: Saduakassov
+    given-names: Ayanbergen
+repository-code: "https://github.com/AyanbergenSaduakassov07/MeetingOS"
+license: MIT
+version: 0.2.0
+date-released: 2026-11-10
+keywords: [meeting-intelligence, transcription, llm, retrieval-augmented-generation, kazakh, mcp]

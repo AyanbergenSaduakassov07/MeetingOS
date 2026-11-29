@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/AyanbergenSaduakassov07/MeetingOS/discussions
+    about: Ask how to set something up or share an idea.
+  - name: Report a vulnerability
+    url: https://github.com/AyanbergenSaduakassov07/MeetingOS/security/advisories/new
+    about: Report security problems privately.

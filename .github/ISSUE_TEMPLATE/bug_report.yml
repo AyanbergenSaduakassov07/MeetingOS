@@ -1,0 +1,44 @@
+name: Bug report
+description: Something is broken or behaves differently from the docs.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Thanks for reporting. Please don't paste real meeting content or API keys. Security problems go to the Security tab, not here."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: "1. npm run demo\n2. Open the clinic meeting\n3. ..."
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options: [Upload / transcription, Extraction / verification, Copilot, Live captions, Follow-ups / registers, MCP, Docker / setup, UI / i18n, Other]
+    validations:
+      required: true
+  - type: input
+    id: providers
+    attributes:
+      label: Providers
+      description: AI_PROVIDER and TRANSCRIPTION_PROVIDER from your .env
+      placeholder: "anthropic + faster_whisper"
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "macOS 15, Python 3.13, commit abc1234"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text
