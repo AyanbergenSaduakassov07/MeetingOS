@@ -54,10 +54,10 @@ Ranked by how much a customer would notice. None of these are scheduled yet.
 ### Copilot, next steps toward a modern AI chat
 
 - [x] Stream the answer token by token, with a Stop button (`POST /api/meetings/{id}/ask/stream`, NDJSON). The free model still thinks silently first, so the dots stay until it starts writing
-- [ ] Inline citation markers `[1]` in the answer text, linked to the source cards
+- [x] Inline citation markers `[1]` in the answer text, linked to the source cards
 - [ ] Follow-up questions keep context (today every question is answered alone)
 - [ ] Keep the conversation per meeting across reloads; copy the whole thread as Markdown
-- [ ] Copilot on small screens: hidden below 1024 px today; open it as a bottom sheet or full-screen view
+- [x] Copilot fills the meeting view on small screens and keeps the audio player available
 - [x] Org-wide copilot page at `/copilot`; says "nothing is searchable yet" instead of "not discussed" when no records are indexed. Not streamed yet
 - [ ] Suggested follow-ups generated from the answer, not only the three fixed starters
 

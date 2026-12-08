@@ -461,6 +461,39 @@ async def test_empty_model_reply_is_an_error_not_an_unsupported_answer(db, meeti
 
 
 @pytest.mark.asyncio
+async def test_inline_citations_follow_validated_source_cards(db, meeting) -> None:
+    sponsor = segment_id(db, meeting, 3)
+    parts = segment_id(db, meeting, 4)
+    llm = FakeLLM(
+        reply(
+            "Sponsor money is pending [[2]]; parts will ship in two weeks [[4]]. "
+            "Again [[3]]. Unverified [[1]] [[99]]. A quoted label: [2024].",
+            ["not-retrieved", sponsor, sponsor, parts],
+        )
+    )
+
+    result = await copilot.answer_question(
+        meeting.id, "Sponsor and parts?", db=db, provider=llm, embedder=NoCreditsEmbedder()
+    )
+
+    assert [citation.segment_id for citation in result.citations] == [sponsor, parts]
+    assert result.answer == (
+        "Sponsor money is pending [1]; parts will ship in two weeks [2]. Again [1]. Unverified. A quoted label: [2024]."
+    )
+
+
+@pytest.mark.asyncio
+async def test_inline_segment_ids_are_replaced_with_validated_card_numbers(db, meeting) -> None:
+    sponsor = segment_id(db, meeting, 3)
+    unknown = "00000000-0000-0000-0000-000000000000"
+    llm = FakeLLM(reply(f"The sponsor money is pending [[{sponsor}]]. Unverified [[{unknown}]].", [sponsor]))
+
+    result = await copilot.answer_question(meeting.id, "Sponsor?", db=db, provider=llm, embedder=NoCreditsEmbedder())
+
+    assert result.answer == "The sponsor money is pending [1]. Unverified."
+
+
+@pytest.mark.asyncio
 async def test_ids_written_inline_in_prose_still_count_as_citations(db, meeting):
     """Seen live: on a Kazakh question about a Russian meeting the model wrote prose with ids inline."""
     cited = segment_id(db, meeting, 3)
@@ -501,7 +534,7 @@ class StreamingLLM(FakeLLM):
 @pytest.mark.asyncio
 async def test_streamed_answer_grows_as_plain_text_then_ends_with_the_grounded_answer(db, meeting):
     cited = segment_id(db, meeting, 3)
-    reply = json.dumps({"answer": 'Priya said "not yet".\nSponsor money is late.', "segment_ids": [cited]})
+    reply = json.dumps({"answer": f'Priya said "not yet".\nSponsor money is late [[{cited}]].', "segment_ids": [cited]})
 
     events = [
         event
@@ -513,8 +546,10 @@ async def test_streamed_answer_grows_as_plain_text_then_ends_with_the_grounded_a
     *partials, final = events
     assert partials, "the answer must arrive in pieces"
     assert all(isinstance(text, str) and "{" not in text and "segment_ids" not in text for text in partials)
+    assert all("[[" not in text for text in partials)
     assert partials[-1] == 'Priya said "not yet".\nSponsor money is late.'
     assert isinstance(final, copilot.CopilotAnswer)
+    assert final.answer == 'Priya said "not yet".\nSponsor money is late [1].'
     assert [citation.segment_id for citation in final.citations] == [cited]
 
 

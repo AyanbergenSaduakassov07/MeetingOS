@@ -10,7 +10,7 @@ import {
   Sparkles,
   Square,
 } from 'lucide-react';
-import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type AskResponse, api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -305,6 +305,11 @@ function Partial({ text, stopped }: { text: string; stopped?: boolean }) {
 function Answer({ response }: { response: AskResponse }) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
+  const sourcePrefix = useId();
+  const sourceIds = response.citations.map((_, index) => `${sourcePrefix}-source-${index + 1}`);
+  const hasPlacedSources = Array.from(response.answer.matchAll(SOURCE_REFERENCE)).some(
+    ([, number]) => sourceIds[Number(number) - 1] !== undefined,
+  );
 
   if (response.not_discussed) {
     return (
@@ -340,7 +345,9 @@ function Answer({ response }: { response: AskResponse }) {
             {response.citations.map((citation, index) => (
               <li
                 key={citation.segment_id}
-                className="w-44 shrink-0 rounded-lg border border-border bg-background p-2"
+                id={sourceIds[index]}
+                tabIndex={-1}
+                className="w-44 shrink-0 rounded-lg border border-border bg-background p-2 focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <div className="flex items-center gap-1.5">
                   <span className="flex size-4 items-center justify-center rounded-full bg-muted text-[10px] font-semibold tabular-nums">
@@ -372,7 +379,13 @@ function Answer({ response }: { response: AskResponse }) {
         className={cn('space-y-2 text-sm leading-relaxed', response.unsupported && 'opacity-80')}
         data-testid="copilot-answer"
       >
-        <RichText text={response.answer} />
+        <RichText text={response.answer} sourceIds={sourceIds} />
+        {!hasPlacedSources && sourceIds.length > 0 && (
+          <p>
+            {t('copilot.citations')}{' '}
+            {linkSources(sourceIds.map((_, index) => `[${index + 1}]`).join(' '), sourceIds)}
+          </p>
+        )}
       </div>
 
       <button
@@ -392,17 +405,50 @@ function Answer({ response }: { response: AskResponse }) {
 }
 
 const LIST_ITEM = /^\s*(?:[-*•]|\d+[.)])\s+/;
+const SOURCE_REFERENCE = /\[([1-9]\d*)\]/g;
 
-/** **bold** only; built as React nodes, never as HTML, so model text cannot inject markup. */
-function inline(text: string): ReactNode[] {
-  return text.split(/\*\*(.+?)\*\*/g).map((part, index) =>
-    // biome-ignore lint/suspicious/noArrayIndexKey: static split of one string
-    index % 2 ? <strong key={index}>{part}</strong> : <Fragment key={index}>{part}</Fragment>,
-  );
+function linkSources(text: string, sourceIds: readonly string[]): ReactNode {
+  if (sourceIds.length === 0) return text;
+  const nodes: ReactNode[] = [];
+  let end = 0;
+  for (const match of text.matchAll(SOURCE_REFERENCE)) {
+    const id = sourceIds[Number(match[1]) - 1];
+    if (!id) continue;
+    nodes.push(
+      text.slice(end, match.index),
+      <a
+        key={`${id}-${match.index}`}
+        href={`#${id}`}
+        className="font-medium text-foreground underline underline-offset-2"
+      >
+        {match[0]}
+      </a>,
+    );
+    end = match.index + match[0].length;
+  }
+  nodes.push(text.slice(end));
+  return nodes;
+}
+
+/** Build React nodes so answer text remains escaped. */
+function inline(text: string, sourceIds: readonly string[]): ReactNode[] {
+  return text.split(/\*\*(.+?)\*\*/g).map((part, index) => {
+    const Tag = index % 2 ? 'strong' : Fragment;
+    return (
+      // biome-ignore lint/suspicious/noArrayIndexKey: static split of one string.
+      <Tag key={index}>{linkSources(part, sourceIds)}</Tag>
+    );
+  });
 }
 
 /** Paragraphs and bullet/numbered lists: the subset of Markdown models actually emit in answers. */
-export function RichText({ text }: { text: string }) {
+export function RichText({
+  text,
+  sourceIds = [],
+}: {
+  text: string;
+  sourceIds?: readonly string[];
+}) {
   const blocks: ReactNode[] = [];
   let list: { ordered: boolean; items: string[] } | null = null;
   const flush = () => {
@@ -415,7 +461,7 @@ export function RichText({ text }: { text: string }) {
       >
         {list.items.map((item, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: static list from one string
-          <li key={index}>{inline(item)}</li>
+          <li key={index}>{inline(item, sourceIds)}</li>
         ))}
       </Tag>,
     );
@@ -429,7 +475,7 @@ export function RichText({ text }: { text: string }) {
       list.items.push(line.replace(LIST_ITEM, ''));
     } else {
       flush();
-      if (line.trim()) blocks.push(<p key={blocks.length}>{inline(line)}</p>);
+      if (line.trim()) blocks.push(<p key={blocks.length}>{inline(line, sourceIds)}</p>);
     }
   }
   flush();

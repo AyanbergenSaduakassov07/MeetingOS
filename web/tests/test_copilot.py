@@ -12,7 +12,7 @@ import json
 import sys
 from pathlib import Path
 
-from playwright.sync_api import expect, sync_playwright
+from playwright.sync_api import Page, expect, sync_playwright
 
 BASE = "http://127.0.0.1:5173"
 SHOTS = Path(__file__).parent / "screenshots"
@@ -60,21 +60,23 @@ def test_cited_answer_renders_with_clickable_timestamp(page) -> None:
 
     segments = page.request.get(f"{BASE}/api/meetings/{meeting_id}/transcript").json()
     sponsor = next(s for s in segments if "money has not cleared" in s["text"])
+    parts = next(s for s in segments if "they take two weeks" in s["text"])
 
     stub_ask(
         page,
         {
             "meeting_id": meeting_id,
             "question": "What did Priya say about the sponsor?",
-            "answer": "The sponsor agreed verbally but the money has not cleared, and parts are ordered in two weeks.",
+            "answer": "The sponsor agreed verbally but **the money has not cleared [2]**. Parts take two weeks [1].",
             "citations": [
                 {
-                    "segment_id": sponsor["id"],
-                    "start_ms": sponsor["start_ms"],
-                    "end_ms": sponsor["end_ms"],
-                    "speaker_label": sponsor["speaker_label"],
-                    "text": sponsor["text"],
+                    "segment_id": source["id"],
+                    "start_ms": source["start_ms"],
+                    "end_ms": source["end_ms"],
+                    "speaker_label": source["speaker_label"],
+                    "text": source["text"],
                 }
+                for source in (parts, sponsor)
             ],
             "not_discussed": False,
             "unsupported": False,
@@ -98,9 +100,16 @@ def test_cited_answer_renders_with_clickable_timestamp(page) -> None:
     print(f"  ✓ answered from 3 of {len(segments)} segments")
 
     # The citation is the same clickable-timestamp component as an item card.
-    citation = page.locator(
-        '[data-role="assistant"] [data-testid="citation-time"]'
-    ).first
+    reference = answer.get_by_role("link", name="[2]", exact=True)
+    expect(reference).to_be_visible()
+    target = reference.get_attribute("href")
+    assert target is not None
+    assert target.startswith("#")
+    reference.click()
+    source_card = page.locator(f'[id="{target[1:]}"]')
+    expect(source_card).to_be_focused()
+    expect(source_card).to_contain_text(sponsor["text"])
+    citation = source_card.get_by_test_id("citation-time")
     expect(citation).to_be_visible()
     target_ms = int(citation.get_attribute("data-ms"))
     assert target_ms == sponsor["start_ms"]
@@ -190,23 +199,74 @@ def test_ungrounded_answer_is_flagged(page) -> None:
     print("  ✓ ungrounded answer visibly flagged")
 
 
+def test_answer_without_inline_placement_still_links_its_sources(page: Page) -> None:
+    meeting_id = completed_meeting_id(page)
+    page.goto(f"{BASE}/meetings/{meeting_id}")
+    transcript = page.request.get(f"{BASE}/api/meetings/{meeting_id}/transcript").json()
+    source = transcript[0]
+    stub_ask(
+        page,
+        {
+            "meeting_id": meeting_id,
+            "question": "How did the meeting start?",
+            "answer": "The meeting opened with the agenda.",
+            "citations": [{"segment_id": source["id"], **source}],
+            "not_discussed": False,
+            "unsupported": False,
+            "segments_considered": len(transcript),
+            "segments_retrieved": 1,
+        },
+    )
+
+    ask(page, "How did the meeting start?")
+    answer = page.get_by_test_id("copilot-answer")
+    expect(answer.get_by_role("link", name="[1]", exact=True)).to_be_visible()
+
+
+def test_mobile_ask_fills_meeting_view_and_restores_focus(page: Page) -> None:
+    meeting_id = completed_meeting_id(page)
+    page.set_viewport_size({"width": 390, "height": 844})
+    page.goto(f"{BASE}/meetings/{meeting_id}")
+    trigger = page.get_by_test_id("open-ask")
+    trigger.click()
+
+    pane = page.get_by_test_id("record-pane")
+    expect(pane.get_by_test_id("copilot-input")).to_be_visible()
+    pane_bounds = pane.bounding_box()
+    meeting_bounds = page.get_by_test_id("meeting-detail").bounding_box()
+    assert pane_bounds is not None
+    assert meeting_bounds is not None
+    assert abs(pane_bounds["width"] - meeting_bounds["width"]) < 2
+    expect(page.get_by_test_id("record-scroll")).to_be_hidden()
+
+    close = pane.get_by_test_id("hide-record-pane")
+    expect(close).to_be_focused()
+    close.click()
+    expect(pane).to_be_hidden()
+    expect(trigger).to_be_focused()
+
+
 def main() -> int:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
-        page = browser.new_page(viewport={"width": 1440, "height": 900})
         failures = []
         try:
             for test in (
                 test_cited_answer_renders_with_clickable_timestamp,
                 test_unanswerable_question_says_not_discussed,
                 test_ungrounded_answer_is_flagged,
+                test_answer_without_inline_placement_still_links_its_sources,
+                test_mobile_ask_fills_meeting_view_and_restores_focus,
             ):
                 print(f"\n{test.__name__}")
+                page = browser.new_page(viewport={"width": 1440, "height": 900})
                 try:
                     test(page)
                 except Exception as exc:  # noqa: BLE001 - reported below, not swallowed
                     failures.append(f"{test.__name__}: {exc}")
                     print(f"  ✗ {exc}")
+                finally:
+                    page.close()
         finally:
             browser.close()
 

@@ -11,6 +11,7 @@ import { Button } from './ui/button';
 export type RecordPaneMode = 'transcript' | 'ask';
 
 const PANE_KEY = 'meetingos:record-pane';
+const NARROW_PANE = '(max-width: 1023px)';
 const MIN_WIDTH = 248;
 const MAX_WIDTH = 480;
 
@@ -21,7 +22,7 @@ function readPaneHidden() {
   } catch {
     // Storage blocked: use the width default.
   }
-  return window.matchMedia('(max-width: 1023px)').matches;
+  return window.matchMedia(NARROW_PANE).matches;
 }
 
 export function useRecordPane() {
@@ -188,6 +189,13 @@ export function MeetingRecordPane({
   const { t } = useTranslation();
   const [width, setWidth] = useState(280);
   const showsTranscript = pane.mode === 'transcript';
+  const closeButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!pane.isHidden && !showsTranscript && window.matchMedia(NARROW_PANE).matches) {
+      closeButton.current?.focus({ preventScroll: true });
+    }
+  }, [pane.isHidden, showsTranscript]);
 
   return (
     <aside
@@ -197,6 +205,7 @@ export function MeetingRecordPane({
       style={{ '--record-pane-width': `${width}px` } as CSSProperties}
       className={cn(
         'absolute inset-y-0 right-0 z-20 w-(--record-pane-width) max-w-full shrink-0 flex-col border-l border-border bg-card lg:relative',
+        !showsTranscript && 'max-lg:w-full max-lg:border-l-0',
         pane.isHidden ? 'hidden' : 'flex',
       )}
     >
@@ -216,6 +225,7 @@ export function MeetingRecordPane({
           </Button>
         ))}
         <Button
+          ref={closeButton}
           type="button"
           variant="ghost"
           size="icon"

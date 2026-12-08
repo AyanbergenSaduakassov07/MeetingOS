@@ -193,6 +193,7 @@ function RecordHeader({
   pane,
   hasSidebar,
   transcriptButton,
+  askButton,
   children,
 }: {
   data: MeetingData;
@@ -200,6 +201,7 @@ function RecordHeader({
   pane: ReturnType<typeof useRecordPane>;
   hasSidebar: boolean;
   transcriptButton: RefObject<HTMLButtonElement>;
+  askButton: RefObject<HTMLButtonElement>;
   children: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -264,6 +266,7 @@ function RecordHeader({
           {t('tabs.transcript')}
         </Button>
         <Button
+          ref={askButton}
           type="button"
           size="sm"
           variant="outline"
@@ -431,6 +434,7 @@ function MeetingRecord({
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const pane = useRecordPane();
   const transcriptButton = useRef<HTMLButtonElement>(null);
+  const askButton = useRef<HTMLButtonElement>(null);
 
   const minutes = useQuery({
     queryKey: ['minutes', data.id],
@@ -473,7 +477,10 @@ function MeetingRecord({
     <div className="flex h-full flex-col" data-testid="meeting-detail">
       <div className="relative flex min-h-0 flex-1">
         <div
-          className="flex min-w-0 flex-1 overflow-y-auto scroll-pt-4"
+          className={cn(
+            'flex min-w-0 flex-1 overflow-y-auto scroll-pt-4',
+            !pane.isHidden && pane.mode === 'ask' && 'max-lg:hidden',
+          )}
           data-testid="record-scroll"
         >
           {showOutline && <RecordOutline sections={sections} />}
@@ -484,6 +491,7 @@ function MeetingRecord({
               pane={pane}
               hasSidebar={showOutline}
               transcriptButton={transcriptButton}
+              askButton={askButton}
             >
               {data.status === 'completed' && (
                 <MinutesDialog
@@ -525,7 +533,8 @@ function MeetingRecord({
           pane={pane}
           onHide={() => {
             pane.hide();
-            transcriptButton.current?.focus({ preventScroll: true });
+            const trigger = pane.mode === 'ask' ? askButton : transcriptButton;
+            requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
           }}
         />
       </div>
