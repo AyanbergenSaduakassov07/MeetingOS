@@ -8,9 +8,11 @@ with every claim traceable to a citation —
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from backend.ai.base import Completion, ProviderConfig, Usage
 from backend.app import create_app
@@ -335,6 +337,43 @@ def test_minutes_endpoint_returns_a_cited_document(data_dir, db, org, minuted_bo
 def test_minutes_endpoint_404s_for_unknown_meeting(data_dir):
     with TestClient(create_app()) as client:
         assert client.post("/api/meetings/nope/minutes").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("has_recording_date", "has_scheduled_date"),
+    [(True, True), (False, True), (False, False)],
+    ids=["recorded", "schedule-only", "upload-only"],
+)
+def test_minutes_summary_uses_only_the_recording_date(
+    db: Session,
+    minuted_board: Meeting,
+    monkeypatch: pytest.MonkeyPatch,
+    has_recording_date: bool,
+    has_scheduled_date: bool,
+) -> None:
+    minuted_board.actual_start = datetime(2008, 5, 15, tzinfo=UTC) if has_recording_date else None
+    minuted_board.scheduled_start = datetime(2008, 5, 12, tzinfo=UTC) if has_scheduled_date else None
+    minuted_board.created_at = datetime(2026, 11, 10, tzinfo=UTC)
+    db.commit()
+    provider = FakeLLM()
+
+    with TestClient(create_app()) as client:
+        monkeypatch.setattr("backend.ai.get_llm_provider", lambda: provider)
+        response = client.post(f"/api/meetings/{minuted_board.id}/minutes", params={"summarise": True})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["summary"] == provider.reply
+    _, prompt = provider.prompts[0]
+    if has_recording_date:
+        assert body["meeting_date"].startswith("2008-05-15")
+        assert "_2008-05-15_" in prompt
+        assert "_2008-05-15_" in body["markdown"]
+    else:
+        assert body["meeting_date"] is None
+    for date in ("2008-05-12", "2026-11-10"):
+        assert date not in prompt
+        assert date not in body["markdown"]
 
 
 def test_board_template_endpoint_is_idempotent(data_dir, db, org):
