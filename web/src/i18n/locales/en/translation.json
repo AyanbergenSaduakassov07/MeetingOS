@@ -115,6 +115,7 @@
     "recorded": "Recorded",
     "segments": "Segments",
     "speakers": "Speakers",
+    "notSeparated": "not separated",
     "uploading": "Uploading…",
     "loadFailed": "Could not load this meeting.",
     "notFound": "This meeting does not exist or was deleted.",

@@ -202,6 +202,28 @@ def test_completed_report_and_citation_seek(page) -> None:
         page.set_viewport_size(viewport)
 
 
+def test_missing_speaker_labels_are_explained(page) -> None:
+    meeting_id = completed_meeting_id(page)
+
+    def remove_speaker_labels(route):
+        response = route.fetch()
+        body = response.json()
+        for segment in body:
+            segment["speaker_label"] = None
+        route.fulfill(response=response, json=body)
+
+    page.route("**/api/meetings/*/transcript", remove_speaker_labels)
+    try:
+        page.goto(f"{BASE}/meetings/{meeting_id}")
+        expect(page.locator('[data-testid="meeting-detail"]')).to_be_visible()
+        speakers = page.locator(
+            '[data-testid="meeting-detail"] dl div:has(dt:text-is("Speakers")) dd'
+        )
+        expect(speakers).to_have_text("not separated")
+    finally:
+        page.unroute("**/api/meetings/*/transcript", remove_speaker_labels)
+
+
 def test_record_pane_remembers_visibility(page) -> None:
     meeting_id = completed_meeting_id(page)
     page.goto(f"{BASE}/meetings/{meeting_id}")
@@ -307,6 +329,7 @@ def main() -> int:
                 test_upload_returns_processing,
                 test_processing_state_card,
                 test_completed_report_and_citation_seek,
+                test_missing_speaker_labels_are_explained,
                 test_record_pane_remembers_visibility,
                 test_language_toggle_switches_chrome_only,
             ):
