@@ -111,6 +111,18 @@
     "empty": "No meetings yet.",
     "emptyHint": "Upload a recording to get started.",
     "searchPlaceholder": "Search meetings…",
+    "clearSearch": "Clear search",
+    "noResults": "No meetings match your search.",
+    "sort": "Sort meetings",
+    "sortOrder": {
+      "newest": "Newest added",
+      "oldest": "Oldest added",
+      "title": "By title"
+    },
+    "pagination": "Meeting pages",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "page": "Page {{number}}",
     "duration": "Duration",
     "recorded": "Recorded",
     "segments": "Segments",

@@ -32,6 +32,13 @@ export interface MeetingSummary {
   created_at: string | null;
 }
 
+export type MeetingSort = 'newest' | 'oldest' | 'title';
+
+export interface MeetingListEntry extends MeetingSummary {
+  gist: string | null;
+  item_counts: Record<'decisions' | 'actions' | 'risks' | 'commitments', number>;
+}
+
 export interface MeetingDetail extends MeetingSummary {
   description: string | null;
   summary: string | null;
@@ -494,6 +501,13 @@ export const api = {
   logout: () => request<void>('/api/session', { method: 'DELETE' }),
 
   listMeetings: () => get<MeetingSummary[]>('/api/meetings'),
+  browseMeetings: (
+    { q, sort, offset, limit }: { q: string; sort: MeetingSort; offset: number; limit: number },
+    signal?: AbortSignal,
+  ) => {
+    const params = new URLSearchParams({ q, sort, offset: String(offset), limit: String(limit) });
+    return request<MeetingListEntry[]>(`/api/meetings?${params}`, { signal });
+  },
   getMeeting: (id: string) => get<MeetingDetail>(`/api/meetings/${id}`),
   renameMeeting: (id: string, title: string) =>
     sendJson<MeetingDetail>('PATCH', `/api/meetings/${id}`, { title }),

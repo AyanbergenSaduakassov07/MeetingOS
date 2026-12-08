@@ -34,6 +34,10 @@ def init_db() -> None:
     # has to be on for every pooled connection, not just the first.
     @event.listens_for(engine, "connect")
     def _enable_foreign_keys(dbapi_connection, _connection_record) -> None:
+        # SQLite's built-in lower() folds ASCII only.
+        dbapi_connection.create_function(
+            "unicode_casefold", 1, lambda value: value.casefold() if value is not None else None, deterministic=True
+        )
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys = ON")
         # Background ingestion and extraction write concurrently with API reads:
