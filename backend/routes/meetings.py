@@ -38,6 +38,7 @@ from ..database import (
     get_db,
 )
 from ..meetings.board import ensure_board_template, is_board_meeting, polish_minutes, render_minutes, to_markdown
+from ..meetings.catalog import MeetingSort, browse_meetings, meeting_gist
 from ..meetings.copilot import CopilotAnswer, CopilotError, answer_question, stream_answer
 from ..meetings.ingestion import schedule_processing
 from ..meetings.prepare import assemble_brief, write_brief
@@ -86,6 +87,11 @@ class MeetingSummary(BaseModel):
     actual_end: datetime | None = None
     audio_duration_seconds: float | None = None
     created_at: datetime | None = None
+
+
+class MeetingListEntry(MeetingSummary):
+    gist: str | None = None
+    item_counts: dict[str, int]
 
 
 class MeetingDetail(MeetingSummary):
@@ -380,22 +386,26 @@ async def upload_meeting(
     return meeting
 
 
-@router.get("", response_model=list[MeetingSummary])
+@router.get("", response_model=list[MeetingListEntry])
 async def list_meetings(
     db: Session = Depends(get_db),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
     meeting_status: str | None = Query(None, alias="status"),
-) -> list[Meeting]:
-    """List meetings, newest first.
-
-    Returns ``[]`` on an empty database rather than 404 — an empty collection
-    is a valid collection.
-    """
-    query = db.query(Meeting)
-    if meeting_status:
-        query = query.filter(Meeting.status == meeting_status)
-    return query.order_by(Meeting.created_at.desc()).offset(offset).limit(limit).all()
+    q: str = Query("", max_length=200, description="Search titles and summaries."),
+    sort: MeetingSort = Query("newest"),
+) -> list[MeetingListEntry]:
+    """List matching meetings, newest first by default."""
+    return [
+        MeetingListEntry(
+            **MeetingSummary.model_validate(meeting).model_dump(),
+            gist=meeting_gist(meeting.summary),
+            item_counts=counts,
+        )
+        for meeting, counts in browse_meetings(
+            db, search=q, sort=sort, meeting_status=meeting_status, limit=limit, offset=offset
+        )
+    ]
 
 
 @router.get("/{meeting_id}", response_model=MeetingDetail)

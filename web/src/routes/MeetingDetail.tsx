@@ -190,6 +190,7 @@ function ExtractionStatus({ meeting }: { meeting: MeetingData }) {
 function RecordHeader({
   data,
   segments,
+  transcriptLoaded,
   pane,
   hasSidebar,
   transcriptButton,
@@ -198,6 +199,7 @@ function RecordHeader({
 }: {
   data: MeetingData;
   segments: TranscriptSegment[];
+  transcriptLoaded: boolean;
   pane: ReturnType<typeof useRecordPane>;
   hasSidebar: boolean;
   transcriptButton: RefObject<HTMLButtonElement>;
@@ -213,7 +215,7 @@ function RecordHeader({
       data.created_at ? new Date(data.created_at).toLocaleDateString(i18n.language) : '—',
     ],
     ['meetings.duration', formatTimestamp((data.audio_duration_seconds ?? 0) * 1000)],
-    ['meetings.speakers', speakerCount || '—'],
+    ['meetings.speakers', !transcriptLoaded ? '—' : speakerCount || t('meetings.notSeparated')],
     ['consent.languageLabel', data.language ? languageName(data.language, i18n.language) : '—'],
   ] as const;
 
@@ -419,11 +421,13 @@ function MeetingRecord({
   data,
   intel,
   segments,
+  transcriptLoaded,
   showOutline,
 }: {
   data: MeetingData;
   intel: MeetingIntelligence | undefined;
   segments: TranscriptSegment[];
+  transcriptLoaded: boolean;
   showOutline: boolean;
 }) {
   const { i18n } = useTranslation();
@@ -488,6 +492,7 @@ function MeetingRecord({
             <RecordHeader
               data={data}
               segments={segments}
+              transcriptLoaded={transcriptLoaded}
               pane={pane}
               hasSidebar={showOutline}
               transcriptButton={transcriptButton}
@@ -621,6 +626,7 @@ export function MeetingDetail({ showOutline }: { showOutline: boolean }) {
       data={meeting.data}
       intel={intelligence.data}
       segments={transcript.data ?? EMPTY_TRANSCRIPT}
+      transcriptLoaded={transcript.data !== undefined}
       showOutline={showOutline}
     />
   );

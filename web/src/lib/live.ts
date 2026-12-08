@@ -10,6 +10,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from './api';
 
 const BASE = import.meta.env.VITE_API_URL ?? '';
+const CAPTURE_RETRY_MS = 1000;
+const CAPTURE_RETRIES = 5;
+const RETRYABLE_CLOSE_CODES = [1001, 1005, 1006, 1011, 1012, 1013, 1014];
 
 export interface LiveLanguage {
   code: string;
@@ -85,9 +88,26 @@ export async function startCapture(sessionId: string, source: 'mic' | 'tab'): Pr
   await ctx.audioWorklet.addModule('/pcm-worklet.js');
   const node = new AudioWorkletNode(ctx, 'pcm-downsampler');
   const wsBase = (BASE || window.location.origin).replace(/^http/, 'ws');
-  const ws = new WebSocket(`${wsBase}/api/live/sessions/${sessionId}/audio`);
-  ws.binaryType = 'arraybuffer';
+  const url = `${wsBase}/api/live/sessions/${sessionId}/audio`;
+  let retryTimer: number | undefined;
+  let retriesLeft = CAPTURE_RETRIES;
+  let ws = connect();
+
+  function connect() {
+    const socket = new WebSocket(url);
+    socket.binaryType = 'arraybuffer';
+    socket.onclose = ({ code }) => {
+      if (!RETRYABLE_CLOSE_CODES.includes(code) || retriesLeft === 0) return;
+      retriesLeft -= 1;
+      retryTimer = window.setTimeout(() => {
+        ws = connect();
+      }, CAPTURE_RETRY_MS);
+    };
+    return socket;
+  }
+
   node.port.onmessage = (e: MessageEvent<ArrayBuffer>) => {
+    // shortcut: drop frames while offline, add bounded buffering if gaps become unacceptable.
     if (ws.readyState === WebSocket.OPEN) ws.send(e.data);
   };
   ctx.createMediaStreamSource(stream).connect(node);
@@ -95,6 +115,8 @@ export async function startCapture(sessionId: string, source: 'mic' | 'tab'): Pr
   return () => {
     node.port.onmessage = null;
     for (const track of stream.getTracks()) track.stop();
+    window.clearTimeout(retryTimer);
+    ws.onclose = null;
     ws.close();
     void ctx.close();
   };

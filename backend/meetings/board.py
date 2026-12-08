@@ -226,9 +226,7 @@ def render_minutes(db: Session, meeting_id: str) -> Minutes:
     minutes = Minutes(
         meeting_id=meeting_id,
         meeting_title=meeting.title or "Untitled meeting",
-        meeting_date=(meeting.actual_start or meeting.scheduled_start or meeting.created_at).isoformat()
-        if (meeting.actual_start or meeting.scheduled_start or meeting.created_at)
-        else None,
+        meeting_date=meeting.actual_start.isoformat() if meeting.actual_start else None,
     )
 
     decisions = db.query(Decision).filter_by(meeting_id=meeting_id).all()
@@ -344,6 +342,8 @@ only job is to summarise what is there.
 Rules:
 - State only what the minutes contain. Do not add resolutions, names, figures,
   outcomes, or attendees that do not appear.
+- Use the recording date in the minutes header if present. If the header is
+  undated, omit the date the meeting took place.
 - Do not soften or omit anything recorded as a risk, a dissent, or an untraced
   item. A summary that drops the objection is worse than no summary.
 - Three or four sentences. Plain prose, no headings, no bullets."""
