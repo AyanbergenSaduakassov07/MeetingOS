@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import sys
 import time
 import wave
 from pathlib import Path
@@ -35,6 +36,7 @@ from backend.transcription.base import (
     TranscriptionError,
     TranscriptionProvider,
     TranscriptionResult,
+    merge_diarization,
 )
 
 # ── fixtures ──────────────────────────────────────────────────────────────
@@ -187,7 +189,12 @@ def test_upload_creates_meeting_with_processing_status(client, db, org, monkeypa
     response = client.post(
         "/api/meetings/upload",
         files={"file": ("club-meeting.wav", _wav_bytes(), "audio/wav")},
-        data={"title": "Club meeting", "org_id": org.id, "consent_confirmed": "true"},
+        data={
+            "title": "Club meeting",
+            "org_id": org.id,
+            "consent_confirmed": "true",
+            "attendee_names": [" Dana ", "Sam"],
+        },
     )
 
     assert response.status_code == 202, response.text
@@ -198,6 +205,7 @@ def test_upload_creates_meeting_with_processing_status(client, db, org, monkeypa
     meeting = db.query(Meeting).filter(Meeting.id == body["id"]).one()
     assert meeting.status == MeetingStatus.PROCESSING.value
     assert meeting.org_id == org.id
+    assert meeting.attendee_names == ["Dana", "Sam"]
     assert meeting.recording_path
 
     stored = config.resolve_storage_path(meeting.recording_path)
@@ -372,9 +380,116 @@ def test_successful_run_writes_segments_with_speakers_and_timestamps(db, org, da
     assert talk["SPEAKER_01"] == pytest.approx(3.0)
 
 
-def test_run_without_diarization_still_writes_segments(db, org, data_dir):
+def test_merge_diarization_uses_the_largest_positive_overlap():
+    result = TranscriptionResult(
+        segments=[TranscribedSegment(1500, 4000, "Budget"), TranscribedSegment(9000, 9500, "Unmatched")]
+    )
+    merge_diarization(result, _two_speaker_diarization())
+    assert [segment.speaker_label for segment in result.segments] == ["SPEAKER_01", None]
+
+
+def test_merge_diarization_combines_turns_from_the_same_speaker():
+    result = TranscriptionResult(segments=[TranscribedSegment(0, 4000, "One transcript segment")])
+    diarization = DiarizationResult(
+        turns=[SpeakerTurn(0, 1100, "A"), SpeakerTurn(1100, 2800, "B"), SpeakerTurn(2800, 4000, "A")]
+    )
+    merge_diarization(result, diarization)
+    assert result.segments[0].speaker_label == "A"
+
+
+@pytest.mark.parametrize(
+    ("attendees", "labels"),
+    [([], ["Speaker 1", "Speaker 2"]), (["Dana", "Sam"], ["Dana", "Sam"]), (["Dana"], ["Speaker 1", "Speaker 2"])],
+)
+def test_default_local_diarizer_persists_two_speakers(db, org, data_dir, monkeypatch, attendees, labels):
+    from backend.meetings import ingestion
+    from backend.seed_demo import write_tone_wav
+    from backend.transcription.providers.pyannote_local_provider import PyannoteLocalProvider
+
+    audio = data_dir / "two-voices.wav"
+    write_tone_wav(audio, 9000)
+    meeting = Meeting(org_id=org.id, title="Two voices", recording_path=str(audio))
+    if attendees:
+        meeting.attendee_names = attendees
+    db.add(meeting)
+    db.commit()
+
+    async def fake_diarize(self, path: Path) -> DiarizationResult:
+        assert path == audio
+        return _two_speaker_diarization()
+
+    monkeypatch.delenv("DIARIZATION_PROVIDER", raising=False)
+    monkeypatch.setattr(PyannoteLocalProvider, "diarize", fake_diarize)
+    provider = FakeTranscriber(segments=_three_segments(), supports_diarization=False)
+    asyncio.run(ingestion.process_meeting(meeting.id, provider=provider, run_segmentation=False))
+
+    db.expire_all()
+    segments = db.query(TranscriptSegment).filter_by(meeting_id=meeting.id).order_by(TranscriptSegment.sequence).all()
+    assert db.query(Speaker).filter_by(meeting_id=meeting.id).count() == 2
+    assert [segment.speaker.display_label for segment in segments] == [*labels, labels[0]]
+
+
+def test_speaker_label_becomes_record_owner_and_follows_rename(client, db, org):
+    from backend.meetings import intelligence
+
+    meeting_id = _completed_meeting(db, org)
+    speaker = Speaker(meeting_id=meeting_id, display_label="Speaker 1")
+    db.add(speaker)
+    db.flush()
+    quote = "I'll send the figures on Friday."
+    segment = TranscriptSegment(
+        meeting_id=meeting_id, speaker_id=speaker.id, sequence=0, start_ms=0, end_ms=2000, text=quote
+    )
+    db.add(segment)
+    db.commit()
+
+    class PromptProvider:
+        async def extract(self, prompt, schema, *, system):
+            assert f"Speaker 1: {quote}" in prompt
+            assert "first-person" in prompt
+            fields = dict(segment_id=segment.id, quote=quote, confidence=1.0)
+            if schema is intelligence.CommitmentList:
+                return schema(
+                    items=[intelligence.ExtractedCommitment(text=quote, committer_name="Speaker 1", **fields)]
+                )
+            if schema is intelligence.ActionItemList:
+                return schema(
+                    items=[
+                        intelligence.ExtractedActionItem(
+                            title=quote, assignee_name="Speaker 1", priority="low", **fields
+                        )
+                    ]
+                )
+            return schema(items=[])
+
+    report = asyncio.run(
+        intelligence.extract_meeting_intelligence(
+            meeting_id, provider=PromptProvider(), embedder=FakeEmbedder(), run_verification=False
+        )
+    )
+    assert report.total == 2, report.errors
+    path = f"/api/meetings/{meeting_id}"
+    endpoint = f"{path}/speakers/{speaker.id}"
+    assert client.get(f"{path}/intelligence").json()["commitments"][0]["owner_name"] == "Speaker 1"
+    assert client.patch(endpoint, params={"org_id": "another-org"}, json={"display_label": "Dana"}).status_code == 404
+    assert client.patch(endpoint, params={"org_id": org.id}, json={"display_label": "   "}).status_code == 422
+    assert client.patch(endpoint, params={"org_id": org.id}, json={"display_label": " Dana "}).status_code == 200
+    assert client.get(f"{path}/transcript").json()[0]["speaker_label"] == "Dana"
+    assert client.get(f"{path}/transcript").json()[0]["speaker_id"] == speaker.id
+    items = client.get(f"{path}/intelligence").json()
+    assert items["commitments"][0]["owner_name"] == items["action_items"][0]["owner_name"] == "Dana"
+
+
+@pytest.mark.parametrize("mode", ["off", "pyannote_local"])
+def test_run_without_diarization_still_writes_segments(db, org, data_dir, monkeypatch, mode):
     """A provider that cannot diarize yields unattributed segments, not a failure."""
     from backend.meetings import ingestion
+    from backend.transcription import reset_providers
+
+    reset_providers()
+    monkeypatch.setenv("DIARIZATION_PROVIDER", mode)
+    monkeypatch.setenv("HUGGINGFACE_TOKEN", "fixture-token")
+    monkeypatch.setitem(sys.modules, "pyannote.audio", None)
 
     audio = data_dir / "recordings" / "solo.wav"
     audio.parent.mkdir(parents=True, exist_ok=True)
@@ -395,6 +510,7 @@ def test_run_without_diarization_still_writes_segments(db, org, data_dir):
     assert len(segments) == 3
     assert all(s.speaker_id is None for s in segments)
     assert db.query(Speaker).filter_by(meeting_id=meeting_id).count() == 0
+    reset_providers()
 
 
 def test_diarization_failure_does_not_fail_the_meeting(db, org, data_dir):

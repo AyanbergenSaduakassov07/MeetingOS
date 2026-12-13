@@ -20,7 +20,7 @@ import logging
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 logger = logging.getLogger(__name__)
 
@@ -117,6 +117,12 @@ class DiarizationResult:
     raw: dict[str, Any] = field(default_factory=dict)
 
 
+class Diarizer(Protocol):
+    async def diarize(self, audio_path: Path) -> DiarizationResult:
+        """Return speaker turns, or an empty result when unavailable."""
+        ...
+
+
 class TranscriptionProvider(ABC):
     """Interface every speech provider implements."""
 
@@ -185,21 +191,20 @@ def merge_diarization(
     """Attach speaker labels to segments by maximum time overlap.
 
     Used when transcription and diarization come from different providers.
-    A segment takes the label of the turn it overlaps most; segments with no
+    A segment takes the speaker whose turns overlap it longest in total; segments with no
     overlapping turn keep ``speaker_label = None`` rather than being guessed at.
     """
     if not diarization.turns:
         return result
 
     for segment in result.segments:
-        best_label: str | None = None
-        best_overlap = 0
+        # Sum per speaker: a speaker split into several turns still wins over one longer interjection.
+        totals: dict[str, int] = {}
         for turn in diarization.turns:
             overlap = min(segment.end_ms, turn.end_ms) - max(segment.start_ms, turn.start_ms)
-            if overlap > best_overlap:
-                best_overlap = overlap
-                best_label = turn.speaker_label
-        if best_label is not None:
-            segment.speaker_label = best_label
+            if overlap > 0:
+                totals[turn.speaker_label] = totals.get(turn.speaker_label, 0) + overlap
+        if totals:
+            segment.speaker_label = max(totals, key=totals.__getitem__)
 
     return result

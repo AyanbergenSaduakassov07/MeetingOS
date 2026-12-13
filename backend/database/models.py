@@ -266,6 +266,7 @@ class Meeting(Base):
     status = Column(String, nullable=False, default=MeetingStatus.SCHEDULED.value, index=True)
     source = Column(String, nullable=False, default=MeetingSource.UPLOAD.value)
     external_id = Column(String, nullable=True)  # Zoom/Meet/Teams conference id
+    attendee_names = Column(JSON, nullable=True)  # Optional names in first-speaking order.
 
     recording_path = Column(String, nullable=True)
     audio_duration_seconds = Column(Float, nullable=True)
@@ -422,6 +423,7 @@ class Evidence(Base):
     id = Column(String, primary_key=True, default=_uuid)
     org_id = Column(String, ForeignKey("organizations.id"), nullable=True, index=True)
     meeting_id = Column(String, ForeignKey("meetings.id"), nullable=True, index=True)
+    owner_speaker_id = Column(String, ForeignKey("speakers.id", ondelete="SET NULL"), nullable=True)
 
     # What is being asserted. Denormalised from the owning item so Evidence can
     # be searched and embedded without joining back to four different tables.
@@ -444,6 +446,7 @@ class Evidence(Base):
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
     meeting = relationship("Meeting")
+    owner_speaker = relationship("Speaker")
     citations = relationship(
         "EvidenceCitation",
         back_populates="evidence",

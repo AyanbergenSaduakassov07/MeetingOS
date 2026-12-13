@@ -149,6 +149,10 @@
     "hidePane": "Hide pane",
     "resizePane": "Resize pane",
     "transcriptEmpty": "No transcript segments.",
+    "renameSpeaker": "Rename speaker {{name}}",
+    "renameSpeakerDetail": "The new name will appear in the transcript and records attributed to this speaker.",
+    "speakerName": "Speaker name",
+    "ownedBy": "Owner: {{name}}",
     "pipeline": "Processing steps",
     "step": {
       "queued": "Queued",

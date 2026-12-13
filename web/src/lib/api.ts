@@ -57,6 +57,7 @@ export interface ExtractedItem {
   status: string | null;
   severity: string | null;
   priority: string | null;
+  owner_name?: string | null;
   source_segment_id: string | null;
   source_segment_text: string | null;
   source_start_ms: number | null;
@@ -315,6 +316,7 @@ export interface TranscriptSegment {
   sequence: number;
   start_ms: number;
   end_ms: number;
+  speaker_id: string | null;
   speaker_label: string | null;
   text: string;
 }
@@ -514,6 +516,12 @@ export const api = {
   deleteMeeting: (id: string) => request<void>(`/api/meetings/${id}`, { method: 'DELETE' }),
   getIntelligence: (id: string) => get<MeetingIntelligence>(`/api/meetings/${id}/intelligence`),
   getTranscript: (id: string) => get<TranscriptSegment[]>(`/api/meetings/${id}/transcript`),
+  renameSpeaker: (meetingId: string, orgId: string, speakerId: string, displayLabel: string) =>
+    sendJson<{ display_label: string }>(
+      'PATCH',
+      `/api/meetings/${meetingId}/speakers/${speakerId}?${new URLSearchParams({ org_id: orgId })}`,
+      { display_label: displayLabel },
+    ),
   audioUrl: (id: string) => `${BASE}/api/meetings/${id}/audio`,
   getDashboard: (periodDays = 90) => get<Dashboard>(`/api/dashboard?period_days=${periodDays}`),
   getPrivacy: () => get<Privacy>('/api/privacy'),

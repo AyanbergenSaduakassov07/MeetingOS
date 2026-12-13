@@ -191,6 +191,11 @@ export function ItemCard({
           item.title
         )}
       </h3>
+      {item.owner_name && (
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t('record.ownedBy', { name: item.owner_name })}
+        </p>
+      )}
       {item.description && (
         <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{item.description}</p>
       )}

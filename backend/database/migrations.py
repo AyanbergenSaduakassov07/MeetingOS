@@ -48,6 +48,15 @@ def run_migrations(engine) -> None:
     _migrate_documents(engine, inspector, tables)
     _migrate_provider_calls(engine, inspector, tables)
     _migrate_live(engine, inspector)
+    _ensure_column(engine, inspector, tables, "meetings", "attendee_names", "attendee_names JSON")
+    _ensure_column(
+        engine,
+        inspector,
+        tables,
+        "evidence",
+        "owner_speaker_id",
+        "owner_speaker_id VARCHAR REFERENCES speakers(id) ON DELETE SET NULL",
+    )
 
 
 # -- helpers ---------------------------------------------------------------
