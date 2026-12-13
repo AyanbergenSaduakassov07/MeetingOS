@@ -357,11 +357,17 @@ def _persist(
         confidence=item.confidence,
         verification_status=status,
     )
-    if cited:
-        segment = db.query(TranscriptSegment).filter_by(id=cited).first()
-        if segment is not None:
-            evidence.cite(segment)
+    segment = db.query(TranscriptSegment).filter_by(id=cited).first() if cited else None
+    if segment is not None:
+        evidence.cite(segment)
     db.add(evidence)
+
+    def owner(name: str | None):
+        # Only the cited line's speaker, or someone named in the quote, can own the record.
+        match = find_owner_speaker(db, meeting, name) if segment is not None else None
+        if match is None or match.id == segment.speaker_id:
+            return match
+        return match if match.display_label.casefold() in (item.quote or "").casefold() else None
 
     common = {
         "org_id": meeting.org_id,
@@ -380,7 +386,7 @@ def _persist(
             )
         )
     elif kind == "action_item":
-        evidence.owner_speaker = find_owner_speaker(db, meeting, item.assignee_name) if cited else None
+        evidence.owner_speaker = owner(item.assignee_name)
         assignee = _resolve_user(db, meeting.org_id, item.assignee_name)
         description = item.description
         if item.assignee_name and assignee is None and evidence.owner_speaker is None:
@@ -410,7 +416,7 @@ def _persist(
             )
         )
     elif kind == "commitment":
-        evidence.owner_speaker = find_owner_speaker(db, meeting, item.committer_name) if cited else None
+        evidence.owner_speaker = owner(item.committer_name)
         committer = _resolve_user(db, meeting.org_id, item.committer_name)
         text = item.text
         if item.due_date_text and item.due_date_text != item.text:

@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 from backend import config, database
 from backend.database import (
+    Evidence,
     Meeting,
     MeetingStatus,
     Organization,
@@ -771,3 +772,40 @@ def test_status_is_analyzing_while_extraction_runs(db, org, data_dir, monkeypatc
     db.expire_all()
     assert seen == [MeetingStatus.ANALYZING.value]
     assert db.query(Meeting).filter(Meeting.id == meeting_id).one().status == MeetingStatus.COMPLETED.value
+
+
+def test_owner_speaker_must_match_cited_segment(db, org):
+    from backend.meetings import intelligence
+
+    meeting_id = _completed_meeting(db, org)
+    chair, other = (
+        Speaker(meeting_id=meeting_id, display_label="Speaker 1"),
+        Speaker(meeting_id=meeting_id, display_label="Speaker 2"),
+    )
+    db.add_all([chair, other])
+    db.flush()
+    quote = "I'll send the figures on Friday."
+    segment = TranscriptSegment(
+        meeting_id=meeting_id, speaker_id=chair.id, sequence=0, start_ms=0, end_ms=2000, text=quote
+    )
+    db.add(segment)
+    db.commit()
+
+    class WrongOwnerProvider:
+        async def extract(self, prompt, schema, *, system):
+            if schema is intelligence.CommitmentList:
+                item = intelligence.ExtractedCommitment(
+                    text=quote, committer_name="Speaker 2", segment_id=segment.id, quote=quote, confidence=1.0
+                )
+                return schema(items=[item])
+            return schema(items=[])
+
+    report = asyncio.run(
+        intelligence.extract_meeting_intelligence(
+            meeting_id, provider=WrongOwnerProvider(), embedder=FakeEmbedder(), run_verification=False
+        )
+    )
+    assert report.total == 1, report.errors
+    db.expire_all()
+    evidence = db.query(Evidence).filter(Evidence.meeting_id == meeting_id).one()
+    assert evidence.owner_speaker_id is None
