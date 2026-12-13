@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import new_session
-from ..database.models import LiveSession, Meeting, Visibility
+from ..database.models import LiveSession, Meeting, UserRole, Visibility
 from ..live import access
 from .accounts import OrgUser
 from .scope import require_owner, require_record, scoped_session
@@ -33,7 +33,8 @@ def guest_org(session_id: str, token: str | None) -> OrgUser:
         )
     if org_id is None:
         raise HTTPException(404, "Live session not found")
-    return OrgUser(org_id)
+    # A link holder is anonymous: read-only, never the admin default.
+    return OrgUser(org_id, role=UserRole.AUDITOR.value)
 
 
 def viewer_still_allowed(actor: OrgUser, session_id: str, token: str | None, guest: bool) -> bool:
