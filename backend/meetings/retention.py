@@ -37,6 +37,7 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..database import (
     ActionItem,
+    Approval,
     Commitment,
     Decision,
     DocumentChunk,
@@ -178,6 +179,10 @@ def purge_expired(
                     Speaker,
                 ):
                     db.query(model).filter_by(meeting_id=meeting.id).delete(synchronize_session=False)
+                # Minutes versions hold the meeting's text; translations point at originals, so they go first.
+                approvals = db.query(Approval).filter_by(artifact_id=meeting.id)
+                approvals.filter(Approval.translation_of_id.is_not(None)).delete(synchronize_session=False)
+                approvals.delete(synchronize_session=False)
                 db.query(Meeting).filter_by(id=meeting.id).delete(synchronize_session=False)
 
     if commit:

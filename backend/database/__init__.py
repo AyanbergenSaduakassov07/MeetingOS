@@ -8,6 +8,8 @@ submodules.
 from .models import (
     ActionItem,
     ActionItemStatus,
+    Approval,
+    ApprovalState,
     Base,
     Commitment,
     CommitmentStatus,
@@ -60,6 +62,8 @@ def __getattr__(name: str):
 
 
 __all__ = [
+    "Approval",
+    "ApprovalState",
     "ensure_default_org",
     "DocumentChunk",
     "Evidence",

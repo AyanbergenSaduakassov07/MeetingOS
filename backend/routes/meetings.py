@@ -37,11 +37,13 @@ from ..database import (
     TranscriptSegment,
     get_db,
 )
+from ..meetings import approvals
 from ..meetings.board import ensure_board_template, is_board_meeting, polish_minutes, render_minutes, to_markdown
 from ..meetings.catalog import MeetingSort, browse_meetings, meeting_gist
 from ..meetings.copilot import CopilotAnswer, CopilotError, answer_question, stream_answer
 from ..meetings.ingestion import schedule_processing
 from ..meetings.prepare import assemble_brief, write_brief
+from .approvals import ApprovalOut
 from .limits import limit_ask, limit_upload
 
 logger = logging.getLogger(__name__)
@@ -613,6 +615,9 @@ class MinutesOut(BaseModel):
     notes: list[str] = []
     markdown: str = ""
     summary: str | None = None
+    # Shown on every surface until a named person approves (AI Law 230-VIII).
+    ai_label: str = ""
+    approval: ApprovalOut | None = None
 
 
 @router.post("/{meeting_id}/minutes", response_model=MinutesOut)
@@ -650,6 +655,8 @@ async def generate_minutes(
             verification_status=entry.verification_status,
         )
 
+    saved = approvals.latest(db, meeting_id)
+    label = approvals.label(saved)
     return MinutesOut(
         meeting_id=meeting_id,
         meeting_title=minutes.meeting_title,
@@ -662,8 +669,10 @@ async def generate_minutes(
         line_count=minutes.line_count,
         cited_line_count=minutes.cited_line_count,
         notes=minutes.notes,
-        markdown=to_markdown(minutes),
+        markdown=f"> {label}\n\n{saved.text if saved else to_markdown(minutes)}",
         summary=minutes.polished,
+        ai_label=label,
+        approval=ApprovalOut.of(saved) if saved else None,
     )
 
 

@@ -457,6 +457,21 @@ export interface Minutes {
   cited_line_count: number;
   markdown: string;
   summary: string | null;
+  ai_label: string;
+  approval: Approval | null;
+}
+
+export type ApprovalState = 'draft' | 'in_review' | 'approved' | 'signed';
+
+export interface Approval {
+  id: string;
+  version: number;
+  state: ApprovalState;
+  text: string;
+  ai_draft: string;
+  reviewers: string[];
+  approver_name: string | null;
+  approved_at: string | null;
 }
 
 export interface PrepareRequest {
@@ -533,6 +548,16 @@ export const api = {
       `/api/meetings/${id}/minutes?${new URLSearchParams({ summarise: String(summarise), language })}`,
       { method: 'POST' },
     ),
+  saveMinutesDraft: (id: string, text: string) =>
+    sendJson<Approval>('PUT', `/api/meetings/${id}/minutes/draft`, { text }),
+  sendForReview: (approvalId: string, reviewers: string[]) =>
+    sendJson<Approval>('POST', `/api/approvals/${encodeURIComponent(approvalId)}/review`, {
+      reviewers,
+    }),
+  approveMinutes: (approvalId: string, approverName: string) =>
+    sendJson<Approval>('POST', `/api/approvals/${encodeURIComponent(approvalId)}/approve`, {
+      approver_name: approverName,
+    }),
   ask: (id: string, question: string) =>
     sendJson<AskResponse>('POST', `/api/meetings/${id}/ask`, { question }),
   askStream,
