@@ -165,3 +165,23 @@ def test_live_audio_socket_refuses_another_tenant(tenants) -> None:
     ):
         socket.receive_bytes()
     assert closed.value.code == 4404
+
+
+def test_one_org_cannot_turn_off_another_orgs_redaction(tenants) -> None:
+    from backend.meetings import redaction
+
+    client, headers = tenants["client"], tenants["headers"]
+    body = {"enabled": True, "rules": ["email"]}
+    try:
+        assert client.put("/api/privacy/redaction", json=body, headers=headers[tenants["owner"]]).status_code == 200
+        member = client.put("/api/privacy/redaction", json={"enabled": False}, headers=headers[tenants["teammate"]])
+        assert member.status_code == 403
+        off = client.put("/api/privacy/redaction", json={"enabled": False}, headers=headers[tenants["outsider"]])
+        assert off.status_code == 200
+        assert off.json()["enabled"] is False
+        # Alpha still has redaction on, so text of unknown origin stays redacted.
+        assert "[redacted:email]" in redaction.redact_for_egress("mail a@b.kz")
+        alpha = client.get("/api/privacy", headers=headers[tenants["owner"]]).json()["redaction"]
+        assert alpha["enabled"] is True
+    finally:
+        redaction.reset_org_configs()

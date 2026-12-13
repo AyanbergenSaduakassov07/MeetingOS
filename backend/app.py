@@ -198,6 +198,10 @@ async def _run_startup(application: FastAPI) -> None:
 
     database.init_db()
     database.ensure_default_org()
+    from .routes.privacy import load_org_redaction
+
+    with database.new_session() as db:
+        load_org_redaction(db)
     if auth.teams_enabled():
         from .meetings.magic_links import validate_magic_link_config
 
