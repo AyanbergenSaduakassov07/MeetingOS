@@ -42,6 +42,7 @@ from ..database import (
     DocumentChunk,
     Evidence,
     EvidenceCitation,
+    LedgerNote,
     Meeting,
     MeetingDocument,
     Organization,
@@ -51,6 +52,7 @@ from ..database import (
     TranscriptSegment,
 )
 from ..database.models import LiveJoinToken, LiveSession, SegmentTranslation
+from .ledger import purge_meeting_records
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +100,7 @@ def purge_expired(
             speaker_count = db.query(Speaker).filter_by(meeting_id=meeting.id).count()
             item_count = sum(
                 db.query(model).filter_by(meeting_id=meeting.id).count()
-                for model in (Decision, ActionItem, Risk, Commitment)
+                for model in (Decision, ActionItem, Risk, Commitment, LedgerNote)
             )
 
             report.meetings += 1
@@ -166,11 +168,8 @@ def purge_expired(
                         synchronize_session=False
                     )
                 db.query(LiveSession).filter_by(meeting_id=meeting.id).delete(synchronize_session=False)
+                purge_meeting_records(db, meeting.id)
                 for model in (
-                    Decision,
-                    ActionItem,
-                    Risk,
-                    Commitment,
                     Evidence,
                     Topic,
                     Document,

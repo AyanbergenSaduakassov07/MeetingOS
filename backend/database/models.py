@@ -151,6 +151,39 @@ class CommitmentStatus(enum.StrEnum):
     RENEGOTIATED = "renegotiated"
 
 
+class RecordKind(enum.StrEnum):
+    """Every kind of ledger record, across the tables that hold them.
+
+    ``poruchenie`` (поручение: an instruction issued by a chair or superior) is
+    an ``ActionItem`` row with ``kind='poruchenie'``. The last four live in
+    ``ledger_notes``.
+    """
+
+    DECISION = "decision"
+    ACTION_ITEM = "action_item"
+    PORUCHENIE = "poruchenie"
+    RISK = "risk"
+    COMMITMENT = "commitment"
+    CONCESSION = "concession"
+    CONDITION = "condition"
+    ASSUMPTION = "assumption"
+    OPEN_QUESTION = "open_question"
+
+
+NOTE_KINDS = (
+    RecordKind.CONCESSION.value,
+    RecordKind.CONDITION.value,
+    RecordKind.ASSUMPTION.value,
+    RecordKind.OPEN_QUESTION.value,
+)
+
+
+class LedgerNoteStatus(enum.StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+    WITHDRAWN = "withdrawn"
+
+
 class VerificationStatus(enum.StrEnum):
     """Whether an extracted claim is actually supported by the segment it cites.
 
@@ -430,6 +463,10 @@ class Evidence(Base):
     # cited segment is a deterministic fabrication test that costs nothing and
     # beats any similarity score.
     quote = Column(Text, nullable=True)
+    # Optional reader-language rendering of ``quote`` (M9). Always a
+    # translation: ``quote`` stays the source-language words.
+    quote_translation = Column(Text, nullable=True)
+    quote_translation_language = Column(String, nullable=True)
 
     # Span across the cited segments. Maintained by ``cite``; denormalised so a
     # timeline query does not have to join through the citation table.
@@ -581,6 +618,8 @@ class Decision(_EvidenceBacked, Base):
     decision_maker_id = Column(String, ForeignKey("users.id"), nullable=True)
 
     supersedes_id = Column(String, ForeignKey("decisions.id"), nullable=True)
+    # Dissenting opinions (osoboe mnenie): [{"speaker": str, "position": str, "segment_id": str|None}]
+    dissent = Column(JSON, default=list)
     # Provenance lives in Evidence. The five original attribute names remain
     # available via _EvidenceBacked, delegating here.
     evidence_id = Column(String, ForeignKey("evidence.id"), nullable=True, index=True)
@@ -632,8 +671,11 @@ class ActionItem(_EvidenceBacked, Base):
     meeting_id = Column(String, ForeignKey("meetings.id"), nullable=True, index=True)
     decision_id = Column(String, ForeignKey("decisions.id"), nullable=True)
 
+    # "action_item" or "poruchenie" (an instruction issued to the assignee).
+    kind = Column(String, nullable=False, default=RecordKind.ACTION_ITEM.value, index=True)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=True)
+    counterparty = Column(String, nullable=True)  # external party, free text
     assignee_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     assigned_by_id = Column(String, ForeignKey("users.id"), nullable=True)
 
@@ -705,6 +747,7 @@ class Commitment(_EvidenceBacked, Base):
     committer_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     committed_to_id = Column(String, ForeignKey("users.id"), nullable=True)
     text = Column(Text, nullable=False)
+    counterparty = Column(String, nullable=True)  # external party, free text
     due_date = Column(DateTime(timezone=True), nullable=True)
     status = Column(String, nullable=False, default=CommitmentStatus.PENDING.value, index=True)
     fulfilled_at = Column(DateTime(timezone=True), nullable=True)
@@ -720,6 +763,59 @@ class Commitment(_EvidenceBacked, Base):
     evidence = relationship("Evidence")
     committer = relationship("User", foreign_keys=[committer_id])
     committed_to = relationship("User", foreign_keys=[committed_to_id])
+
+
+class LedgerNote(_EvidenceBacked, Base):
+    """A concession, condition, assumption or open question (``NOTE_KINDS``).
+
+    One table for four kinds: they share every field, and none has machinery
+    of its own yet. A kind that grows some moves to its own table.
+    """
+
+    __tablename__ = "ledger_notes"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    meeting_id = Column(String, ForeignKey("meetings.id"), nullable=True, index=True)
+
+    kind = Column(String, nullable=False, index=True)
+    text = Column(Text, nullable=False)
+    owner_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
+    owner_name = Column(String, nullable=True)  # as spoken, when no user matched
+    counterparty = Column(String, nullable=True)
+    status = Column(String, nullable=False, default=LedgerNoteStatus.OPEN.value, index=True)
+    priority = Column(String, nullable=False, default=Priority.MEDIUM.value)
+    due_date = Column(DateTime(timezone=True), nullable=True)
+
+    evidence_id = Column(String, ForeignKey("evidence.id"), nullable=True, index=True)
+
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    meeting = relationship("Meeting")
+    evidence = relationship("Evidence")
+    owner = relationship("User", foreign_keys=[owner_id])
+
+
+class RecordEvent(Base):
+    """Append-only status history for any ledger record.
+
+    Polymorphic by (``record_kind``, ``record_id``) rather than one FK per
+    table: history is read per record, never joined across kinds.
+    """
+
+    __tablename__ = "record_events"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    record_kind = Column(String, nullable=False)
+    record_id = Column(String, nullable=False, index=True)
+    actor_id = Column(String, ForeignKey("users.id"), nullable=True)
+    from_status = Column(String, nullable=True)
+    to_status = Column(String, nullable=True)
+    reason = Column(Text, nullable=True)
+    segment_id = Column(String, ForeignKey("transcript_segments.id"), nullable=True)
+    occurred_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
 # ── Configuration, context, and quality ───────────────────────────────────

@@ -8,12 +8,13 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, type CommitmentItem } from '@/lib/api';
-import { completionRate, formatCompletionRate } from '@/lib/followups';
+import { completionRate, formatCompletionRate, ledgerFollowUps } from '@/lib/followups';
 
-const KINDS = ['all', 'commitment', 'action_item'] as const;
+const FOLLOW_UP_KINDS = ['commitment', 'action_item', 'poruchenie'] as const;
+const KINDS = ['all', ...FOLLOW_UP_KINDS] as const;
 const VIEWS = ['all', 'overdue', 'mine', 'person'] as const;
 const MINE_KEY = 'meetingos:followups:mine';
-const LIST_LIMIT = '500';
+const LIST_LIMIT = 500;
 
 function getView(params: URLSearchParams) {
   if (params.get('overdue') === 'true') return 'overdue';
@@ -56,10 +57,10 @@ function PersonPicker({
 }) {
   const { t, i18n } = useTranslation();
   const pickerId = useId();
-  const filters = { limit: LIST_LIMIT };
+  const filters = { kind: FOLLOW_UP_KINDS, limit: LIST_LIMIT };
   const directory = useQuery({
-    queryKey: ['commitments', filters],
-    queryFn: () => api.listCommitments(filters),
+    queryKey: ['ledger', filters],
+    queryFn: () => api.listLedger(filters),
   });
   const people = new Map<string, string>();
   for (const item of directory.data?.items ?? []) {
@@ -122,21 +123,21 @@ function useFollowUps() {
   const [params, setParams] = useSearchParams();
   const [mine, setMine] = useMine();
   const view = getView(params);
-  const kind = params.get('kind') ?? 'all';
+  const kind = KINDS.find((value) => value === params.get('kind')) ?? 'all';
   const personView = view === 'person' || view === 'mine';
   const owner = view === 'mine' ? mine : (params.get('owner') ?? '');
-  const filters = Object.fromEntries(
-    ['overdue', 'status', 'kind'].flatMap((key) => {
-      const value = params.get(key);
-      return value ? [[key, value]] : [];
-    }),
-  );
-  filters.limit = LIST_LIMIT;
-  if (owner) filters.owner = owner;
+  const overdue = params.get('overdue');
+  const filters = {
+    kind: kind === 'all' ? FOLLOW_UP_KINDS : [kind],
+    status: params.get('status') || undefined,
+    overdue: overdue === 'true' ? true : overdue === 'false' ? false : undefined,
+    owner: owner || undefined,
+    limit: LIST_LIMIT,
+  };
 
   const results = useQuery({
-    queryKey: ['commitments', filters],
-    queryFn: () => api.listCommitments(filters),
+    queryKey: ['ledger', filters],
+    queryFn: () => api.listLedger(filters),
     enabled: !personView || Boolean(owner),
   });
 
@@ -230,7 +231,7 @@ export function Commitments() {
             />
           )}
           {results.data && (!personView || owner) && (
-            <RegisterResults items={results.data.items} total={results.data.total} />
+            <RegisterResults items={ledgerFollowUps(results.data.items)} total={results.data.total} />
           )}
         </TabsContent>
       </Tabs>

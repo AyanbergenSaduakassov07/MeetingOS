@@ -35,6 +35,14 @@ _DEFER_CUES = ("park", "defer", "next week", "until")
 _ACTION_CUES = ("i'll ", "i will ", "send it", "chase", "fill in")
 _RISK_CUES = ("that's a problem", "back-ordered", "has not cleared", "can't buy", "won't work", "not landed")
 _HEDGES = ("might be able", "don't count on me", "probably", "not sure")
+_PORUCHENIE_CUES = ("поручаю", "поручить", "тапсырамын", "i instruct")
+_DISSENT_CUES = ("против", "қарсымын", "i object", "i vote against")
+_NOTE_CUES = {
+    "concession": ("we concede", "we can accept", "уступ"),
+    "condition": ("on condition", "provided that", "при условии", "шартымен"),
+    "assumption": ("we assume", "assuming", "исходим из"),
+    "open_question": ("still open", "nobody knows", "открытым", "ашық"),
+}
 
 
 def _parse(prompt: str) -> list[tuple[str, str, str]]:
@@ -65,7 +73,7 @@ class StubEmbedder:
         vocab: dict[str, int] = {}
         tokenised = []
         for text in texts:
-            words = [w for w in re.findall(r"[a-z0-9]+", text.lower()) if len(w) > 2]
+            words = [w for w in re.findall(r"\w+", text.lower()) if len(w) > 2]
             tokenised.append(words)
             for word in words:
                 vocab.setdefault(word, len(vocab))
@@ -110,7 +118,9 @@ class StubProvider:
             if any(hedge in lower for hedge in _HEDGES):
                 continue
 
-            if name == "DecisionList" and any(cue in lower for cue in _DECISION_CUES):
+            if name == "DecisionList" and any(cue in lower for cue in _DISSENT_CUES) and items:
+                items[-1]["dissent"].append({"speaker_name": speaker, "position": text[:120], "segment_id": segment_id})
+            elif name == "DecisionList" and any(cue in lower for cue in _DECISION_CUES):
                 status = "deferred" if any(c in lower for c in _DEFER_CUES) else "agreed"
                 items.append(
                     {
@@ -121,6 +131,34 @@ class StubProvider:
                         "description": None,
                         "rationale": None,
                         "status": status,
+                        "dissent": [],
+                    }
+                )
+            elif name == "ActionItemList" and any(cue in lower for cue in _PORUCHENIE_CUES):
+                items.append(
+                    {
+                        "kind": "poruchenie",
+                        "segment_id": segment_id,
+                        "quote": text[:120],
+                        "confidence": 0.8,
+                        "title": text[:90],
+                        "description": None,
+                        "assignee_name": None,
+                        "due_date_text": None,
+                        "priority": "high",
+                    }
+                )
+            elif name == "LedgerNoteList" and (
+                note_kind := next((k for k, cues in _NOTE_CUES.items() if any(c in lower for c in cues)), None)
+            ):
+                items.append(
+                    {
+                        "kind": note_kind,
+                        "segment_id": segment_id,
+                        "quote": text[:120],
+                        "confidence": 0.75,
+                        "text": text[:120],
+                        "owner_name": speaker,
                     }
                 )
             elif name == "ActionItemList" and any(cue in lower for cue in _ACTION_CUES):

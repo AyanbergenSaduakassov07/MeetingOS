@@ -171,6 +171,59 @@ export interface CommitmentList {
   overdue_count: number;
 }
 
+type ActionStatus = 'open' | 'in_progress' | 'blocked' | 'done' | 'cancelled';
+type NoteStatus = 'open' | 'resolved' | 'withdrawn';
+
+type LedgerStatusByKind = {
+  decision: 'proposed' | 'agreed' | 'deferred' | 'reversed' | 'superseded';
+  action_item: ActionStatus;
+  poruchenie: ActionStatus;
+  risk: 'open' | 'mitigating' | 'accepted' | 'closed';
+  commitment: 'pending' | 'kept' | 'broken' | 'renegotiated';
+  concession: NoteStatus;
+  condition: NoteStatus;
+  assumption: NoteStatus;
+  open_question: NoteStatus;
+};
+
+export type LedgerKind = keyof LedgerStatusByKind;
+
+export interface LedgerRecord extends Omit<CommitmentItem, 'days_overdue' | 'kind'> {
+  kind: LedgerKind;
+  priority: string | null;
+  counterparty: string | null;
+  quote: string | null;
+  quote_translation: string | null;
+  quote_translation_language: string | null;
+  supersedes_id: string | null;
+  dissent: { speaker: string; position: string; segment_id: string | null }[];
+  created_at: string | null;
+}
+
+export interface LedgerList extends Omit<CommitmentList, 'items'> {
+  items: LedgerRecord[];
+}
+
+export interface LedgerFilters {
+  kind?: readonly LedgerKind[];
+  status?: string;
+  owner?: string;
+  meeting_id?: string;
+  counterparty?: string;
+  overdue?: boolean;
+  limit?: number;
+}
+
+export interface LedgerEvent {
+  id: string;
+  from_status: string | null;
+  to_status: string | null;
+  reason: string | null;
+  actor_id: string | null;
+  segment_id: string | null;
+  occurred_at: string;
+}
+
 export interface PersonCommitments {
   person_id: string;
   person_name: string | null;
@@ -521,6 +574,25 @@ export const api = {
     sendJson<RedactionInfo>('PUT', '/api/privacy/redaction', { enabled, rules }),
   listCommitments: (params: Record<string, string> = {}) =>
     get<CommitmentList>(`/api/commitments?${new URLSearchParams(params)}`),
+  listLedger: ({ kind = [], ...filters }: LedgerFilters = {}) => {
+    const params = new URLSearchParams();
+    for (const value of kind) params.append('kind', value);
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined) params.set(key, String(value));
+    }
+    return get<LedgerList>(`/api/ledger?${params}`);
+  },
+  getLedgerEvents: (kind: LedgerKind, id: string) =>
+    get<LedgerEvent[]>(`/api/ledger/${kind}/${encodeURIComponent(id)}/events`),
+  updateLedgerStatus: <K extends LedgerKind>(
+    kind: K,
+    id: string,
+    body: { status: LedgerStatusByKind[K]; reason?: string },
+  ) => sendJson<LedgerRecord>('POST', `/api/ledger/${kind}/${encodeURIComponent(id)}/status`, body),
+  supersedeDecision: (id: string, body: { new_id: string; reason?: string }) =>
+    sendJson<LedgerRecord>('POST', `/api/ledger/decision/${encodeURIComponent(id)}/supersede`, body),
+  addDecisionDissent: (id: string, body: { speaker: string; position: string }) =>
+    sendJson<LedgerRecord>('POST', `/api/ledger/decision/${encodeURIComponent(id)}/dissent`, body),
   getPersonCommitments: (personId: string) =>
     get<PersonCommitments>(`/api/people/${encodeURIComponent(personId)}/commitments`),
   getDecisionTimeline: (id: string) =>

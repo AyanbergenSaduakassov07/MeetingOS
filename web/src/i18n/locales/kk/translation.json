@@ -435,6 +435,21 @@
       "medium": "Орташа",
       "low": "Төмен",
       "unknown": "—"
+    },
+    "kind": "Жазба түрі",
+    "counterparty": "Контрагент: {{name}}",
+    "translation": "Аударма",
+    "dissent": "Ерекше пікір",
+    "kinds": {
+      "decision": "Шешім",
+      "action_item": "Тапсырма",
+      "poruchenie": "Тапсырма (поручение)",
+      "risk": "Тәуекел",
+      "commitment": "Міндеттеме",
+      "concession": "Жеңілдік",
+      "condition": "Шарт",
+      "assumption": "Болжам",
+      "open_question": "Ашық сұрақ"
     }
   },
   "settings": {
@@ -517,7 +532,10 @@
       "revisited": "Қайта қаралды",
       "reversed": "Күші жойылды",
       "superseded": "Ауыстырылды"
-    }
+    },
+    "history": "Мәртебе тарихы",
+    "historyFailed": "Мәртебе тарихын жүктеу мүмкін болмады.",
+    "noHistory": "Мәртебе әлі өзгерген жоқ."
   },
   "home": {
     "title": "Басты бет",

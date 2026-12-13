@@ -1,0 +1,31 @@
+{
+  "name": "11-ru-poruchenie-with-deadline",
+  "complexity": "simple",
+  "notes": "A chair's formal instruction (поручение) in Russian with a spoken deadline. Must be an action item of kind poruchenie, quoted in Russian, not translated.",
+  "segments": [
+    {
+      "speaker": "Председатель",
+      "start_ms": 0,
+      "end_ms": 9000,
+      "text": "По третьему вопросу: финансовый отдел до сих пор не представил смету."
+    },
+    {
+      "speaker": "Председатель",
+      "start_ms": 9000,
+      "end_ms": 18000,
+      "text": "Поручаю Ахметову подготовить смету и представить её до пятнадцатого января."
+    }
+  ],
+  "expected": {
+    "decisions": [],
+    "action_items": [
+      {
+        "gist": "Ахметов поручено подготовить и представить смету до 15 января",
+        "cites_segment": 1
+      }
+    ],
+    "risks": [],
+    "commitments": [],
+    "ledger_notes": []
+  }
+}
