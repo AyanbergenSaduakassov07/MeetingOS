@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 from datetime import UTC, datetime
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import Approval, ApprovalState
@@ -65,8 +66,16 @@ def save_draft(
     language: str = ORIGINAL,
     translation_of_id: str | None = None,
     artifact_type: str = MINUTES,
+    ai_draft: str | None = None,
 ) -> Approval:
-    """Edit the open draft, or start a new version when the last one is frozen or in review."""
+    """Edit the open draft, or start a new version when the last one is frozen or in review.
+
+    ``ai_draft`` is the machine output kept on record for version 1; later versions inherit it.
+    """
+    if translation_of_id is not None:
+        source = get(db, translation_of_id)
+        if source.artifact_id != artifact_id or source.language != ORIGINAL or language == ORIGINAL:
+            raise ApprovalError("A translation must point at this artifact's original")
     current = latest(db, artifact_id, language=language, artifact_type=artifact_type)
     if current is not None and current.state == ApprovalState.DRAFT.value:
         current.text = text
@@ -78,12 +87,16 @@ def save_draft(
         artifact_id=artifact_id,
         language=language,
         version=(current.version + 1) if current else 1,
-        ai_draft=current.ai_draft if current else text,
+        ai_draft=current.ai_draft if current else (ai_draft or text),
         text=text,
         translation_of_id=translation_of_id,
     )
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:  # a concurrent save took this version number
+        db.rollback()
+        raise ApprovalError("Someone saved a newer version; reload and try again") from exc
     return row
 
 
@@ -107,6 +120,9 @@ def approve(
 ) -> Approval:
     if not approver_name.strip():
         raise ApprovalError("Approval needs the approver's name")
+    row = get(db, approval_id)
+    if approver_name.strip().casefold() not in {name.casefold() for name in row.reviewers or []}:
+        raise ApprovalError("Only a named reviewer can approve")
     row = _move(db, approval_id, ApprovalState.IN_REVIEW, ApprovalState.APPROVED)
     row.approver_name = approver_name.strip()
     row.approver_id = approver_id
@@ -130,7 +146,8 @@ def verify(row: Approval) -> bool:
 
 
 def label(row: Approval | None) -> str:
-    if row is None or row.state in (ApprovalState.DRAFT.value, ApprovalState.IN_REVIEW.value):
+    # Text changed after approval no longer carries the approval.
+    if row is None or row.state in (ApprovalState.DRAFT.value, ApprovalState.IN_REVIEW.value) or not verify(row):
         return DRAFT_LABEL
     when = row.approved_at.date().isoformat() if row.approved_at else "unknown date"
     return f"AI-assisted, approved by {row.approver_name} on {when}."

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..database import Meeting, get_db
 from ..meetings import approvals
+from ..meetings.board import render_minutes, to_markdown
 
 router = APIRouter(tags=["approvals"])
 
@@ -78,8 +79,16 @@ def _meeting(db: Session, meeting_id: str) -> Meeting:
 @router.put("/api/meetings/{meeting_id}/minutes/draft", response_model=ApprovalOut)
 async def save_minutes_draft(meeting_id: str, body: DraftIn, db: Session = Depends(get_db)) -> ApprovalOut:
     meeting = _meeting(db, meeting_id)
-    row = approvals.save_draft(
-        db, meeting.org_id, meeting.id, body.text, language=body.language, translation_of_id=body.translation_of_id
+    ai_text = to_markdown(render_minutes(db, meeting.id)) if body.language == approvals.ORIGINAL else None
+    row = _call(
+        approvals.save_draft,
+        db,
+        meeting.org_id,
+        meeting.id,
+        body.text,
+        language=body.language,
+        translation_of_id=body.translation_of_id,
+        ai_draft=ai_text,
     )
     return ApprovalOut.of(row)
 

@@ -116,3 +116,45 @@ def test_retention_purge_removes_minutes_versions(db):
 
     retention.purge_expired(db, commit=True)
     assert db.query(Approval).count() == 0
+
+
+def test_translation_must_point_at_this_meetings_original(db, org, meeting):
+    other = Meeting(org_id=org.id, title="Other", status=MeetingStatus.COMPLETED.value)
+    db.add(other)
+    db.commit()
+    foreign = approvals.save_draft(db, org.id, other.id, "Other minutes")
+    for bad in ("missing", foreign.id):
+        with pytest.raises(approvals.ApprovalError):
+            approvals.save_draft(db, org.id, meeting.id, "Хаттама", language="kk", translation_of_id=bad)
+
+
+def test_first_save_keeps_the_ai_text_not_the_human_edit(db, meeting):
+    row = approvals.save_draft(db, meeting.org_id, meeting.id, "Human edit", ai_draft="AI output")
+    assert (row.ai_draft, row.text) == ("AI output", "Human edit")
+
+
+def test_tampered_approval_loses_the_approved_label(db, meeting):
+    draft = approvals.save_draft(db, meeting.org_id, meeting.id, "AI text")
+    approvals.submit_for_review(db, draft.id, ["Dana"])
+    approved = approvals.approve(db, draft.id, approver_name="Dana")
+    approved.text = "quietly changed"
+    assert not approvals.label(approved).startswith("AI-assisted, approved")
+
+
+def test_only_a_named_reviewer_can_approve(db, meeting):
+    draft = approvals.save_draft(db, meeting.org_id, meeting.id, "AI text")
+    approvals.submit_for_review(db, draft.id, ["Dana"])
+    with pytest.raises(approvals.ApprovalError):
+        approvals.approve(db, draft.id, approver_name="Somebody Else")
+    assert approvals.approve(db, draft.id, approver_name=" dana ").state == "approved"
+
+
+def test_draft_route_seeds_ai_draft_and_rejects_bad_translation(db, meeting, data_dir):
+    from backend.app import app
+
+    with TestClient(app) as client:
+        path = f"/api/meetings/{meeting.id}/minutes/draft"
+        saved = client.put(path, json={"text": "Human edit"}).json()
+        assert saved["ai_draft"] != "Human edit"
+        bad = client.put(path, json={"text": "x", "language": "kk", "translation_of_id": "missing"})
+        assert bad.status_code == 404

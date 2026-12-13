@@ -53,6 +53,7 @@ export function MinutesApproval({ minutes }: { minutes: Minutes }) {
     },
     onSuccess: () => {
       setText(null);
+      setName('');
       return queryClient.invalidateQueries({ queryKey: ['minutes', minutes.meeting_id] });
     },
   });
