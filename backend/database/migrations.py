@@ -48,6 +48,14 @@ def run_migrations(engine) -> None:
     _migrate_documents(engine, inspector, tables)
     _migrate_provider_calls(engine, inspector, tables)
     _migrate_live(engine, inspector)
+    _migrate_legal_hold(engine, inspector, tables)
+
+
+def _migrate_legal_hold(engine, inspector, tables: set[str]) -> None:
+    """Legal hold columns on meetings (prompt 13)."""
+    _ensure_column(engine, inspector, tables, "meetings", "legal_hold_at", "legal_hold_at DATETIME")
+    _ensure_column(engine, inspector, tables, "meetings", "legal_hold_reason", "legal_hold_reason VARCHAR")
+    _ensure_column(engine, inspector, tables, "meetings", "legal_hold_by", "legal_hold_by VARCHAR")
 
 
 # -- helpers ---------------------------------------------------------------

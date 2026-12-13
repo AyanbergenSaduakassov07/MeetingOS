@@ -284,6 +284,11 @@ class Meeting(Base):
     consent_confirmed_at = Column(DateTime(timezone=True), nullable=True)
     consent_note = Column(String, nullable=True)
 
+    # Legal hold: while set, retention and deletion must leave the meeting alone.
+    legal_hold_at = Column(DateTime(timezone=True), nullable=True)
+    legal_hold_reason = Column(String, nullable=True)
+    legal_hold_by = Column(String, nullable=True)
+
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
