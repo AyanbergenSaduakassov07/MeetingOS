@@ -71,10 +71,12 @@ def db(data_dir):
 
 
 @pytest.fixture
-def org(db) -> Organization:
+def org(db, monkeypatch) -> Organization:
     organization = Organization(name="Test Org", slug="test-org")
     db.add(organization)
     db.commit()
+    # Shared-key mode serves one org; the app also seeds a default one.
+    monkeypatch.setenv("MEETINGOS_ORG_ID", organization.id)
     db.refresh(organization)
     return organization
 

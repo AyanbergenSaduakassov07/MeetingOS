@@ -87,6 +87,10 @@ async def limit_live_view(request: Request) -> None:
     _check(request, "live view", LIVE_VIEW_PER_MINUTE)
 
 
+async def limit_login(request: Request) -> None:
+    _check(request, "sign-in", 10)
+
+
 def reset() -> None:
     """Drop all counters. For tests."""
     _hits.clear()

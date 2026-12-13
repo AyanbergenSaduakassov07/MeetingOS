@@ -15,16 +15,18 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import config as app_config
 from ..auth import configured_key
-from ..database import Organization, ProviderCall, get_db
+from ..database import Organization, ProviderCall
 from ..meetings import redaction
 from ..meetings.egress_log import LOCAL_HOSTS, host_of
 from ..meetings.redaction_rules import ALL_RULES, CATEGORIES, RedactionConfig
+from ..meetings.scope import resolve_org
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -295,18 +297,7 @@ async def update_redaction(
     Stored on the organization so it survives a restart, and installed as the
     process default immediately.
     """
-    organizations = db.query(Organization).limit(2).all()
-    if org_id:
-        organization = db.query(Organization).filter_by(id=org_id).first()
-        if organization is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Organization {org_id} not found")
-    elif len(organizations) == 1:
-        organization = organizations[0]
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Pass org_id explicitly: zero or multiple organizations exist.",
-        )
+    organization = resolve_org(db, db.info["actor"].org_id, org_id)
 
     new_config = RedactionConfig.from_dict({"enabled": payload.enabled, "rules": payload.rules})
     settings = dict(organization.settings or {})

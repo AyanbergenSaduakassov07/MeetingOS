@@ -17,7 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import config
-from ..database import Document, DocumentChunk, DocumentType, Organization, get_db
+from ..database import Document, DocumentChunk, DocumentType, Meeting
 from ..meetings.documents import (
     ALLOWED_SUFFIXES,
     DocumentError,
@@ -25,8 +25,10 @@ from ..meetings.documents import (
     ingest_document,
     link_document_to_meeting,
 )
+from ..meetings.scope import require_record, resolve_org
 from .limits import limit_upload
 from .meetings import MAX_UPLOAD_BYTES, UPLOAD_CHUNK_SIZE, UploadTooLargeError
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -51,21 +53,6 @@ class DocumentOut(BaseModel):
 class LinkRequest(BaseModel):
     meeting_id: str
     note: str | None = None
-
-
-def _resolve_org(db: Session, org_id: str | None) -> Organization:
-    if org_id:
-        organization = db.query(Organization).filter_by(id=org_id).first()
-        if organization is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Organization {org_id} not found")
-        return organization
-    organizations = db.query(Organization).limit(2).all()
-    if len(organizations) != 1:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Pass org_id explicitly: zero or multiple organizations exist.",
-        )
-    return organizations[0]
 
 
 async def _store(upload: UploadFile, document_id: str, suffix: str) -> Path:
@@ -117,7 +104,9 @@ async def upload_document(
             detail=f"Unsupported type {suffix or file.filename!r}. Allowed: {', '.join(sorted(ALLOWED_SUFFIXES))}",
         )
 
-    organization = _resolve_org(db, org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, org_id)
+    if meeting_id:
+        require_record(db, Meeting, meeting_id)
     document = Document(
         org_id=organization.id,
         meeting_id=meeting_id,
@@ -126,6 +115,7 @@ async def upload_document(
         storage_path="",
         mime_type=file.content_type,
         is_sensitive=is_sensitive,
+        uploaded_by_id=db.info["actor"].user_id,
     )
     db.add(document)
     db.flush()
@@ -224,7 +214,9 @@ async def list_documents(
 async def link_document(document_id: str, payload: LinkRequest, db: Session = Depends(get_db)) -> dict:
     """Record that a document was referenced in a meeting. Explicit, not inferred."""
     try:
-        link = link_document_to_meeting(db, document_id, payload.meeting_id, note=payload.note)
+        link = link_document_to_meeting(
+            db, document_id, payload.meeting_id, linked_by_id=db.info["actor"].user_id, note=payload.note
+        )
     except DocumentError as exc:
         code = status.HTTP_404_NOT_FOUND if "not found" in str(exc).lower() else status.HTTP_400_BAD_REQUEST
         raise HTTPException(status_code=code, detail=str(exc)) from exc

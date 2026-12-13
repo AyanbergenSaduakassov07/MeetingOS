@@ -447,7 +447,8 @@
     "translated": "Interface translated",
     "allLanguages": "All languages",
     "noMatch": "No language matches “{{query}}”.",
-    "current": "Current"
+    "current": "Current",
+    "audit": "Access log"
   },
   "palette": {
     "title": "Go to",
@@ -547,5 +548,25 @@
   },
   "errors": {
     "whatToDo": "Check that the MeetingOS server is running, then try again."
+  },
+  "audit": {
+    "help": "Who opened, listened to, exported, approved or signed each record. Entries cannot be edited or deleted. Visible to administrators only.",
+    "action": "Action",
+    "anyAction": "Any action",
+    "object": "Object",
+    "when": "When",
+    "who": "Who",
+    "ip": "IP address",
+    "empty": "No access recorded for these filters.",
+    "newer": "Newer",
+    "older": "Older",
+    "actions": {
+      "view": "Viewed",
+      "listen": "Listened",
+      "export": "Exported",
+      "approve": "Approved",
+      "sign": "Signed"
+    },
+    "loadFailed": "Could not load the access log."
   }
 }

@@ -1,0 +1,47 @@
+"""Resolve the request identity and pass a scoped session to domain handlers."""
+
+from collections.abc import Iterator
+
+from fastapi import Depends, HTTPException
+from sqlalchemy.orm import Session
+from starlette.requests import HTTPConnection
+
+from ..auth import current_org_user
+from ..database.models import Decision, Document, LiveSession, Meeting, User
+from ..meetings.accounts import OrgUser
+from ..meetings.audit import AccessEvent
+from ..meetings.scope import require_record, scoped_session
+
+_PATH_OBJECTS = {
+    "meeting_id": Meeting,
+    "decision_id": Decision,
+    "document_id": Document,
+    "person_id": User,
+    "session_id": LiveSession,
+}
+
+
+def request_db(connection: HTTPConnection, actor: OrgUser = Depends(current_org_user)) -> Iterator[Session]:
+    with scoped_session(actor) as db:
+        for name, value in connection.path_params.items():
+            model = _PATH_OBJECTS.get(name)
+            if model is None:
+                raise HTTPException(404, "Record not found")
+            require_record(db, model, value)
+        query = connection.query_params
+        if any(value != actor.org_id for value in query.getlist("org_id")):
+            raise HTTPException(404, "Organization not found")
+        for key, model in (("meeting_id", Meeting), ("since", Meeting), ("owner", User)):
+            if actor.user_id:
+                for value in query.getlist(key):
+                    require_record(db, model, value)
+        path = connection.url.path
+        read = connection.scope["method"] == "GET" or path.endswith(("/ask", "/ask/stream", "/prepare", "/minutes"))
+        if not read and not actor.can_write:
+            raise HTTPException(403, "This account has read-only access.")
+        if read:
+            action = "listen" if path.endswith("/audio") else "export" if path.endswith("/minutes") else "view"
+            label, identifier = next(iter(connection.path_params.items()), ("collection", None))
+            object_type = label.removesuffix("_id") if identifier else path.split("/")[2]
+            connection.state.access_event = AccessEvent(action, object_type, identifier)
+        yield db

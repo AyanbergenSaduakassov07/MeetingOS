@@ -12,8 +12,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..database import Organization, User, get_db
+from ..database import User
 from ..meetings.commitments import list_commitments, person_commitments
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -60,13 +61,6 @@ class PersonCommitmentsOut(BaseModel):
     items: list[CommitmentOut] = []
 
 
-def _resolve_org_id(db: Session, org_id: str | None) -> str | None:
-    if org_id:
-        return org_id
-    orgs = db.query(Organization).limit(2).all()
-    return orgs[0].id if len(orgs) == 1 else None
-
-
 @router.get("/api/commitments", response_model=CommitmentListOut)
 async def get_commitments(
     owner: str | None = Query(None, description="Filter to one person's obligations."),
@@ -92,7 +86,7 @@ async def get_commitments(
 
     items = list_commitments(
         db,
-        org_id=_resolve_org_id(db, org_id),
+        org_id=db.info["actor"].org_id,
         owner_id=owner,
         status=status_filter,
         overdue=overdue,

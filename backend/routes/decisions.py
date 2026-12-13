@@ -13,10 +13,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..database import Decision, get_db
+from ..database import Decision
 from ..meetings.changes import diff_since, summarise_changes
 from ..meetings.timeline import build_timeline
 from ..memory.comparator import find_conflicts
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 

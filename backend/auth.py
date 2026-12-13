@@ -19,10 +19,16 @@ import os
 import secrets
 from http.cookies import SimpleCookie
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
+from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from .database import new_session
+from .meetings.accounts import OrgUser, authenticate, legacy_actor, teams_enabled
+from .meetings.audit import record_access
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +40,7 @@ LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 PROTECTED_PREFIXES = ("/api", "/mcp", "/docs", "/redoc", "/openapi.json")
 # Login has to be reachable without credentials, or nobody can log in.
-PUBLIC_PATHS = frozenset({"/api/session"})
+PUBLIC_PATHS = frozenset({"/api/session", "/api/session/magic", "/api/session/magic/consume"})
 # Guest caption viewers: these routes accept a join token or the key, and check it themselves.
 SELF_CHECKED_PREFIXES = ("/api/live/view/",)
 
@@ -88,23 +94,55 @@ class ApiKeyMiddleware:
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        key = configured_key()
-        if scope["type"] != "http" or key is None or not _is_protected(scope["path"]):
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
-        if is_authenticated(dict(scope["headers"]), key):
-            await self.app(scope, receive, send)
-            return
-        response = JSONResponse(
-            {"detail": "Authentication required"},
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-        await response(scope, receive, send)
+        connection = HTTPConnection(scope)
+        if _is_protected(connection.url.path):
+            try:
+                await current_org_user(connection)
+            except HTTPException as exc:
+                await JSONResponse({"detail": exc.detail}, exc.status_code, exc.headers)(scope, receive, send)
+                return
+
+        async def audited_send(message):
+            if message["type"] == "http.response.start" and 200 <= message["status"] < 300:
+                event = getattr(connection.state, "access_event", None)
+                actor = getattr(connection.state, "org_user", None)
+                if event and actor:
+                    ip = connection.client.host if connection.client else None
+                    await run_in_threadpool(
+                        record_access, actor, event, ip, guest=getattr(connection.state, "guest", False)
+                    )
+            await send(message)
+
+        await self.app(scope, receive, audited_send)
+
+
+async def current_org_user(connection: HTTPConnection) -> OrgUser:
+    """Resolve identity from this connection and never from caller-supplied org IDs."""
+    actor = getattr(connection.state, "org_user", None)
+    if actor is not None:
+        return actor
+    headers = dict(connection.scope["headers"])
+    if teams_enabled():
+        actor = await run_in_threadpool(authenticate, _bearer(headers), _cookie(headers))
+    elif has_access(headers):
+        with new_session() as db:
+            try:
+                actor = legacy_actor(db)
+            except ValueError as exc:
+                raise HTTPException(400, str(exc)) from exc
+    if actor is None:
+        raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
+    connection.state.org_user = actor
+    return actor
 
 
 def require_safe_bind(host: str) -> None:
     """Exit before serving if the bind would expose an open or weakly keyed API."""
+    if teams_enabled():
+        return
     if host in LOOPBACK_HOSTS:
         if configured_key() is None:
             logger.warning("%s not set: API is open to anything on this machine.", API_KEY_ENV)
@@ -124,16 +162,27 @@ router = APIRouter(prefix="/api/session", tags=["auth"])
 
 
 class LoginRequest(BaseModel):
-    api_key: str = Field(min_length=1, max_length=512)
+    api_key: str | None = Field(None, min_length=1, max_length=512)
+    organization: str | None = Field(None, min_length=1, max_length=100)
+    email: str | None = Field(None, min_length=3, max_length=254)
+    password: str | None = Field(None, min_length=1, max_length=512)
 
 
 class SessionOut(BaseModel):
     auth_required: bool
     authenticated: bool
+    teams: bool | None = None
+    role: str | None = None
 
 
-@router.get("", response_model=SessionOut)
+@router.get("", response_model=SessionOut, response_model_exclude_none=True)
 async def session_status(request: Request) -> SessionOut:
+    if teams_enabled():
+        try:
+            actor = await current_org_user(request)
+        except HTTPException:
+            return SessionOut(auth_required=True, authenticated=False, teams=True)
+        return SessionOut(auth_required=True, authenticated=True, teams=True, role=actor.role)
     key = configured_key()
     if key is None:
         return SessionOut(auth_required=False, authenticated=True)
@@ -143,16 +192,24 @@ async def session_status(request: Request) -> SessionOut:
 
 @router.post("", status_code=status.HTTP_204_NO_CONTENT)
 async def login(payload: LoginRequest, request: Request) -> Response:
+    if teams_enabled():
+        from .routes.accounts import password_login
+
+        return await password_login(payload, request)
     key = configured_key()
     if key is None:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
     if not _matches(payload.api_key, key):
         logger.warning("Failed login from %s", request.client.host if request.client else "unknown")
         return Response(status_code=status.HTTP_401_UNAUTHORIZED)
+    return session_cookie(request, _session_token(key))
+
+
+def session_cookie(request: Request, token: str) -> Response:
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.set_cookie(
         SESSION_COOKIE,
-        _session_token(key),
+        token,
         max_age=SESSION_MAX_AGE_S,
         httponly=True,
         samesite="strict",
@@ -163,7 +220,15 @@ async def login(payload: LoginRequest, request: Request) -> Response:
 
 
 @router.delete("", status_code=status.HTTP_204_NO_CONTENT)
-async def logout() -> Response:
+async def logout(request: Request) -> Response:
+    if teams_enabled():
+        from .meetings.accounts import credential_actor, revoke_credential
+
+        with new_session() as db:
+            actor = credential_actor(db, _cookie(dict(request.scope["headers"])), "session")
+            if actor:
+                revoke_credential(db, actor, actor.credential_id, "session")
+                db.commit()
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.delete_cookie(SESSION_COOKIE, path="/")
     return response

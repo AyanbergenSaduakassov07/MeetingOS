@@ -48,6 +48,8 @@ def run_migrations(engine) -> None:
     _migrate_documents(engine, inspector, tables)
     _migrate_provider_calls(engine, inspector, tables)
     _migrate_live(engine, inspector)
+    _ensure_column(engine, inspector, tables, "users", "password_hash", "password_hash VARCHAR")
+    _ensure_column(engine, inspector, tables, "meetings", "source_acl_user_ids", "source_acl_user_ids JSON")
 
 
 # -- helpers ---------------------------------------------------------------

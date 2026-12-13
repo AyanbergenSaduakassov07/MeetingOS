@@ -243,6 +243,7 @@ class User(Base):
     # self-referential idiom. Renaming the primary key to satisfy the lint
     # would be the wrong way round.
     reports = relationship("User", backref="manager", remote_side=[id])  # noqa: A003
+    password_hash = Column(String, nullable=True)
 
 
 # ── Meetings and raw signal ───────────────────────────────────────────────
@@ -292,6 +293,7 @@ class Meeting(Base):
     speakers = relationship("Speaker", back_populates="meeting", cascade="all, delete-orphan")
     segments = relationship("TranscriptSegment", back_populates="meeting", cascade="all, delete-orphan")
     topics = relationship("Topic", back_populates="meeting", cascade="all, delete-orphan")
+    source_acl_user_ids = Column(JSON(none_as_null=True), nullable=True)
 
 
 class Speaker(Base):
@@ -955,3 +957,33 @@ class SegmentTranslation(Base):
     text = Column(Text, nullable=False)
     provider = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+class AccountCredential(Base):
+    """Hashed API, browser-session and single-use sign-in credentials."""
+
+    __tablename__ = "account_credentials"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    kind = Column(String, nullable=False)
+    token_hash = Column(String, nullable=False, unique=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class AuditLog(Base):
+    """Append-only access history. Object IDs are retained after deletion."""
+
+    __tablename__ = "audit_log"
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    user_id = Column(String, nullable=True)
+    actor = Column(String, nullable=False)
+    object_type = Column(String, nullable=False)
+    object_id = Column(String, nullable=True)
+    action = Column(String, nullable=False)
+    ip = Column(String, nullable=True)
+    at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)

@@ -18,10 +18,10 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from .. import config
-from ..database import Organization, get_db
+from ..meetings.scope import resolve_org
 from ..memory.org_copilot import OrgCopilotError, ask_corpus
 from .limits import limit_ask
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -68,48 +68,6 @@ class OrgAskResponse(BaseModel):
     answer_language: str | None = None
 
 
-def _resolve_org_id(db: Session, org_id: str | None) -> str:
-    """The organisation to search, refusing to search someone else's.
-
-    ``org_id`` arrives in the request body and the shared API key does not
-    bind a caller to an org, so on a multi-tenant install this one parameter reads a whole
-    tenant's corpus. Real authentication and a server-side binding are the fix
-    and are not built here; ``MEETINGOS_ORG_ID`` is the control that works
-    without them. When it is set this process serves exactly one organisation
-    and a request naming another is refused, so an operator running more than
-    one tenant has something to reach for today.
-
-    The id is also checked to exist. Passing an unknown one used to fall
-    through to retrieval and come back "not discussed", which reads as an
-    answer about the corpus rather than a mistake in the request.
-    """
-    pinned = config.pinned_org_id()
-    if pinned:
-        if org_id and org_id != pinned:
-            logger.warning("Refused a copilot question scoped to org %s; this process serves one org", org_id)
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="This deployment serves a single organization and it is not the one requested.",
-            )
-        org_id = pinned
-
-    if org_id:
-        if db.query(Organization).filter_by(id=org_id).first() is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"Organization {org_id} not found",
-            )
-        return org_id
-
-    orgs = db.query(Organization).limit(2).all()
-    if len(orgs) != 1:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Pass org_id explicitly: zero or multiple organizations exist.",
-        )
-    return orgs[0].id
-
-
 @router.post("/ask", response_model=OrgAskResponse, dependencies=[Depends(limit_ask)])
 async def ask_org(payload: OrgAskRequest, db: Session = Depends(get_db)) -> OrgAskResponse:
     """Answer a question from every meeting and document in the org.
@@ -118,7 +76,7 @@ async def ask_org(payload: OrgAskRequest, db: Session = Depends(get_db)) -> OrgA
     calls the model with only the retrieved excerpts. No tools are exposed, so
     an instruction planted in a retrieved chunk has no action to reach for.
     """
-    org_id = _resolve_org_id(db, payload.org_id)
+    org_id = resolve_org(db, db.info["actor"].org_id, payload.org_id).id
     try:
         result = await ask_corpus(
             payload.question,
