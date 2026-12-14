@@ -138,6 +138,7 @@ async def change_status(
         kind,
         record_id,
         body.status,
+        actor_id=db.info["actor"].user_id,
         reason=body.reason,
         segment_id=body.segment_id,
     )
@@ -148,7 +149,15 @@ async def change_status(
 async def supersede_decision(
     record_id: str, body: SupersedeIn, org_id: str | None = Query(None), db: Session = Depends(get_db)
 ) -> RecordOut:
-    view = _call(ledger.supersede, db, _org_id(db, org_id), record_id, body.new_id, reason=body.reason)
+    view = _call(
+        ledger.supersede,
+        db,
+        _org_id(db, org_id),
+        record_id,
+        body.new_id,
+        actor_id=db.info["actor"].user_id,
+        reason=body.reason,
+    )
     return RecordOut(**vars(view))
 
 

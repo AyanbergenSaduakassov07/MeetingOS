@@ -8,9 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..database import Meeting, UserRole
+from ..database import Meeting
 from ..meetings import legal_hold
-from .scoping import request_db as get_db
+from .scoping import actor_name, request_db as get_db, require_admin
 
 router = APIRouter(prefix="/api/meetings", tags=["legal-hold"])
 
@@ -37,9 +37,8 @@ def _out(meeting: Meeting) -> HoldOut:
 
 
 def _meeting(db: Session, meeting_id: str, *, admin: bool = False) -> Meeting:
-    actor = db.info["actor"]
-    if admin and actor.user_id is not None and actor.role != UserRole.ADMIN.value:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an administrator can place or release a legal hold")
+    if admin:
+        require_admin(db, "Only an administrator can place or release a legal hold")
     meeting = db.get(Meeting, meeting_id)
     if meeting is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"Meeting {meeting_id} not found")
@@ -55,7 +54,9 @@ async def get_hold(meeting_id: str, db: Session = Depends(get_db)) -> HoldOut:
 async def place_hold(meeting_id: str, body: HoldIn, db: Session = Depends(get_db)) -> HoldOut:
     try:
         return _out(
-            legal_hold.place(db, _meeting(db, meeting_id, admin=True), reason=body.reason, placed_by=body.placed_by)
+            legal_hold.place(
+                db, _meeting(db, meeting_id, admin=True), reason=body.reason, placed_by=actor_name(db) or body.placed_by
+            )
         )
     except legal_hold.LegalHoldError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc

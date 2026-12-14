@@ -15,7 +15,7 @@ from ..database import Meeting
 from ..meetings import approvals
 from ..meetings.audit import AccessEvent
 from ..meetings.board import render_minutes, to_markdown
-from .scoping import request_db as get_db
+from .scoping import actor_name, request_db as get_db, require_admin
 
 router = APIRouter(tags=["approvals"])
 
@@ -109,16 +109,17 @@ async def send_for_review(approval_id: str, body: ReviewIn, db: Session = Depend
 
 @router.post("/api/approvals/{approval_id}/approve", response_model=ApprovalOut)
 async def approve(approval_id: str, body: ApproveIn, request: Request, db: Session = Depends(get_db)) -> ApprovalOut:
+    # A signed-in user approves as themselves, never under a typed name.
+    name = actor_name(db) or body.approver_name
     actor_id = db.info["actor"].user_id
-    row = _call(
-        approvals.approve, db, approval_id, approver_name=body.approver_name, approver_id=actor_id, comment=body.comment
-    )
+    row = _call(approvals.approve, db, approval_id, approver_name=name, approver_id=actor_id, comment=body.comment)
     request.state.access_event = AccessEvent("approve", "approval", approval_id)
     return ApprovalOut.of(row)
 
 
 @router.post("/api/approvals/{approval_id}/sign", response_model=ApprovalOut)
 async def sign(approval_id: str, request: Request, db: Session = Depends(get_db)) -> ApprovalOut:
+    require_admin(db, "Only an administrator can sign minutes")
     row = _call(approvals.sign, db, approval_id)
     request.state.access_event = AccessEvent("sign", "approval", approval_id)
     return ApprovalOut.of(row)

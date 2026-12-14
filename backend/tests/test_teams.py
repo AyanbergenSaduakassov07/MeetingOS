@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import create_app
 from backend.database import Decision, Document, Meeting, Organization, User
-from backend.database.models import LiveSession
+from backend.database.models import Approval, LiveSession, Speaker
 
 
 @pytest.fixture
@@ -35,7 +35,17 @@ def tenants(db, monkeypatch) -> Iterator[dict]:
     decision = Decision(org_id=a.id, meeting_id=private.id, title="Private decision")
     document = Document(org_id=a.id, meeting_id=private.id, title="Private document", doc_type="other", storage_path="")
     live = LiveSession(org_id=a.id, meeting_id=private.id)
-    db.add_all([decision, document, live])
+    speaker = Speaker(meeting_id=private.id, display_label="Private speaker")
+    approval = Approval(
+        org_id=a.id,
+        artifact_type="minutes",
+        artifact_id=private.id,
+        language="original",
+        version=1,
+        text="Private minutes",
+        ai_draft="Private minutes",
+    )
+    db.add_all([decision, document, live, speaker, approval])
     db.flush()
     headers = {
         user.id: {"Authorization": f"Bearer {issue_credential(db, user.org_id, user.id, 'api')[1]}"}
@@ -48,6 +58,9 @@ def tenants(db, monkeypatch) -> Iterator[dict]:
         "document_id": document.id,
         "person_id": owner.id,
         "session_id": live.id,
+        "speaker_id": speaker.id,
+        "approval_id": approval.id,
+        "kind": "decision",
         "beta": beta.id,
         "owner": owner.id,
         "teammate": teammate.id,
@@ -111,7 +124,15 @@ def test_password_and_revocable_tokens(tenants, db) -> None:
 
 
 # Titles that exist only in org A; any of them in an org-B response is a leak.
-_ALPHA_MARKERS = ("Private meeting", "Team meeting", "Organization meeting", "Private decision", "Private document")
+_ALPHA_MARKERS = (
+    "Private meeting",
+    "Team meeting",
+    "Organization meeting",
+    "Private decision",
+    "Private document",
+    "Private speaker",
+    "Private minutes",
+)
 
 
 def _alpha_value(param: str, tenants: dict) -> str:
@@ -124,6 +145,10 @@ def _alpha_value(param: str, tenants: dict) -> str:
         "user_id": "person_id",
         "session_id": "session_id",
         "org_id": "org_id",
+        "speaker_id": "speaker_id",
+        "approval_id": "approval_id",
+        "kind": "kind",
+        "record_id": "decision_id",
     }
     key = by_name.get(param) or (param.endswith("_id") and "meeting_id") or "meeting_id"
     return tenants[key]
@@ -143,6 +168,8 @@ def test_every_route_refuses_another_tenants_ids(tenants) -> None:
     walked = 0
     for route in _api_routes(tenants["app"]):
         params = {name: _alpha_value(name, tenants) for name in route.param_convertors}
+        # request_db skips these path params because the ledger checks them; nobody else may use them.
+        assert not {"kind", "record_id"} & set(params) or route.path.startswith("/api/ledger"), route.path
         path = route.path.format(**params)
         for method in sorted(route.methods - {"HEAD", "OPTIONS"}):
             response = client.request(method, path, headers=outsider, params={"org_id": tenants["org_id"]})
@@ -196,6 +223,9 @@ def test_minutes_approval_is_scoped_and_audited(tenants) -> None:
     review = {"reviewers": ["Owner"]}
     assert client.post(f"/api/approvals/{approval_id}/review", json=review, headers=outsider).status_code == 404
     assert client.post(f"/api/approvals/{approval_id}/review", json=review, headers=owner).status_code == 200
+    impostor = headers[tenants["teammate"]]
+    forged = client.post(f"/api/approvals/{approval_id}/approve", json={"approver_name": "Owner"}, headers=impostor)
+    assert forged.status_code == 409, "a member approved under the reviewer's typed name"
     approved = client.post(f"/api/approvals/{approval_id}/approve", json={"approver_name": "Owner"}, headers=owner)
     assert approved.status_code == 200, approved.text
     events = client.get("/api/audit", headers=owner, params={"object_id": approval_id, "action": "approve"}).json()

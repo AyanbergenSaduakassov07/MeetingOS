@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 from starlette.requests import HTTPConnection
 
 from ..auth import current_org_user
-from ..database.models import Approval, Decision, Document, LiveSession, Meeting, Speaker, User
+from ..database.models import Approval, Decision, Document, LiveSession, Meeting, Speaker, User, UserRole
 from ..meetings.accounts import OrgUser
 from ..meetings.audit import AccessEvent
 from ..meetings.scope import require_record, scoped_session
@@ -46,7 +46,24 @@ def request_db(connection: HTTPConnection, actor: OrgUser = Depends(current_org_
             raise HTTPException(403, "This account has read-only access.")
         if read:
             action = "listen" if path.endswith("/audio") else "export" if path.endswith("/minutes") else "view"
-            label, identifier = next(iter(connection.path_params.items()), ("collection", None))
+            params = connection.path_params
+            if "record_id" in params:  # ledger: log the record, not its kind
+                label, identifier = f"{params['kind']}_id", params["record_id"]
+            else:
+                label, identifier = next(iter(params.items()), ("collection", None))
             object_type = label.removesuffix("_id") if identifier else path.split("/")[2]
             connection.state.access_event = AccessEvent(action, object_type, identifier)
         yield db
+
+
+def actor_name(db: Session) -> str | None:
+    """The signed-in user's name; None for the shared-key actor, who has no account."""
+    user_id = db.info["actor"].user_id
+    user = db.get(User, user_id) if user_id else None
+    return user.full_name if user else None
+
+
+def require_admin(db: Session, message: str) -> None:
+    actor = db.info["actor"]
+    if actor.user_id is not None and actor.role != UserRole.ADMIN.value:
+        raise HTTPException(403, message)
