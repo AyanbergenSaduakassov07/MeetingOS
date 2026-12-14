@@ -200,3 +200,12 @@ def test_minutes_approval_is_scoped_and_audited(tenants) -> None:
     assert approved.status_code == 200, approved.text
     events = client.get("/api/audit", headers=owner, params={"object_id": approval_id, "action": "approve"}).json()
     assert [event["user_id"] for event in events] == [tenants["owner"]]
+
+
+def test_only_an_admin_of_the_org_can_place_a_legal_hold(tenants) -> None:
+    client, headers = tenants["client"], tenants["headers"]
+    path, body = f"/api/meetings/{tenants['shared']}/legal-hold", {"reason": "Audit", "placed_by": "Owner"}
+    assert client.put(path, json=body, headers=headers[tenants["outsider"]]).status_code == 404
+    assert client.put(path, json=body, headers=headers[tenants["teammate"]]).status_code == 403
+    assert client.put(path, json=body, headers=headers[tenants["owner"]]).json()["held"] is True
+    assert client.delete(path, headers=headers[tenants["teammate"]]).status_code == 403

@@ -67,6 +67,7 @@ class PurgeReport:
     extracted_items: int = 0
     recordings_deleted: int = 0
     recordings_missing: int = 0
+    held: int = 0
     details: list[str] = field(default_factory=list)
 
 
@@ -96,6 +97,8 @@ def purge_expired(
             continue
 
         expired = db.query(Meeting).filter(Meeting.org_id == org.id, Meeting.created_at < cutoff).all()
+        report.held += sum(1 for meeting in expired if meeting.legal_hold_at is not None)
+        expired = [meeting for meeting in expired if meeting.legal_hold_at is None]
         for meeting in expired:
             segment_count = db.query(TranscriptSegment).filter_by(meeting_id=meeting.id).count()
             speaker_count = db.query(Speaker).filter_by(meeting_id=meeting.id).count()
