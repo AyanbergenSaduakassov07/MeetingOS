@@ -473,11 +473,15 @@
   },
   "palette": {
     "title": "Go to",
-    "placeholder": "Search pages and meetings…",
+    "placeholder": "Search records, meetings, people…",
     "pages": "Pages",
     "meetings": "Meetings",
     "languages": "Interface language",
-    "empty": "No results"
+    "empty": "No results",
+    "records": "Records",
+    "people": "People",
+    "counterparties": "Counterparties",
+    "searching": "Searching…"
   },
   "brief": {
     "attendees": "Attendees",
@@ -603,5 +607,30 @@
     "sendForReview": "Send for review",
     "approve": "Approve",
     "failed": "Could not save. Try again."
+  },
+  "myWork": {
+    "title": "My work",
+    "meeting": "Meeting",
+    "owe": "I owe",
+    "oweEmpty": "Nothing open in your name. New поручения and promises land here after a meeting is processed.",
+    "waiting": "Waiting on others",
+    "waitingEmpty": "Nobody owes you anything right now. Items you assign, and promises made to you, show up here.",
+    "approvals": "Minutes to approve",
+    "approvalsEmpty": "No minutes are waiting for review. Send a draft for review from a meeting page.",
+    "today": "Today",
+    "todayEmpty": "No meetings scheduled today. Prepare a brief before your next one.",
+    "brief": "Prepare brief",
+    "pickPerson": "Pick yourself above to see what you owe and what others owe you.",
+    "kinds": {
+      "decision": "Decision",
+      "action_item": "Action",
+      "poruchenie": "Поручение",
+      "risk": "Risk",
+      "commitment": "Commitment",
+      "concession": "Concession",
+      "condition": "Condition",
+      "assumption": "Assumption",
+      "open_question": "Open question"
+    }
   }
 }

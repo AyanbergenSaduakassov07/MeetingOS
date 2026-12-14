@@ -8,6 +8,7 @@ import {
   RecentMeetings,
   UpcomingBrief,
 } from '@/components/HomeBriefing';
+import { MyWork } from '@/components/MyWork';
 import { QualityIndicator } from '@/components/QualityIndicator';
 import { StatCard } from '@/components/StatCard';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -91,6 +92,7 @@ export function Dashboard() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="min-w-0 space-y-6">
+          <MyWork />
           <NeedsAttention periodDays={data.period_days} />
           {(meetings.data ?? []).length > 0 && <RecentMeetings meetings={meetings.data ?? []} />}
         </div>

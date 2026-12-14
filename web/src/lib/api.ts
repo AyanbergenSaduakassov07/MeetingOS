@@ -205,6 +205,35 @@ export interface LedgerList extends Omit<CommitmentList, 'items'> {
   items: LedgerRecord[];
 }
 
+export interface MyWorkPerson {
+  id: string;
+  name: string | null;
+}
+
+export interface MyWork {
+  person: MyWorkPerson | null;
+  people: MyWorkPerson[];
+  owe: LedgerRecord[];
+  waiting: LedgerRecord[];
+  approvals: {
+    id: string;
+    meeting_id: string;
+    meeting_title: string | null;
+    language: string;
+    version: number;
+    created_at: string | null;
+  }[];
+  today: { id: string; title: string; starts_at: string | null }[];
+}
+
+export interface SearchHit {
+  type: 'record' | 'meeting' | 'person' | 'counterparty';
+  id: string;
+  label: string;
+  kind: LedgerKind | null;
+  meeting_id: string | null;
+}
+
 export interface LedgerFilters {
   kind?: readonly LedgerKind[];
   status?: string;
@@ -635,6 +664,9 @@ export const api = {
     }
     return get<LedgerList>(`/api/ledger?${params}`);
   },
+  getMyWork: (owner?: string) =>
+    get<MyWork>(`/api/my-work${owner ? `?${new URLSearchParams({ owner })}` : ''}`),
+  search: (q: string) => get<SearchHit[]>(`/api/search?${new URLSearchParams({ q })}`),
   getLedgerEvents: (kind: LedgerKind, id: string) =>
     get<LedgerEvent[]>(`/api/ledger/${kind}/${encodeURIComponent(id)}/events`),
   updateLedgerStatus: <K extends LedgerKind>(
@@ -643,7 +675,11 @@ export const api = {
     body: { status: LedgerStatusByKind[K]; reason?: string },
   ) => sendJson<LedgerRecord>('POST', `/api/ledger/${kind}/${encodeURIComponent(id)}/status`, body),
   supersedeDecision: (id: string, body: { new_id: string; reason?: string }) =>
-    sendJson<LedgerRecord>('POST', `/api/ledger/decision/${encodeURIComponent(id)}/supersede`, body),
+    sendJson<LedgerRecord>(
+      'POST',
+      `/api/ledger/decision/${encodeURIComponent(id)}/supersede`,
+      body,
+    ),
   addDecisionDissent: (id: string, body: { speaker: string; position: string }) =>
     sendJson<LedgerRecord>('POST', `/api/ledger/decision/${encodeURIComponent(id)}/dissent`, body),
   getPersonCommitments: (personId: string) =>

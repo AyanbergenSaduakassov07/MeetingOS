@@ -31,7 +31,7 @@ function readMine() {
   }
 }
 
-function useMine() {
+export function useMine() {
   const [mine, setMine] = useState(readMine);
   return [
     mine,
@@ -130,6 +130,7 @@ function useFollowUps() {
   const filters = {
     kind: kind === 'all' ? FOLLOW_UP_KINDS : [kind],
     status: params.get('status') || undefined,
+    counterparty: params.get('counterparty') || undefined,
     overdue: overdue === 'true' ? true : overdue === 'false' ? false : undefined,
     owner: owner || undefined,
     limit: LIST_LIMIT,
@@ -231,7 +232,10 @@ export function Commitments() {
             />
           )}
           {results.data && (!personView || owner) && (
-            <RegisterResults items={ledgerFollowUps(results.data.items)} total={results.data.total} />
+            <RegisterResults
+              items={ledgerFollowUps(results.data.items)}
+              total={results.data.total}
+            />
           )}
         </TabsContent>
       </Tabs>
