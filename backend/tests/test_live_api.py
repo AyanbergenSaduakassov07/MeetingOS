@@ -338,3 +338,13 @@ def test_retention_purge_removes_live_rows(data_dir, db):
     retention.purge_expired(db, commit=True)
     for model in (Meeting, TranscriptSegment, SegmentTranslation, LiveSession, LiveJoinToken):
         assert db.query(model).count() == 0, f"{model.__name__} outlived its meeting"
+
+
+def test_guest_viewer_is_read_only_not_admin(keyed):
+    from backend.database import UserRole
+    from backend.meetings.live_access import guest_org
+
+    started = keyed.post("/api/live/sessions", json={"title": "a", "consent_confirmed": True}, headers=AUTH).json()
+    actor = guest_org(started["session_id"], started["viewer_token"])
+    assert actor.role != UserRole.ADMIN.value
+    assert not actor.can_write

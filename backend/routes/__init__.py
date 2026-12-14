@@ -26,6 +26,7 @@ from fastapi import FastAPI
 
 def register_routers(app: FastAPI) -> None:
     """Include all domain routers on the application."""
+    from .accounts import router as accounts_router
     from .commitments import router as commitments_router
     from .copilot import router as copilot_router
     from .dashboard import router as dashboard_router
@@ -37,6 +38,7 @@ def register_routers(app: FastAPI) -> None:
     from .privacy import router as privacy_router
 
     app.include_router(health_router)
+    app.include_router(accounts_router)
     app.include_router(meetings_router)
     app.include_router(decisions_router)
     app.include_router(commitments_router)

@@ -144,8 +144,8 @@ def test_pinned_org_refuses_a_question_scoped_to_another_org(data_dir, db, monke
     monkeypatch.setenv(config.PINNED_ORG_ENV, org.id)
     with TestClient(create_app()) as client:
         response = client.post("/api/copilot/ask", json={"question": "what?", "org_id": other.id})
-    assert response.status_code == 403
-    assert "single organization" in response.json()["detail"]
+    assert response.status_code == 404  # never confirm another org exists
+    assert response.json()["detail"] == "Organization not found"
 
 
 def test_an_unknown_org_is_a_404_not_a_not_discussed(data_dir, db):

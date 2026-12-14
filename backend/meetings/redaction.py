@@ -92,10 +92,39 @@ def set_active_config(config: RedactionConfig | None) -> None:
         )
 
 
+# Each org's stored config. Egress call sites do not know their org yet, so the
+# strictest stored config wins: one org can never switch redaction off for another.
+# shortcut: org-blind union over-redacts for orgs that opted out, pass org_id at egress before hosted multi-tenant.
+_org_configs: dict[str, RedactionConfig] = {}
+
+
+def set_org_config(org_id: str, config: RedactionConfig) -> None:
+    _org_configs[org_id] = config
+    logger.info("Redaction config for org %s: enabled=%s", org_id, config.enabled)
+
+
+def org_config(org_id: str) -> RedactionConfig | None:
+    return _org_configs.get(org_id)
+
+
+def reset_org_configs() -> None:
+    _org_configs.clear()
+
+
+def _strictest(configs: list[RedactionConfig]) -> RedactionConfig:
+    enabled = [config for config in configs if config.enabled]
+    if not enabled:
+        return RedactionConfig(enabled=False)
+    rules = {name for config in enabled for name in config.rules}
+    return RedactionConfig(enabled=True, rules=[rule.name for rule in ALL_RULES if rule.name in rules])
+
+
 def active_config() -> RedactionConfig:
-    """The config in force, falling back to the environment flag."""
+    """The config in force: an explicit override, else the strictest org config, else the environment flag."""
     if _active_config is not None:
         return _active_config
+    if _org_configs:
+        return _strictest(list(_org_configs.values()))
     return RedactionConfig(
         enabled=os.environ.get(ENV_FLAG, "").strip().lower() in {"1", "true", "yes", "on"},
         rules=[rule.name for rule in ALL_RULES],

@@ -435,6 +435,20 @@ const sendJson = <T>(method: string, path: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
+export const AUDIT_ACTIONS = ['view', 'listen', 'export', 'approve', 'sign'] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export interface AuditEntry {
+  id: string;
+  user_id: string | null;
+  actor: string;
+  object_type: string;
+  object_id: string | null;
+  action: AuditAction;
+  ip: string | null;
+  at: string;
+}
+
 export interface Session {
   auth_required: boolean;
   authenticated: boolean;
@@ -517,6 +531,22 @@ export const api = {
   audioUrl: (id: string) => `${BASE}/api/meetings/${id}/audio`,
   getDashboard: (periodDays = 90) => get<Dashboard>(`/api/dashboard?period_days=${periodDays}`),
   getPrivacy: () => get<Privacy>('/api/privacy'),
+  listAudit: ({
+    action,
+    objectId,
+    offset,
+    limit,
+  }: {
+    action?: AuditAction;
+    objectId?: string;
+    offset: number;
+    limit: number;
+  }) => {
+    const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+    if (action) params.set('action', action);
+    if (objectId) params.set('object_id', objectId);
+    return get<AuditEntry[]>(`/api/audit?${params}`);
+  },
   updateRedaction: (enabled: boolean, rules: string[]) =>
     sendJson<RedactionInfo>('PUT', '/api/privacy/redaction', { enabled, rules }),
   listCommitments: (params: Record<string, string> = {}) =>

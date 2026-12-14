@@ -30,19 +30,21 @@ from ..database import (
     Meeting,
     MeetingSource,
     MeetingStatus,
-    Organization,
     Risk,
     Speaker,
     Topic,
     TranscriptSegment,
-    get_db,
+    User,
 )
+from ..database.models import Visibility
 from ..meetings.board import ensure_board_template, is_board_meeting, polish_minutes, render_minutes, to_markdown
 from ..meetings.catalog import MeetingSort, browse_meetings, meeting_gist
 from ..meetings.copilot import CopilotAnswer, CopilotError, answer_question, stream_answer
 from ..meetings.ingestion import schedule_processing
 from ..meetings.prepare import assemble_brief, write_brief
+from ..meetings.scope import require_record, resolve_org, update_visibility
 from .limits import limit_ask, limit_upload
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -217,7 +219,7 @@ class MeetingUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     status: str | None = None
-    visibility: str | None = None
+    visibility: Visibility | None = None
     summary: str | None = None
 
 
@@ -244,35 +246,6 @@ def _validate_audio_suffix(filename: str | None) -> str:
 
 def _allowed_list() -> str:
     return ", ".join(sorted(ALLOWED_AUDIO_EXTS))
-
-
-def _resolve_org(db: Session, org_id: str | None) -> Organization:
-    """Resolve the owning organization.
-
-    Explicit ``org_id`` wins.  Otherwise the single existing org is used —
-    a convenience for single-tenant installs that deliberately refuses to
-    guess once there is more than one, and never creates an org as a side
-    effect of an upload.  This whole function goes away when auth lands and
-    the org comes from the caller's identity.
-    """
-    if org_id:
-        organization = db.query(Organization).filter(Organization.id == org_id).first()
-        if organization is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Organization {org_id} not found")
-        return organization
-
-    organizations = db.query(Organization).limit(2).all()
-    if not organizations:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No organization exists. Create one, then pass org_id.",
-        )
-    if len(organizations) > 1:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Multiple organizations exist; pass org_id explicitly.",
-        )
-    return organizations[0]
 
 
 class UploadTooLargeError(Exception):
@@ -319,6 +292,7 @@ async def upload_meeting(
     language: str | None = Form(None),
     consent_confirmed: bool = Form(False),
     consent_note: str | None = Form(None, max_length=500),
+    visibility: Visibility = Form(Visibility.TEAM),
     db: Session = Depends(get_db),
 ) -> Meeting:
     """Accept a recording and queue it for processing.
@@ -344,7 +318,7 @@ async def upload_meeting(
             detail=f"Unsupported language '{language}'. Leave it empty to auto-detect, or use one of: "
             + ", ".join(sorted(SPOKEN_LANGUAGES)),
         )
-    organization = _resolve_org(db, org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, org_id)
 
     meeting = Meeting(
         org_id=organization.id,
@@ -354,6 +328,8 @@ async def upload_meeting(
         language=language or None,  # None = let the transcriber detect it
         consent_confirmed_at=datetime.now(UTC),
         consent_note=(consent_note or "").strip() or None,
+        created_by_id=db.info["actor"].user_id,
+        visibility=visibility.value,
     )
     db.add(meeting)
     db.flush()  # assign the id that names the file on disk
@@ -670,7 +646,7 @@ async def generate_minutes(
 @router.post("/templates/board", status_code=status.HTTP_201_CREATED)
 async def create_board_template(org_id: str | None = Query(None), db: Session = Depends(get_db)) -> dict:
     """Ensure the board template exists for this org. Idempotent."""
-    organization = _resolve_org(db, org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, org_id)
     template = ensure_board_template(db, organization.id)
     return {"id": template.id, "name": template.name, "org_id": template.org_id}
 
@@ -689,7 +665,10 @@ async def prepare_meeting(payload: PrepareRequest, db: Session = Depends(get_db)
             detail="Provide attendee_ids, a project, or both.",
         )
 
-    organization = _resolve_org(db, payload.org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, payload.org_id)
+    if db.info["actor"].user_id:
+        for attendee_id in payload.attendee_ids or []:
+            require_record(db, User, attendee_id)
     brief = await assemble_brief(
         db,
         org_id=organization.id,
@@ -756,7 +735,7 @@ async def prepare_meeting(payload: PrepareRequest, db: Session = Depends(get_db)
     response_model=AskResponse,
     dependencies=[Depends(limit_ask)],
 )
-async def ask_meeting(meeting_id: str, payload: AskRequest) -> AskResponse:
+async def ask_meeting(meeting_id: str, payload: AskRequest, db: Session = Depends(get_db)) -> AskResponse:
     """Answer a question about this meeting from its transcript.
 
     Read-only. The copilot retrieves segments and writes prose; it invokes no
@@ -765,7 +744,7 @@ async def ask_meeting(meeting_id: str, payload: AskRequest) -> AskResponse:
     client can refuse to present an ungrounded answer as fact.
     """
     try:
-        result = await answer_question(meeting_id, payload.question)
+        result = await answer_question(meeting_id, payload.question, db=db)
     except CopilotError as exc:
         message = str(exc)
         # "not found" is the caller's mistake; everything else is ours.
@@ -798,7 +777,7 @@ def _ask_response(result: CopilotAnswer) -> AskResponse:
 
 
 @router.post("/{meeting_id}/ask/stream", dependencies=[Depends(limit_ask)])
-async def ask_meeting_stream(meeting_id: str, payload: AskRequest) -> StreamingResponse:
+async def ask_meeting_stream(meeting_id: str, payload: AskRequest, db: Session = Depends(get_db)) -> StreamingResponse:
     """``/ask`` as NDJSON: ``{"type":"partial","text"}`` lines while the model writes,
     then one ``{"type":"done","response"}`` (the same body ``/ask`` returns) or ``{"type":"error","detail"}``.
 
@@ -807,7 +786,7 @@ async def ask_meeting_stream(meeting_id: str, payload: AskRequest) -> StreamingR
 
     async def events():
         try:
-            async for event in stream_answer(meeting_id, payload.question):
+            async for event in stream_answer(meeting_id, payload.question, db=db):
                 if isinstance(event, CopilotAnswer):
                     body = {"type": "done", "response": _ask_response(event).model_dump()}
                 else:
@@ -826,10 +805,12 @@ async def create_meeting(payload: MeetingCreate, db: Session = Depends(get_db)) 
     raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_IMPLEMENTED_DETAIL)
 
 
-@router.patch("/{meeting_id}", response_model=MeetingDetail, status_code=status.HTTP_501_NOT_IMPLEMENTED)
+@router.patch("/{meeting_id}", response_model=MeetingDetail)
 async def update_meeting(meeting_id: str, payload: MeetingUpdate, db: Session = Depends(get_db)) -> MeetingDetail:
-    """Update a meeting."""
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_IMPLEMENTED_DETAIL)
+    """Change who can read a meeting and its records."""
+    if set(payload.model_fields_set) != {"visibility"} or payload.visibility is None:
+        raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_IMPLEMENTED_DETAIL)
+    return update_visibility(db, db.info["actor"], meeting_id, payload.visibility)
 
 
 @router.delete("/{meeting_id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)

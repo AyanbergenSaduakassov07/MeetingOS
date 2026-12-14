@@ -71,7 +71,7 @@ def create_app() -> FastAPI:
     # FastMCP's Streamable HTTP transport only works if its session manager
     # runs inside the parent ASGI lifespan.
     mcp = build_mcp_server()
-    mcp_app = mcp.http_app(path="/", transport="http")
+    mcp_app = mcp.http_app(path="/", transport="http", stateless_http=True)
 
     @asynccontextmanager
     async def meetingos_lifespan(app: FastAPI):
@@ -135,6 +135,7 @@ def _configure_cors(application: FastAPI) -> None:
         extra_origins = [o for o in extra_origins if o != "*"]
 
     all_origins = default_origins + extra_origins
+    application.state.allowed_origins = frozenset(all_origins)
 
     application.add_middleware(
         CORSMiddleware,
@@ -197,6 +198,14 @@ async def _run_startup(application: FastAPI) -> None:
 
     database.init_db()
     database.ensure_default_org()
+    from .routes.privacy import load_org_redaction
+
+    with database.new_session() as db:
+        load_org_redaction(db)
+    if auth.teams_enabled():
+        from .meetings.magic_links import validate_magic_link_config
+
+        validate_magic_link_config()
     from .meetings.ingestion import resume_interrupted
 
     resume_interrupted()

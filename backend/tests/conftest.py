@@ -34,6 +34,16 @@ def db(data_dir):
 
 
 @pytest.fixture(autouse=True)
+def _reset_org_redaction():
+    """Per-org redaction configs are process-global, like the rate counters below."""
+    from backend.meetings import redaction
+
+    redaction.reset_org_configs()
+    yield
+    redaction.reset_org_configs()
+
+
+@pytest.fixture(autouse=True)
 def _reset_rate_limits():
     """Counters are process-global; without this, test N+1 inherits test N's hits."""
     from backend.routes import limits

@@ -16,7 +16,7 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -25,12 +25,12 @@ from ..database import (
     Decision,
     Evidence,
     Meeting,
-    Organization,
     Risk,
     User,
-    get_db,
 )
 from ..meetings.commitments import list_commitments
+from ..meetings.scope import resolve_org
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -137,21 +137,6 @@ class DashboardOut(BaseModel):
     extraction_quality: ExtractionQuality
 
 
-def _resolve_org(db: Session, org_id: str | None) -> Organization:
-    if org_id:
-        organization = db.query(Organization).filter_by(id=org_id).first()
-        if organization is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Organization {org_id} not found")
-        return organization
-    organizations = db.query(Organization).limit(2).all()
-    if len(organizations) != 1:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Pass org_id explicitly: zero or multiple organizations exist.",
-        )
-    return organizations[0]
-
-
 @router.get("", response_model=DashboardOut)
 async def get_dashboard(
     org_id: str | None = Query(None),
@@ -163,7 +148,7 @@ async def get_dashboard(
     Every counter is paired with the link that reproduces it, so no figure is
     a dead end.
     """
-    organization = _resolve_org(db, org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, org_id)
     cutoff = datetime.now(UTC) - timedelta(days=period_days)
 
     meetings = db.query(Meeting).filter(Meeting.org_id == organization.id, Meeting.created_at >= cutoff).all()

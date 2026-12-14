@@ -50,6 +50,9 @@ def init_db() -> None:
 
     run_migrations(engine)
     Base.metadata.create_all(bind=engine)
+    from ..meetings.audit import install_audit_guards
+
+    install_audit_guards(engine)
 
     logger.info("Database ready: %s", _db_path)
 
