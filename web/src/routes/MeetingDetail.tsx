@@ -92,15 +92,26 @@ const ITEMS = [
   ['risks', 'risk', 'risks'],
 ] as const;
 
+// Backend statuses map onto four steps; there is no "verifying" status to show.
+const PIPELINE_STEPS = ['uploaded', 'transcribing', 'extracting', 'ready'] as const;
+const STEP_FOR_STATUS: Record<string, (typeof PIPELINE_STEPS)[number]> = {
+  queued: 'uploaded',
+  processing: 'transcribing',
+  failed: 'transcribing',
+  analyzing: 'extracting',
+  completed: 'ready',
+};
+
 function PipelineSteps({ status }: { status: string }) {
   const { t } = useTranslation();
-  const active = status === 'failed' ? 'processing' : status;
+  const active = STEP_FOR_STATUS[status] ?? 'uploaded';
 
   return (
     <ol className="flex flex-wrap justify-center gap-2" aria-label={t('record.pipeline')}>
-      {(['queued', 'processing', 'analyzing'] as const).map((step) => (
+      {PIPELINE_STEPS.map((step) => (
         <li
           key={step}
+          data-testid="pipeline-step"
           aria-current={step === active ? 'step' : undefined}
           className={cn(
             'rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground',

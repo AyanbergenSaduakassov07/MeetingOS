@@ -46,7 +46,7 @@ export function CitationTime({
       )}
     >
       <Play aria-hidden="true" className="size-3 shrink-0" />
-      {text}
+      <time dateTime={`PT${ms / 1000}S`}>{text}</time>
     </button>
   );
 }
