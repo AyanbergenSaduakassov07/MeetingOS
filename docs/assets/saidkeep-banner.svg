@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="Saidkeep: what matters, stays.">
+  <rect width="1280" height="320" fill="#F7F7F3"/>
+  <rect x="0" y="0" width="1280" height="320" fill="none" stroke="#DFE3DD"/>
+  <g transform="translate(96 84) scale(2.5)">
+    <rect width="32" height="32" rx="8" fill="#172C26"/>
+    <g fill="#F7F7F3"><path d="M8 12a3.5 3.5 0 0 1 7 0c0 3.9-2.3 6.9-5.6 8l-.9-1.7c1.6-.8 2.6-2 2.9-3.3A3.5 3.5 0 0 1 8 12z"/><path transform="translate(8.6 0)" d="M8 12a3.5 3.5 0 0 1 7 0c0 3.9-2.3 6.9-5.6 8l-.9-1.7c1.6-.8 2.6-2 2.9-3.3A3.5 3.5 0 0 1 8 12z"/></g>
+    <rect x="8" y="23.2" width="16" height="2.2" rx="1.1" fill="#A9BFB0"/>
+  </g>
+  <text x="196" y="146" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="64" font-weight="600" letter-spacing="-2" fill="#172C26">saidkeep</text>
+  <text x="98" y="214" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="500" fill="#202521">What matters, stays.</text>
+  <text x="98" y="252" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="18" fill="#5F6D66"><tspan x="98">Decisions, commitments and risks from your meetings,</tspan><tspan x="98" dy="26">each kept with the moment it was said.</tspan></text>
+  <!-- Evidence card: a demo quote from the seeded sample meeting, not customer data. -->
+  <g transform="translate(860 70)" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif">
+    <rect width="330" height="180" rx="10" fill="#FFFFFF" stroke="#DFE3DD"/>
+    <text x="24" y="40" font-size="13" fill="#5F6D66">Decision</text>
+    <rect x="92" y="24" width="78" height="24" rx="6" fill="#E3F1E8"/>
+    <text x="104" y="41" font-size="13" font-weight="500" fill="#1D7049">Verified</text>
+    <text x="272" y="41" font-size="13" font-family="IBM Plex Mono, ui-monospace, monospace" fill="#5F6D66">0:16</text>
+    <text x="24" y="82" font-size="16" font-weight="600" fill="#202521">Hold the demo day in the</text>
+    <text x="24" y="104" font-size="16" font-weight="600" fill="#202521">main hall on the 14th</text>
+    <rect x="24" y="124" width="2" height="36" fill="#A9BFB0"/>
+    <text x="38" y="139" font-size="13" font-style="italic" fill="#5F6D66">“Let’s take the main hall on</text>
+    <text x="38" y="157" font-size="13" font-style="italic" fill="#5F6D66">the fourteenth.”</text>
+  </g>
+</svg>

@@ -52,7 +52,7 @@ export function QualityIndicator({ quality }: { quality: ExtractionQuality }) {
         <p className="mt-3 text-sm text-muted-foreground">{t('quality.nothingExtracted')}</p>
       ) : (
         <>
-          <p className="mt-2 font-mono text-3xl font-bold tabular-nums">
+          <p className="mt-2 font-display text-[28px] font-semibold tabular-nums leading-tight tracking-tight">
             {quality.verified_rate === null || quality.unverified === quality.total_items
               ? '—'
               : `${Math.round(quality.verified_rate * 100)}%`}

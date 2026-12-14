@@ -2,17 +2,17 @@
  * only works if it outranks the author styles it is overriding. */
 @import "tailwindcss" source(".");
 
-/* MeetingOS design tokens.
+/* Saidkeep design tokens: "Quiet Intelligence", Evergreen & Porcelain.
  *
  * Variable names follow the shadcn/ui convention so the components in
- * components/ui read them unchanged.
+ * components/ui read them unchanged. Full spec: docs/SAIDKEEP_DESIGN_SYSTEM.md.
  *
- * Light only, by product decision (2026-11): no .dark palette.
+ * Light only for now: dark mode waits until the light system is stable.
  *
- * Lime (--primary) is a fill only: logo mark, primary button, selected nav
- * tint. It never colours text; links and focus use olive (--link / --ring),
- * which keeps AA contrast on white. Status lives in --good and --warn so a
- * verified decision never reads as "brand".
+ * Forest (--primary) carries brand and primary actions; Evergreen (--link,
+ * --ring) carries links, focus and selection. Status colours (--good, --warn,
+ * --info, --destructive) are never derived from brand, so a verified claim
+ * never reads as "brand" and brand green never reads as "verified".
  */
 
 @theme {
@@ -20,8 +20,8 @@
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
 
-  --font-display: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-background: hsl(var(--background));
@@ -59,37 +59,57 @@
   --color-good-tint: hsl(var(--good-tint));
   --color-warn: hsl(var(--warn));
   --color-warn-tint: hsl(var(--warn-tint));
+  --color-info: hsl(var(--info));
+  --color-info-tint: hsl(var(--info-tint));
+  --color-destructive-tint: hsl(var(--destructive-tint));
+
+  /* Brand accents for charts, marks and illustration; never for status. */
+  --color-forest: hsl(var(--primary));
+  --color-evergreen: hsl(var(--link));
+  --color-sage: hsl(var(--sage));
+  --color-sidebar: hsl(var(--sidebar));
+
+  --ease-quiet: cubic-bezier(0.2, 0, 0, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
 }
 
 :root {
   color-scheme: light;
-  --background: 220 20% 97.1%; /* #F6F7F9 */
-  --foreground: 221 31% 10.2%; /* #121722 */
-  --card: 0 0% 100%;
-  --card-foreground: 221 31% 10.2%;
+  --background: 60 20% 96.1%; /* Porcelain #F7F7F3, app canvas */
+  --foreground: 132 7% 13.5%; /* Graphite #202521, body text */
+  --card: 0 0% 100%; /* Paper #FFFFFF */
+  --card-foreground: 132 7% 13.5%;
   --popover: 0 0% 100%;
-  --popover-foreground: 221 31% 10.2%;
-  --primary: 69 80% 50%; /* #C6E619 lime, fill only */
-  --primary-foreground: 93 52% 8.2%; /* #14200A */
-  --secondary: 220 21% 94.5%; /* #EEF0F4 */
-  --secondary-foreground: 221 31% 10.2%;
-  --muted: 220 21% 94.5%;
-  --muted-foreground: 223 12% 43%; /* AA on --background and --muted */
-  --accent: 72 69% 90%; /* #F0F7D4 hover / selected tint */
-  --accent-foreground: 74 100% 19%;
-  --destructive: 4 76% 40%; /* #B42318 */
+  --popover-foreground: 132 7% 13.5%;
+  --primary: 163 31% 13.1%; /* Forest #172C26, brand + primary action */
+  --primary-foreground: 60 20% 98%;
+  --secondary: 80 14% 93.5%; /* #EEF0EA quiet button / chip fill */
+  --secondary-foreground: 132 7% 13.5%;
+  --muted: 80 14% 93.5%;
+  /* Stone, darkened from #68756E (4.47:1 on Porcelain) to #5F6D66 so
+   * metadata passes AA on Porcelain, Paper and Soft Sage. */
+  --muted-foreground: 150 7% 40%;
+  --accent: 129 17% 92%; /* Soft Sage #E7EEE8, hover + selected nav */
+  --accent-foreground: 163 31% 13.1%;
+  --destructive: 4 76% 40%; /* #B42318 critical / overdue */
   --destructive-foreground: 0 0% 100%;
-  --border: 220 17% 89.6%; /* #E0E3E9 */
-  --input: 220 16% 81.8%; /* #C9CED8 */
-  --ring: 74 100% 19%; /* olive #4A6100 */
-  --link: 74 100% 19%;
-  --link-tint: 72 69% 90%;
-  --radius: 0.375rem; /* 6px */
+  --destructive-tint: 4 86% 96%;
+  --border: 100 10% 87.8%; /* Mist #DFE3DD */
+  --input: 100 7% 79%; /* #C6CCC3 form borders, 3:1 against Paper not required (non-text) */
+  --ring: 157 35% 34.3%; /* Evergreen #39765F, focus */
+  --link: 157 35% 34.3%; /* Evergreen, 5.3:1 on Paper */
+  --link-tint: 129 17% 92%;
+  --sage: 139 15% 70.6%; /* Sage #A9BFB0 */
+  --sidebar: 70 14% 94%; /* a step dimmer than Porcelain so content reads as foreground */
+  --radius: 0.5rem; /* 8px */
 
-  --good: 150 60% 28.4%; /* #1D7449 confirmed decision */
-  --good-tint: 143 33% 92.4%;
-  --warn: 33 92% 31.4%; /* #9A5806 needs a check */
-  --warn-tint: 37 79% 92.4%;
+  --good: 152 59% 27.6%; /* #1D7049 verified / success */
+  --good-tint: 145 35% 93%;
+  --warn: 36 85% 32.2%; /* #98610C review required */
+  --warn-tint: 40 70% 93%;
+  --info: 217 55% 42.5%; /* #315EA8 information */
+  --info-tint: 216 60% 95%;
 }
 
 @layer base {
@@ -98,12 +118,18 @@
   }
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    font-size: 14px;
+    /* Inter: open digits, disambiguated l/I for record ids and quotes. */
+    font-feature-settings: "cv11", "ss03";
+  }
+  ::selection {
+    background: hsl(var(--accent));
   }
   h1,
   h2,
   h3 {
     @apply font-display font-semibold;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.018em;
     text-wrap: balance;
   }
   /* Timestamps and extraction scores sit in columns; tabular figures stop

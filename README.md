@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="docs/assets/banner.svg" alt="MeetingOS: the decision and commitment ledger" width="100%" />
+<img src="docs/assets/saidkeep-banner.svg" alt="Saidkeep: what matters, stays." width="100%" />
 
 <h3>The system of record for decisions and commitments.</h3>
 
-<p>ERP keeps transactions. CRM keeps customers. The document system keeps documents.<br/><b>MeetingOS keeps what was decided, who promised what to whom, and whether it got done.</b><br/>Every record links back to the second someone said it, and a human approves it before it becomes official.</p>
+<p><sub>Saidkeep was called MeetingOS until December 2026. The repository, package names, <code>MEETINGOS_*</code> environment variables and the MCP server name keep the old name so existing installs keep working.</sub></p>
+
+<p>ERP keeps transactions. CRM keeps customers. The document system keeps documents.<br/><b>Saidkeep keeps what was decided, who promised what to whom, and whether it got done.</b><br/>Every record links back to the second someone said it, and a human approves it before it becomes official.</p>
 
 <p>
   <a href="https://github.com/AyanbergenSaduakassov07/MeetingOS/actions/workflows/ci.yml"><img src="https://github.com/AyanbergenSaduakassov07/MeetingOS/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -64,11 +66,11 @@
 
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
-## 🎯 Why MeetingOS
+## 🎯 Why Saidkeep
 
 Organisations lose decisions in two ways. Nobody writes them down, or an AI writes down things nobody said. Even when minutes exist, nobody tracks whether the поручения in them were carried out.
 
-MeetingOS is built on six principles that settle every product trade-off:
+Saidkeep is built on six principles that settle every product trade-off:
 
 1. **Evidence first.** No record without a quote and a timestamp. No source, no claim.
 2. **Human approves, AI drafts.** Official artifacts stay labelled AI-drafted until a named person approves them. This follows the Kazakhstan AI Law and the EU AI Act.
@@ -77,7 +79,7 @@ MeetingOS is built on six principles that settle every product trade-off:
 5. **Write back, don't pull in.** Results go to Bitrix24, 1C, Telegram and Jira, where people already work (P2+).
 6. **Measured.** Every AI feature ships with an eval case and a metric a buyer cares about.
 
-| | Typical AI notetaker | **MeetingOS** |
+| | Typical AI notetaker | **Saidkeep** |
 |---|---|---|
 | Output | A summary paragraph | Typed ledger records: decisions, поручения, commitments, risks, concessions, conditions… |
 | Proof | Trust the model | Verbatim quote + timestamp + verifier verdict on every record |

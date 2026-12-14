@@ -156,6 +156,7 @@ def test_completed_report_and_citation_seek(page) -> None:
     cards = page.locator('#decisions [data-testid="item-card"]')
     expect(cards.first).to_be_visible()
     assert cards.count() >= 1, "expected at least one decision card"
+    cards.first.locator('[data-testid="evidence-details"]').click()
     expect(cards.first.locator('[data-testid="confidence-badge"]')).to_be_visible()
     print(f"  ✓ {cards.count()} decision card(s) with chip + confidence badge")
 

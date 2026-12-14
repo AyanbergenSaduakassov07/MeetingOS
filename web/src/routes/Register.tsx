@@ -2,7 +2,13 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ErrorNotice } from '@/components/ErrorNotice';
 import { ItemCard, type ItemKind } from '@/components/ItemCard';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ExtractedItem, LedgerRecord, MeetingIntelligence } from '@/lib/api';
 import { formatTimestamp } from '@/lib/playback';
@@ -131,7 +137,9 @@ function RecordDetails({ record }: { record: LedgerRecord }) {
         </p>
       )}
       {record.quote && (
-        <blockquote className="mt-2 text-xs italic text-muted-foreground">{record.quote}</blockquote>
+        <blockquote className="mt-2 text-xs italic text-muted-foreground">
+          {record.quote}
+        </blockquote>
       )}
       {record.quote_translation && (
         <figure className="mt-1 text-xs text-muted-foreground">
@@ -156,7 +164,7 @@ function RecordDetails({ record }: { record: LedgerRecord }) {
 function RegisterTable({ rows, kind }: { rows: TableRow[]; kind: KindFilterValue }) {
   const { t } = useTranslation();
   const showSeverity = kind === 'risk' && rows.some((row) => !row.record);
-  const th = 'px-3 py-2 text-left font-mono text-[10.5px] font-medium uppercase tracking-wider';
+  const th = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground';
   return (
     <div className="mt-6 overflow-x-auto rounded-lg border border-border">
       <table className="w-full text-sm" data-testid="register-table">
@@ -187,7 +195,9 @@ function RegisterTable({ rows, kind }: { rows: TableRow[]; kind: KindFilterValue
               )}
               <td className="px-3 py-2.5">
                 {kind === 'all' && record && (
-                  <p className="text-xs text-muted-foreground">{t(`register.kinds.${record.kind}`)}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {t(`register.kinds.${record.kind}`)}
+                  </p>
                 )}
                 {record?.kind === 'decision' ? (
                   <Link
@@ -200,11 +210,15 @@ function RegisterTable({ rows, kind }: { rows: TableRow[]; kind: KindFilterValue
                   <span className="font-medium">{row.text}</span>
                 )}
                 {row.supersedes_id && (
-                  <span className="ml-2 text-xs text-muted-foreground">{t('status.revisited')}</span>
+                  <span className="ml-2 text-xs text-muted-foreground">
+                    {t('status.revisited')}
+                  </span>
                 )}
                 {record && <RecordDetails record={record} />}
               </td>
-              <td className="px-3 py-2.5"><StatusChip value={row.status} /></td>
+              <td className="px-3 py-2.5">
+                <StatusChip value={row.status} />
+              </td>
               <td className="px-3 py-2.5 text-xs text-muted-foreground">
                 {row.meeting_id && (
                   <Link
@@ -241,7 +255,9 @@ export function Register({ kind }: { kind: RegisterKind }) {
   const groups = org.intelligence
     .map(({ meeting, data }) => ({ meeting, rows: selectRows(kind, data, params) }))
     .filter((group) => group.rows.length > 0);
-  const total = isLedger ? ledger.records.length : groups.reduce((sum, group) => sum + group.rows.length, 0);
+  const total = isLedger
+    ? ledger.records.length
+    : groups.reduce((sum, group) => sum + group.rows.length, 0);
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-8" data-testid={`register-${kind}`}>
@@ -291,20 +307,25 @@ export function Register({ kind }: { kind: RegisterKind }) {
                 {t('register.empty')}
               </p>
             ) : isLedger ? (
-              <RegisterTable kind={kindFilter} rows={ledger.records.map((record) => ({ ...record, record }))} />
+              <RegisterTable
+                kind={kindFilter}
+                rows={ledger.records.map((record) => ({ ...record, record }))}
+              />
             ) : kind === 'risks' ? (
               <RegisterTable
                 kind="risk"
-                rows={groups.flatMap(({ meeting, rows }) => rows.map(({ item }) => ({
-                  id: item.id,
-                  text: item.title,
-                  status: item.status ?? 'open',
-                  meeting_id: meeting.id,
-                  meeting_title: meeting.title,
-                  start_ms: item.source_start_ms,
-                  supersedes_id: item.supersedes_id ?? null,
-                  severity: item.severity,
-                })))}
+                rows={groups.flatMap(({ meeting, rows }) =>
+                  rows.map(({ item }) => ({
+                    id: item.id,
+                    text: item.title,
+                    status: item.status ?? 'open',
+                    meeting_id: meeting.id,
+                    meeting_title: meeting.title,
+                    start_ms: item.source_start_ms,
+                    supersedes_id: item.supersedes_id ?? null,
+                    severity: item.severity,
+                  })),
+                )}
               />
             ) : (
               groups.map(({ meeting, rows }) => (

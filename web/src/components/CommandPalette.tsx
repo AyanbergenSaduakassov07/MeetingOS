@@ -180,7 +180,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
               return (
                 <div key={command.id} role="presentation">
                   {showGroup && (
-                    <p className="px-2.5 pb-1 pt-2 font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground">
+                    <p className="px-2.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
                       {command.group}
                     </p>
                   )}

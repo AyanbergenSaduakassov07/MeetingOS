@@ -17,7 +17,7 @@
     "message": "You are offline. Changes and new data will load when the connection returns."
   },
   "nav": {
-    "brand": "MeetingOS",
+    "brand": "Saidkeep",
     "meetings": "Meetings",
     "upload": "Upload",
     "settings": "Settings",
@@ -26,14 +26,14 @@
     "skipToContent": "Skip to main content",
     "primary": "Primary",
     "current": "(current)",
-    "copilot": "Copilot",
-    "library": "Library",
-    "dashboard": "Home",
-    "live": "Live captions",
+    "copilot": "Ask Saidkeep",
+    "library": "Knowledge",
+    "dashboard": "Overview",
+    "live": "Live sessions",
     "commitments": "Commitments",
-    "new": "New",
-    "newMeeting": "Upload recording",
-    "newLive": "Start live captions",
+    "new": "Create new",
+    "newMeeting": "Add recording",
+    "newLive": "Start live session",
     "newDocument": "Add document",
     "prepareBrief": "Prepare brief",
     "search": "Search",
@@ -41,9 +41,13 @@
     "showSidebar": "Show sidebar",
     "decisions": "Decisions",
     "risks": "Risks",
-    "groupRecord": "Record",
-    "groupTools": "Tools",
-    "moreLanguages": "All languages…"
+    "moreLanguages": "All languages…",
+    "prepare": "Prepare",
+    "evidence": "Evidence review",
+    "groupWorkspace": "Workspace",
+    "groupGovernance": "Governance",
+    "groupIntelligence": "Intelligence",
+    "tagline": "What matters, stays."
   },
   "tabs": {
     "summary": "Summary",
@@ -70,7 +74,11 @@
     "verificationScore": "Verified {{value}}",
     "verificationScoreHint": "How well the cited transcript supports this claim, scored by the verifier.",
     "revisited": "Revisited",
-    "analyzing": "Analyzing"
+    "analyzing": "Analyzing",
+    "aiCheck": "AI evidence check",
+    "evidenceDetails": "Evidence details",
+    "extractionConfidence": "Extraction confidence",
+    "verifierScore": "Verifier score"
   },
   "severity": {
     "low": "Low",
@@ -229,9 +237,9 @@
     "statRisks": "Open risks"
   },
   "quality": {
-    "title": "Extraction quality",
+    "title": "Evidence verification",
     "reviewAll": "Review all",
-    "verifiedOf": "verified of {{total}} claims",
+    "verifiedOf": "of {{total}} claims classified as verified",
     "nothingExtracted": "Nothing extracted yet.",
     "unverifiedNotice": "Some claims have not been checked against the transcript. Treat 'not yet verified' as unknown, not as fine.",
     "needsReview": "{{count}} claim(s) need a human look."
@@ -249,12 +257,13 @@
     "personTitle": "Commitments: {{name}}"
   },
   "followups": {
-    "title": "Follow-ups",
+    "title": "Actions & commitments",
     "kind": "Follow-up type",
     "kinds": {
       "all": "All types",
       "commitment": "Commitments",
-      "action_item": "Actions"
+      "action_item": "Actions",
+      "poruchenie": "Instructions"
     },
     "views": "Saved views",
     "tabs": {
@@ -323,7 +332,7 @@
     "no": "No"
   },
   "auth": {
-    "prompt": "This MeetingOS server is protected. Enter the API key set in MEETINGOS_API_KEY.",
+    "prompt": "This Saidkeep server is protected. Enter the API key set in MEETINGOS_API_KEY.",
     "keyLabel": "API key",
     "signIn": "Sign in",
     "signOut": "Sign out",
@@ -549,7 +558,7 @@
     "noHistory": "No status changes yet."
   },
   "home": {
-    "title": "Home",
+    "title": "Overview",
     "updated": "Updated {{time}}",
     "register": "Register",
     "needsAttention": "Needs attention",
@@ -575,7 +584,7 @@
     }
   },
   "errors": {
-    "whatToDo": "Check that the MeetingOS server is running, then try again."
+    "whatToDo": "Check that the Saidkeep server is running, then try again."
   },
   "audit": {
     "help": "Who opened, listened to, exported, approved or signed each record. Entries cannot be edited or deleted. Visible to administrators only.",
