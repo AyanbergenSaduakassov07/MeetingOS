@@ -78,7 +78,14 @@
     "aiCheck": "AI evidence check",
     "evidenceDetails": "Evidence details",
     "extractionConfidence": "Extraction confidence",
-    "verifierScore": "Verifier score"
+    "verifierScore": "Verifier score",
+    "citedSpan": "Cited span",
+    "verdict": {
+      "verified": "The quote matches what was said at this time.",
+      "low_confidence": "The quote only partly matches what was said at this time. Check the transcript.",
+      "unsupported": "No matching quote was found in the transcript at this time.",
+      "unverified": "This item has not been checked against the transcript yet."
+    }
   },
   "severity": {
     "low": "Low",
@@ -168,9 +175,10 @@
     "ownedBy": "Owner: {{name}}",
     "pipeline": "Processing steps",
     "step": {
-      "queued": "Queued",
-      "processing": "Transcription",
-      "analyzing": "Extraction"
+      "uploaded": "Uploaded",
+      "transcribing": "Transcribing",
+      "extracting": "Extracting",
+      "ready": "Ready"
     },
     "transcriptionFix": "Transcription failed. Check the recording and upload it again.",
     "minutes": "Minutes",

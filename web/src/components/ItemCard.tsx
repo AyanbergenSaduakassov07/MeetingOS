@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ExtractedItem } from '@/lib/api';
+import { formatTimestamp } from '@/lib/playback';
 import { cn } from '@/lib/utils';
 import { CitationTime } from './CitationTime';
 
@@ -59,6 +60,8 @@ export function ItemCard({
     t('status.unverified'),
   );
 
+  const verdictKey =
+    item.verification_status in VERIFICATION_STYLES ? item.verification_status : 'unverified';
   const confidence =
     item.extraction_confidence === null ? null : Math.round(item.extraction_confidence * 100);
   const verificationScore =
@@ -179,7 +182,7 @@ export function ItemCard({
         <p className="mt-3 text-sm text-destructive">{t('intelligence.noSource')}</p>
       )}
 
-      {(confidence !== null || verificationScore !== null) && (
+      {(confidence !== null || verificationScore !== null || item.source_start_ms !== null) && (
         <details className="group mt-3 text-xs text-muted-foreground">
           <summary
             data-testid="evidence-details"
@@ -190,6 +193,24 @@ export function ItemCard({
           {/* Two numbers on purpose: a model 94% sure of a claim the transcript
               does not support is exactly the case worth showing both for. */}
           <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+            {item.source_start_ms !== null && (
+              <>
+                <dt>{t('status.citedSpan')}</dt>
+                <dd data-testid="evidence-span" className="flex items-center gap-1 text-foreground">
+                  <CitationTime ms={item.source_start_ms} onSeek={onSelect} className="-mx-2" />
+                  {item.source_end_ms !== null && (
+                    <>
+                      <span aria-hidden="true">–</span>
+                      <CitationTime
+                        ms={item.source_end_ms}
+                        onSeek={onSelect}
+                        label={t('player.seekTo', { time: formatTimestamp(item.source_end_ms) })}
+                      />
+                    </>
+                  )}
+                </dd>
+              </>
+            )}
             {confidence !== null && (
               <>
                 <dt>{t('status.extractionConfidence')}</dt>
@@ -214,6 +235,9 @@ export function ItemCard({
               </>
             )}
           </dl>
+          <p data-testid="evidence-verdict" className="mt-2 max-w-sm">
+            {t(`status.verdict.${verdictKey}`)}
+          </p>
         </details>
       )}
     </article>
