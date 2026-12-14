@@ -34,6 +34,7 @@ from typing import Literal
 from sqlalchemy.orm import Session
 
 from ..database import ActionItem, Commitment, Evidence, Meeting, User
+from .speakers import owner_display_name
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +140,7 @@ def _view(
         text=(row.text if kind == "commitment" else row.title) or "",
         status=status or "",
         owner_id=owner.id if owner else None,
-        owner_name=owner.full_name if owner else None,
+        owner_name=owner_display_name(evidence, owner),
         due_date=due.isoformat() if due else None,
         overdue=overdue,
         days_overdue=days,

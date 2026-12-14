@@ -1,12 +1,15 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TranscriptSegment } from '@/lib/api';
+import { api, type TranscriptSegment } from '@/lib/api';
 import { usePlayback } from '@/lib/playback';
 import { cn } from '@/lib/utils';
 import { CitationTime } from './CitationTime';
 import { CopilotPanel } from './CopilotPanel';
 import { Button } from './ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
+import { Input } from './ui/input';
 
 export type RecordPaneMode = 'transcript' | 'ask';
 
@@ -76,12 +79,84 @@ export function useRecordPane() {
   };
 }
 
+function RenameSpeakerDialog({
+  meetingId,
+  orgId,
+  speaker,
+  onClose,
+}: {
+  meetingId: string;
+  orgId: string;
+  speaker: { id: string; label: string };
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const cache = useQueryClient();
+  const [label, setLabel] = useState(speaker.label);
+  const save = useMutation({
+    mutationFn: () => api.renameSpeaker(meetingId, orgId, speaker.id, label.trim()),
+    onSuccess: async () => {
+      await Promise.all(
+        [
+          ['transcript', meetingId],
+          ['intelligence', meetingId],
+          ['minutes', meetingId],
+          ['commitments'],
+          ['person-commitments'],
+        ].map((queryKey) => cache.invalidateQueries({ queryKey })),
+      );
+      onClose();
+    },
+  });
+  const canSave = Boolean(label.trim()) && !save.isPending;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent>
+        <DialogTitle>{t('record.renameSpeaker', { name: speaker.label })}</DialogTitle>
+        <DialogDescription>{t('record.renameSpeakerDetail')}</DialogDescription>
+        <form
+          className="grid gap-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (canSave) save.mutate();
+          }}
+        >
+          <label htmlFor="speaker-display-label" className="text-sm">
+            {t('record.speakerName')}
+          </label>
+          <Input
+            id="speaker-display-label"
+            value={label}
+            onChange={(event) => setLabel(event.target.value)}
+            maxLength={120}
+          />
+          {save.isError && (
+            <p role="alert" className="text-sm text-destructive">
+              {t('record.actionFailed')}
+            </p>
+          )}
+          <Button type="submit" disabled={!canSave}>
+            {t('common.save')}
+          </Button>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function RecordTranscript({
   segments,
   isVisible,
+  onRename,
 }: {
   segments: TranscriptSegment[];
   isVisible: boolean;
+  onRename?: (speaker: { id: string; label: string }) => void;
 }) {
   const { t } = useTranslation();
   const list = useRef<HTMLOListElement>(null);
@@ -120,8 +195,23 @@ function RecordTranscript({
         >
           <CitationTime ms={segment.start_ms} className="-ml-2 min-h-9" />
           <p className="wrap-anywhere">
-            {segment.speaker_label && (
-              <span className="mr-1.5 font-semibold">{segment.speaker_label}:</span>
+            {onRename && segment.speaker_id && segment.speaker_label ? (
+              <button
+                type="button"
+                aria-label={t('record.renameSpeaker', { name: segment.speaker_label })}
+                className="mr-1.5 rounded-sm font-semibold hover:underline focus-visible:outline-2"
+                onClick={() => {
+                  if (segment.speaker_id && segment.speaker_label) {
+                    onRename({ id: segment.speaker_id, label: segment.speaker_label });
+                  }
+                }}
+              >
+                {segment.speaker_label}:
+              </button>
+            ) : (
+              segment.speaker_label && (
+                <span className="mr-1.5 font-semibold">{segment.speaker_label}:</span>
+              )
             )}
             {segment.text}
           </p>
@@ -177,17 +267,22 @@ function PaneResizeHandle({
 
 export function MeetingRecordPane({
   meetingId,
+  orgId,
+  canRename,
   segments,
   pane,
   onHide,
 }: {
   meetingId: string;
+  orgId: string;
+  canRename: boolean;
   segments: TranscriptSegment[];
   pane: ReturnType<typeof useRecordPane>;
   onHide: () => void;
 }) {
   const { t } = useTranslation();
   const [width, setWidth] = useState(280);
+  const [speaker, setSpeaker] = useState<{ id: string; label: string } | null>(null);
   const showsTranscript = pane.mode === 'transcript';
   const closeButton = useRef<HTMLButtonElement>(null);
 
@@ -239,7 +334,21 @@ export function MeetingRecordPane({
           <X aria-hidden="true" />
         </Button>
       </header>
-      {showsTranscript && <RecordTranscript segments={segments} isVisible={!pane.isHidden} />}
+      {showsTranscript && (
+        <RecordTranscript
+          segments={segments}
+          isVisible={!pane.isHidden}
+          onRename={canRename ? setSpeaker : undefined}
+        />
+      )}
+      {speaker && (
+        <RenameSpeakerDialog
+          meetingId={meetingId}
+          orgId={orgId}
+          speaker={speaker}
+          onClose={() => setSpeaker(null)}
+        />
+      )}
       <div hidden={showsTranscript} className="min-h-0 flex-1">
         <CopilotPanel meetingId={meetingId} />
       </div>

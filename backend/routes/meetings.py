@@ -16,10 +16,11 @@ import mimetypes
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from .. import config
@@ -31,7 +32,6 @@ from ..database import (
     MeetingSource,
     MeetingStatus,
     Risk,
-    Speaker,
     Topic,
     TranscriptSegment,
     User,
@@ -43,6 +43,7 @@ from ..meetings.copilot import CopilotAnswer, CopilotError, answer_question, str
 from ..meetings.ingestion import schedule_processing
 from ..meetings.prepare import assemble_brief, write_brief
 from ..meetings.scope import require_record, resolve_org, update_visibility
+from ..meetings.speakers import owner_display_name, rename_speaker, transcript_segments
 from .limits import limit_ask, limit_upload
 from .scoping import request_db as get_db
 
@@ -135,6 +136,7 @@ class ExtractedItem(BaseModel):
     status: str | None = None
     severity: str | None = None
     priority: str | None = None
+    owner_name: str | None = None
     source_segment_id: str | None = None
     source_segment_text: str | None = None
     source_start_ms: int | None = None
@@ -184,8 +186,18 @@ class TranscriptSegmentOut(BaseModel):
     sequence: int
     start_ms: int
     end_ms: int
+    speaker_id: str | None = None
     speaker_label: str | None = None
     text: str
+
+
+SpeakerName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+
+
+class SpeakerRename(BaseModel):
+    display_label: SpeakerName
 
 
 class MeetingIntelligence(BaseModel):
@@ -293,6 +305,7 @@ async def upload_meeting(
     consent_confirmed: bool = Form(False),
     consent_note: str | None = Form(None, max_length=500),
     visibility: Visibility = Form(Visibility.TEAM),
+    attendee_names: list[SpeakerName] | None = Form(None, max_length=100, description="Names in first-speaking order"),
     db: Session = Depends(get_db),
 ) -> Meeting:
     """Accept a recording and queue it for processing.
@@ -330,6 +343,7 @@ async def upload_meeting(
         consent_note=(consent_note or "").strip() or None,
         created_by_id=db.info["actor"].user_id,
         visibility=visibility.value,
+        attendee_names=attendee_names,
     )
     db.add(meeting)
     db.flush()  # assign the id that names the file on disk
@@ -411,10 +425,11 @@ async def get_meeting_intelligence(meeting_id: str, db: Session = Depends(get_db
     }
 
     def _items(model, title_attr: str) -> list[ExtractedItem]:
-        rows = db.query(model).filter_by(meeting_id=meeting_id).all()
+        rows = db.query(model).filter_by(meeting_id=meeting_id, org_id=meeting.org_id).all()
         items = []
         for row in rows:
             segment = cited_segments.get(row.source_segment_id)
+            owner = getattr(row, "assignee", None) or getattr(row, "committer", None) or getattr(row, "owner", None)
             items.append(
                 ExtractedItem(
                     id=row.id,
@@ -423,6 +438,7 @@ async def get_meeting_intelligence(meeting_id: str, db: Session = Depends(get_db
                     status=getattr(row, "status", None),
                     severity=getattr(row, "severity", None),
                     priority=getattr(row, "priority", None),
+                    owner_name=owner_display_name(row.evidence, owner),
                     source_segment_id=row.source_segment_id,
                     source_segment_text=segment.text if segment else None,
                     source_start_ms=segment.start_ms if segment else None,
@@ -466,22 +482,38 @@ async def get_meeting_transcript(meeting_id: str, db: Session = Depends(get_db))
     opening the Decisions tab should not pay for the whole transcript, and the
     Transcript tab should not re-fetch every extracted item.
     """
-    if db.query(Meeting).filter(Meeting.id == meeting_id).first() is None:
+    segments = transcript_segments(db, meeting_id)
+    if segments is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Meeting {meeting_id} not found")
 
-    labels = {speaker.id: speaker.display_label for speaker in db.query(Speaker).filter_by(meeting_id=meeting_id).all()}
-    segments = db.query(TranscriptSegment).filter_by(meeting_id=meeting_id).order_by(TranscriptSegment.sequence).all()
     return [
         TranscriptSegmentOut(
             id=segment.id,
             sequence=segment.sequence,
             start_ms=segment.start_ms,
             end_ms=segment.end_ms,
-            speaker_label=labels.get(segment.speaker_id),
+            speaker_id=segment.speaker_id,
+            speaker_label=segment.speaker.display_label if segment.speaker else None,
             text=segment.text,
         )
         for segment in segments
     ]
+
+
+@router.patch("/{meeting_id}/speakers/{speaker_id}", response_model=SpeakerRename)
+def patch_speaker(
+    meeting_id: str,
+    speaker_id: str,
+    payload: SpeakerRename,
+    org_id: str = Query(min_length=1),
+    db: Session = Depends(get_db),
+) -> SpeakerRename:
+    speaker = rename_speaker(
+        db, org_id=org_id, meeting_id=meeting_id, speaker_id=speaker_id, display_label=payload.display_label
+    )
+    if speaker is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Speaker not found")
+    return SpeakerRename(display_label=speaker.display_label)
 
 
 @router.get("/{meeting_id}/audio")

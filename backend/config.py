@@ -6,6 +6,14 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
+DIARIZATION_PROVIDER_ENV = "DIARIZATION_PROVIDER"
+
+
+def diarization_provider() -> str:
+    """Use local diarization by default when transcription has no speaker labels."""
+    return os.environ.get(DIARIZATION_PROVIDER_ENV, "pyannote_local").strip().lower()
+
+
 # Default data directory (used in development)
 _data_dir = Path("data").resolve()
 

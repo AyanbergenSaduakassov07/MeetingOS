@@ -38,6 +38,7 @@ from sqlalchemy.orm import Session
 
 from ..database import ActionItem, Commitment, Decision, Evidence, Meeting, Risk
 from .redaction import redact_for_egress
+from .speakers import owner_display_name
 
 logger = logging.getLogger(__name__)
 
@@ -250,7 +251,7 @@ def render_minutes(db: Session, meeting_id: str) -> Minutes:
     if actions:
         section = MinuteSection(heading="Actions")
         for item in actions:
-            owner = item.assignee.full_name if item.assignee else "unassigned"
+            owner = owner_display_name(item.evidence, item.assignee) or "unassigned"
             section.lines.append(_line(f"{owner}: {item.title}", item.evidence, detail=item.description))
         minutes.sections.append(section)
 
@@ -266,7 +267,7 @@ def render_minutes(db: Session, meeting_id: str) -> Minutes:
     if commitments:
         section = MinuteSection(heading="Undertakings given")
         for commitment in commitments:
-            who = commitment.committer.full_name if commitment.committer else None
+            who = owner_display_name(commitment.evidence, commitment.committer)
             prefix = f"{who}: " if who else ""
             section.lines.append(_line(f"{prefix}{commitment.text}", commitment.evidence))
         minutes.sections.append(section)

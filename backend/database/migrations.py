@@ -51,6 +51,15 @@ def run_migrations(engine) -> None:
     _ensure_column(engine, inspector, tables, "users", "password_hash", "password_hash VARCHAR")
     _ensure_column(engine, inspector, tables, "meetings", "source_acl_user_ids", "source_acl_user_ids JSON")
     _migrate_ledger(engine, inspector, tables)
+    _ensure_column(engine, inspector, tables, "meetings", "attendee_names", "attendee_names JSON")
+    _ensure_column(
+        engine,
+        inspector,
+        tables,
+        "evidence",
+        "owner_speaker_id",
+        "owner_speaker_id VARCHAR REFERENCES speakers(id) ON DELETE SET NULL",
+    )
 
 
 # -- helpers ---------------------------------------------------------------
