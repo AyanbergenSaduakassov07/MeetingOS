@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import os
+import time
 import wave
 
 from playwright.sync_api import Page, expect, sync_playwright
@@ -86,18 +87,18 @@ def test_upload_stays_on_list_with_stepper(page: Page) -> None:
     page.goto(f"{BASE}/meetings")
     expect(page.get_by_test_id("meeting-row").first).to_be_visible()
     drop_wav(page)
-    page.get_by_test_id("upload-title").fill("Playwright upload check")
+    title = f"Playwright upload check {time.time_ns()}"  # unique: earlier runs' meetings cannot be deleted
+    page.get_by_test_id("upload-title").fill(title)
     page.get_by_label("Everyone in this recording agreed", exact=False).click()
     page.get_by_test_id("consent-confirm").click()
-    row = page.get_by_test_id("meeting-row").filter(has_text="Playwright upload check")
+    row = page.get_by_test_id("meeting-row").filter(has_text=title)
     expect(row).to_be_visible(timeout=15000)
     assert page.url.rstrip("/").endswith("/meetings"), "must stay on the list"
     # Without an ASR provider the pipeline fails fast; the failure toast proves the polling.
     expect(page.get_by_text("Ready").or_(page.get_by_text("Processing failed")).first).to_be_visible(
         timeout=15000
     )
-    for meeting in page.request.get(f"{BASE}/api/meetings?q=Playwright upload check").json():
-        # shortcut: DELETE /api/meetings returns 501, so each run leaves one failed meeting in the scratch DB.
+    # shortcut: DELETE /api/meetings returns 501, so each run leaves one failed meeting in the scratch DB.
 
 
 if __name__ == "__main__":
