@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { languageName } from '@/i18n';
 import { api, type MinuteLine, type Minutes } from '@/lib/api';
 import { CitationTime } from './CitationTime';
+import { MinutesApproval } from './MinutesApproval';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from './ui/dialog';
 
@@ -190,7 +191,14 @@ export function MinutesDialog({
         </label>
         {minutes ? (
           <>
-            <MinutesPreview title={title} minutes={minutes} />
+            <MinutesApproval minutes={minutes} />
+            {minutes.approval ? (
+              <pre className="min-h-0 overflow-y-auto whitespace-pre-wrap rounded-md border border-border bg-card p-4 font-serif text-sm leading-relaxed">
+                {minutes.approval.text}
+              </pre>
+            ) : (
+              <MinutesPreview title={title} minutes={minutes} />
+            )}
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"

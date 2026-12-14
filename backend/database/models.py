@@ -826,6 +826,42 @@ class RecordEvent(Base):
 # ── Configuration, context, and quality ───────────────────────────────────
 
 
+class ApprovalState(enum.StrEnum):
+    DRAFT = "draft"
+    IN_REVIEW = "in_review"
+    APPROVED = "approved"
+    SIGNED = "signed"
+
+
+class Approval(Base):
+    """One version of a generated artifact and where it is in human review.
+
+    Approved text is frozen by its hash; any later edit is a new version, so
+    the AI draft, every human edit and what was approved all stay on record.
+    """
+
+    __tablename__ = "approvals"
+    __table_args__ = (UniqueConstraint("artifact_type", "artifact_id", "language", "version"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    artifact_type = Column(String, nullable=False)  # "minutes" today
+    artifact_id = Column(String, nullable=False, index=True)  # meeting id for minutes
+    language = Column(String, nullable=False, default="original")
+    version = Column(Integer, nullable=False)
+    state = Column(String, nullable=False, default=ApprovalState.DRAFT.value)
+    ai_draft = Column(Text, nullable=False)  # the generated text this line started from
+    text = Column(Text, nullable=False)
+    reviewers = Column(JSON, default=list)
+    approver_name = Column(String, nullable=True)
+    approver_id = Column(String, ForeignKey("users.id"), nullable=True)
+    comment = Column(Text, nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    approved_sha256 = Column(String, nullable=True)
+    translation_of_id = Column(String, ForeignKey("approvals.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
 class MeetingTemplate(Base):
     """Per-meeting-type configuration: agenda, extraction schema, prompt tweaks.
 

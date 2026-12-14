@@ -185,3 +185,18 @@ def test_one_org_cannot_turn_off_another_orgs_redaction(tenants) -> None:
         assert alpha["enabled"] is True
     finally:
         redaction.reset_org_configs()
+
+
+def test_minutes_approval_is_scoped_and_audited(tenants) -> None:
+    client, headers = tenants["client"], tenants["headers"]
+    owner, outsider = headers[tenants["owner"]], headers[tenants["outsider"]]
+    draft = client.put(f"/api/meetings/{tenants['shared']}/minutes/draft", json={"text": "Minutes"}, headers=owner)
+    assert draft.status_code == 200, draft.text
+    approval_id = draft.json()["id"]
+    review = {"reviewers": ["Owner"]}
+    assert client.post(f"/api/approvals/{approval_id}/review", json=review, headers=outsider).status_code == 404
+    assert client.post(f"/api/approvals/{approval_id}/review", json=review, headers=owner).status_code == 200
+    approved = client.post(f"/api/approvals/{approval_id}/approve", json={"approver_name": "Owner"}, headers=owner)
+    assert approved.status_code == 200, approved.text
+    events = client.get("/api/audit", headers=owner, params={"object_id": approval_id, "action": "approve"}).json()
+    assert [event["user_id"] for event in events] == [tenants["owner"]]

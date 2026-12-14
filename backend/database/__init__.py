@@ -9,6 +9,8 @@ from .models import (
     NOTE_KINDS,
     ActionItem,
     ActionItemStatus,
+    Approval,
+    ApprovalState,
     Base,
     Commitment,
     CommitmentStatus,
@@ -65,6 +67,8 @@ def __getattr__(name: str):
 
 
 __all__ = [
+    "Approval",
+    "ApprovalState",
     "ensure_default_org",
     "DocumentChunk",
     "Evidence",

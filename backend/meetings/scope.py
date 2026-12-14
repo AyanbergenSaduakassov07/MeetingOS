@@ -102,6 +102,10 @@ def _criteria(actor: OrgUser):
         ),
     }
     conditions[m.RecordEvent] = m.RecordEvent.org_id == org_id
+    # Minutes approvals inherit their meeting's visibility.
+    conditions[m.Approval] = and_(
+        m.Approval.org_id == org_id, or_(m.Approval.artifact_type != "minutes", m.Approval.artifact_id.in_(meetings))
+    )
     conditions[m.LedgerNote] = and_(m.LedgerNote.org_id == org_id, visible_parent(m.LedgerNote))
     for model in (m.Speaker, m.TranscriptSegment, m.Topic):
         conditions[model] = model.meeting_id.in_(meetings)
