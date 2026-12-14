@@ -53,7 +53,8 @@
     "home": "Home",
     "ask": "Ask",
     "quick": "Quick navigation",
-    "overdue": "overdue"
+    "overdue": "overdue",
+    "breadcrumb": "Breadcrumb"
   },
   "tabs": {
     "summary": "Summary",
