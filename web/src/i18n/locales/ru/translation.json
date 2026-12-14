@@ -47,7 +47,13 @@
     "groupWorkspace": "Работа",
     "groupGovernance": "Контроль",
     "groupIntelligence": "Знания",
-    "tagline": "Важное остаётся."
+    "tagline": "Важное остаётся.",
+    "menu": "Меню",
+    "closeMenu": "Закрыть меню",
+    "home": "Главная",
+    "ask": "Спросить",
+    "quick": "Быстрая навигация",
+    "overdue": "просрочено"
   },
   "tabs": {
     "summary": "Обзор",
@@ -235,9 +241,9 @@
     "decisionsShort": "реш",
     "commitmentsShort": "обяз",
     "loadFailed": "Не удалось загрузить панель.",
-    "statApproved": "Одобрено",
-    "statPending": "На рассмотрении",
-    "statReversed": "Отменено",
+    "statApproved": "Решения одобрены",
+    "statPending": "Решения на рассмотрении",
+    "statReversed": "Решения отменены",
     "statOverdue": "Просроченные обязательства",
     "statRisks": "Открытые риски"
   },

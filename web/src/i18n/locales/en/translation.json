@@ -47,7 +47,13 @@
     "groupWorkspace": "Workspace",
     "groupGovernance": "Governance",
     "groupIntelligence": "Intelligence",
-    "tagline": "What matters, stays."
+    "tagline": "What matters, stays.",
+    "menu": "Menu",
+    "closeMenu": "Close menu",
+    "home": "Home",
+    "ask": "Ask",
+    "quick": "Quick navigation",
+    "overdue": "overdue"
   },
   "tabs": {
     "summary": "Summary",
@@ -235,9 +241,9 @@
     "decisionsShort": "dec",
     "commitmentsShort": "com",
     "loadFailed": "Could not load the dashboard.",
-    "statApproved": "Approved",
-    "statPending": "Pending",
-    "statReversed": "Reversed",
+    "statApproved": "Decisions approved",
+    "statPending": "Decisions pending",
+    "statReversed": "Decisions reversed",
     "statOverdue": "Overdue commitments",
     "statRisks": "Open risks"
   },
