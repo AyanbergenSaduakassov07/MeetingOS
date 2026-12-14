@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 
 from playwright.sync_api import Page, expect, sync_playwright
