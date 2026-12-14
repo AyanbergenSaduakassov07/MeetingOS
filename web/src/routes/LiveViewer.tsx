@@ -10,6 +10,17 @@ import { CaptionList, LanguagePicker, ORIGINAL, useLiveLanguages } from './LiveC
 import { QrCode } from './LiveQr';
 
 const PRESENT_LINES = 3;
+const CAPTION_SCALES = [1, 1.25, 1.5, 2];
+const SCALE_KEY = 'saidkeep.captionScale';
+
+function loadScaleIndex(): number {
+  try {
+    const i = CAPTION_SCALES.indexOf(Number(localStorage.getItem(SCALE_KEY)));
+    return i < 0 ? 0 : i;
+  } catch {
+    return 0; // storage blocked: default size
+  }
+}
 
 /** Guest page opened from a viewer link. Lives outside AuthGate: the token is the credential. */
 export function LiveViewer() {
@@ -22,6 +33,16 @@ export function LiveViewer() {
   const target = lang === ORIGINAL ? null : lang;
   const live = useLiveCaptions(sessionId, token, target);
   const [speak, setSpeak] = useState(false);
+  const [sizeIdx, setSizeIdx] = useState(loadScaleIndex);
+  const resize = (step: number) => {
+    const next = Math.min(CAPTION_SCALES.length - 1, Math.max(0, sizeIdx + step));
+    setSizeIdx(next);
+    try {
+      localStorage.setItem(SCALE_KEY, String(CAPTION_SCALES[next]));
+    } catch {
+      // storage blocked: size applies for this visit only
+    }
+  };
   const hasVoice = useSpeakCaptions(live.captions, target, speak);
 
   if (params.get('view') === 'present' && live.state !== 'error') {
@@ -47,6 +68,28 @@ export function LiveViewer() {
             {t('live.captionLanguage')}
           </Label>
           <LanguagePicker id="viewer-lang" value={lang} onChange={setLang} languages={languages} />
+        </div>
+        <div className="flex items-center gap-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label={t('live.smaller')}
+            disabled={sizeIdx === 0}
+            onClick={() => resize(-1)}
+          >
+            A−
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label={t('live.larger')}
+            disabled={sizeIdx === CAPTION_SCALES.length - 1}
+            onClick={() => resize(1)}
+          >
+            A+
+          </Button>
         </div>
         {'speechSynthesis' in window && (
           <Button
@@ -78,6 +121,7 @@ export function LiveViewer() {
             partial={live.partial}
             lang={target}
             languages={languages}
+            scale={CAPTION_SCALES[sizeIdx]}
           />
         )}
       </main>
@@ -106,13 +150,15 @@ function Presenter({
   });
   return (
     <div className="relative flex min-h-dvh flex-col justify-end bg-black p-12 text-white">
-      <div aria-live="polite" className="max-w-6xl space-y-6 text-4xl leading-snug md:text-5xl">
-        {lines.length === 0 && !partial && <p className="text-white/50">{t('live.waiting')}</p>}
-        {lines.map((l, i) => (
-          <p key={l.id} className={i < lines.length - 1 ? 'text-white/60' : ''}>
-            {l.text}
-          </p>
-        ))}
+      <div className="max-w-6xl space-y-6 text-4xl leading-snug md:text-5xl">
+        <div aria-live="polite" className="space-y-6">
+          {lines.length === 0 && !partial && <p className="text-white/50">{t('live.waiting')}</p>}
+          {lines.map((l, i) => (
+            <p key={l.id} className={i < lines.length - 1 ? 'text-white/60' : ''}>
+              {l.text}
+            </p>
+          ))}
+        </div>
         {partial && !lang && <p className="text-white/50 italic">{partial}</p>}
       </div>
       <div className="absolute top-6 right-6 flex items-start gap-4">
