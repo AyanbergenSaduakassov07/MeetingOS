@@ -3,6 +3,7 @@ import {
   BookMarked,
   Check,
   ChevronsLeft,
+  ChevronsRight,
   ClipboardCheck,
   FileText,
   FileUp,
@@ -32,7 +33,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { languageName, SUPPORTED_LANGUAGES } from '@/i18n';
-import { api } from '@/lib/api';
+import { api, type Dashboard } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -81,32 +82,81 @@ const rowClass =
   'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-(--duration-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const quietRow = 'text-muted-foreground hover:bg-card hover:text-foreground';
 
-function NavRow({ to, icon: Icon, labelKey }: NavItem) {
+interface NavCount {
+  value: number;
+  overdue: boolean;
+}
+
+/** Counts come from the dashboard query Home already runs; red only when they count overdue items. */
+function navCounts(data: Dashboard | undefined): Record<string, NavCount> {
+  if (!data) return {};
+  const counts: Record<string, NavCount> = {
+    '/meetings': { value: data.meetings_in_period, overdue: false },
+    '/decisions': {
+      value: data.decisions_approved.value + data.decisions_pending.value,
+      overdue: false,
+    },
+    '/follow-ups': { value: data.overdue_commitments.value, overdue: true },
+    '/risks': { value: data.open_risks.value, overdue: false },
+  };
+  return Object.fromEntries(Object.entries(counts).filter(([, count]) => count.value > 0));
+}
+
+function NavRow({
+  to,
+  icon: Icon,
+  labelKey,
+  count,
+  rail,
+}: NavItem & { count?: NavCount; rail?: boolean }) {
   const { t } = useTranslation();
+  const label = t(labelKey);
   return (
     <NavLink
       to={to}
+      title={rail ? label : undefined}
+      aria-label={rail ? label : undefined}
       className={({ isActive }) =>
-        cn(rowClass, isActive ? 'bg-card text-primary shadow-xs ring-1 ring-border' : quietRow)
+        cn(
+          rowClass,
+          rail && 'relative justify-center px-0',
+          isActive ? 'bg-card text-primary shadow-xs ring-1 ring-border' : quietRow,
+        )
       }
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
-      <span className="truncate">{t(labelKey)}</span>
+      {!rail && <span className="truncate">{label}</span>}
+      {count && (
+        <span
+          data-testid={`nav-count-${to.slice(1)}`}
+          data-value={count.value}
+          className={cn(
+            'text-[11px] tabular-nums',
+            rail ? 'absolute right-0.5 top-0' : 'ml-auto',
+            count.overdue ? 'font-semibold text-destructive' : 'text-muted-foreground',
+          )}
+        >
+          {count.value}
+          {count.overdue && <span className="sr-only"> {t('nav.overdue')}</span>}
+        </span>
+      )}
     </NavLink>
   );
 }
 
-function NewMenu() {
+function NewMenu({ rail }: { rail?: boolean }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         data-testid="new-menu"
+        title={rail ? t('nav.new') : undefined}
+        aria-label={rail ? t('nav.new') : undefined}
         className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[13px] font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus aria-hidden="true" className="size-4" />
-        {t('nav.new')}
+        {!rail && t('nav.new')}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-52">
         {NEW_ITEMS.map(({ to, icon: Icon, labelKey }) => (
@@ -186,67 +236,96 @@ function SignOutRow() {
 }
 
 interface SidebarProps {
+  /** `rail` is the 768-1023px icon strip; `overlay` is the full sidebar opened over the page. */
+  mode?: 'full' | 'rail' | 'overlay';
   onHide: () => void;
   onSearch: () => void;
 }
 
-/** 224px labelled sidebar on a dimmer surface. Hidden state and shortcuts are owned by the shell. */
-export function Sidebar({ onHide, onSearch }: SidebarProps) {
+/** 224px labelled sidebar on a dimmer surface (or a 56px icon rail). Visibility is owned by the shell. */
+export function Sidebar({ mode = 'full', onHide, onSearch }: SidebarProps) {
   const { t } = useTranslation();
   const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
+  const rail = mode === 'rail';
+  const overlay = mode === 'overlay';
+  const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: () => api.getDashboard() });
+  const counts = navCounts(dashboard.data);
+  const hideLabel = rail ? t('nav.menu') : overlay ? t('nav.closeMenu') : t('nav.hideSidebar');
+  const HideIcon = rail ? ChevronsRight : ChevronsLeft;
 
   return (
     <nav
       aria-label={t('nav.primary')}
       data-testid="sidebar"
-      className="flex h-full w-56 shrink-0 flex-col border-r border-border bg-sidebar"
+      data-mode={mode}
+      className={cn(
+        'flex h-full shrink-0 flex-col border-r border-border bg-sidebar',
+        rail ? 'w-14' : 'w-56',
+      )}
     >
-      <div className="flex h-14 items-center gap-2 px-3">
-        <NavLink
-          to="/dashboard"
-          className="flex min-w-0 flex-1 items-center rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          <Logo />
-        </NavLink>
+      <div className={cn('flex h-14 items-center gap-2', rail ? 'justify-center' : 'px-3')}>
+        {!rail && (
+          <NavLink
+            to="/dashboard"
+            className="flex min-w-0 flex-1 items-center rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <Logo />
+          </NavLink>
+        )}
         <button
           type="button"
           onClick={onHide}
-          aria-label={t('nav.hideSidebar')}
-          title={`${t('nav.hideSidebar')} (${isMac ? '⌘' : 'Ctrl'}\\)`}
+          aria-label={hideLabel}
+          title={overlay || rail ? hideLabel : `${hideLabel} (${isMac ? '⌘' : 'Ctrl'}\\)`}
+          data-testid={rail ? 'show-sidebar' : undefined}
           className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <ChevronsLeft aria-hidden="true" className="size-4" />
+          <HideIcon aria-hidden="true" className="size-4" />
         </button>
       </div>
 
-      <div className="space-y-1.5 px-3">
-        <NewMenu />
+      <div className={cn('space-y-1.5', rail ? 'px-2' : 'px-3')}>
+        <NewMenu rail={rail} />
         <button
           type="button"
           onClick={onSearch}
           aria-label={t('nav.search')}
           title={`${t('nav.search')} (${isMac ? '⌘' : 'Ctrl'}K)`}
           data-testid="open-palette"
-          className="flex h-8 w-full items-center gap-2 rounded-md border border-border bg-card px-2.5 text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            'flex h-8 w-full items-center gap-2 rounded-md border border-border bg-card text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            rail ? 'justify-center' : 'px-2.5',
+          )}
         >
           <Search aria-hidden="true" className="size-4" />
-          <span className="flex-1 text-left">{t('nav.search')}</span>
-          <kbd className="rounded border border-border px-1 font-mono text-[10.5px]">
-            {isMac ? '⌘K' : 'Ctrl K'}
-          </kbd>
+          {!rail && (
+            <>
+              <span className="flex-1 text-left">{t('nav.search')}</span>
+              <kbd className="rounded border border-border px-1 font-mono text-[10.5px]">
+                {isMac ? '⌘K' : 'Ctrl K'}
+              </kbd>
+            </>
+          )}
         </button>
       </div>
 
-      <div className="mt-5 min-h-0 flex-1 space-y-5 overflow-y-auto px-3">
+      <div
+        className={cn(
+          'mt-5 min-h-0 flex-1 overflow-y-auto',
+          rail ? 'space-y-3 px-2' : 'space-y-5 px-3',
+        )}
+      >
         {NAV_GROUPS.map((group) => (
           <div key={group.labelKey}>
-            <p className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
-              {t(group.labelKey)}
-            </p>
+            {!rail && (
+              <p className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+                {t(group.labelKey)}
+              </p>
+            )}
             <ul className="space-y-0.5">
               {group.items.map((item) => (
                 <li key={item.to}>
-                  <NavRow {...item} />
+                  <NavRow {...item} count={counts[item.to]} rail={rail} />
                 </li>
               ))}
             </ul>
@@ -254,10 +333,10 @@ export function Sidebar({ onHide, onSearch }: SidebarProps) {
         ))}
       </div>
 
-      <div className="space-y-0.5 border-t border-border p-3">
-        <LanguageMenu />
-        <NavRow to="/settings" icon={Settings} labelKey="nav.settings" />
-        <SignOutRow />
+      <div className={cn('space-y-0.5 border-t border-border', rail ? 'p-2' : 'p-3')}>
+        {!rail && <LanguageMenu />}
+        <NavRow to="/settings" icon={Settings} labelKey="nav.settings" rail={rail} />
+        {!rail && <SignOutRow />}
       </div>
     </nav>
   );

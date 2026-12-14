@@ -47,7 +47,13 @@
     "groupWorkspace": "Жұмыс",
     "groupGovernance": "Бақылау",
     "groupIntelligence": "Білім",
-    "tagline": "Маңыздысы сақталады."
+    "tagline": "Маңыздысы сақталады.",
+    "menu": "Мәзір",
+    "closeMenu": "Мәзірді жабу",
+    "home": "Басты бет",
+    "ask": "Сұрау",
+    "quick": "Жылдам навигация",
+    "overdue": "мерзімі өткен"
   },
   "tabs": {
     "summary": "Қорытынды",
@@ -257,9 +263,9 @@
     "decisionsShort": "шеш",
     "commitmentsShort": "мін",
     "loadFailed": "Басқару тақтасын жүктеу мүмкін болмады.",
-    "statApproved": "Мақұлданған",
-    "statPending": "Қаралуда",
-    "statReversed": "Күші жойылған",
+    "statApproved": "Шешімдер мақұлданған",
+    "statPending": "Шешімдер қаралуда",
+    "statReversed": "Шешімдердің күші жойылған",
     "statOverdue": "Мерзімі өткен міндеттемелер",
     "statRisks": "Ашық тәуекелдер"
   },
