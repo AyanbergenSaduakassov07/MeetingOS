@@ -13,7 +13,7 @@ BASE = os.environ.get("MEETINGOS_TEST_URL", "http://127.0.0.1:5173")
 def test_catalog_details_search_and_sort(page: Page) -> None:
     page.goto(f"{BASE}/meetings")
     rows = page.get_by_test_id("meeting-row")
-    expect(rows).to_have_count(3)
+    expect(rows).to_have_count(4)  # backend.seed_demo seeds 4 meetings
     robotics = rows.filter(has_text="Robotics club weekly sync")
     expect(robotics).to_contain_text("English")
     expect(robotics).to_contain_text("sponsor money still pending")
@@ -33,7 +33,7 @@ def test_catalog_details_search_and_sort(page: Page) -> None:
     expect(page.get_by_text("No meetings match your search.")).to_be_visible()
     expect(rows).to_have_count(0)
     page.get_by_role("button", name="Clear search").click()
-    expect(rows).to_have_count(3)
+    expect(rows).to_have_count(4)  # backend.seed_demo seeds 4 meetings
 
 
 def test_catalog_pages_return_to_the_first_page_after_sorting(page: Page) -> None:
