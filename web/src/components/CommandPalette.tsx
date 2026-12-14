@@ -8,6 +8,7 @@ import {
   ListChecks,
   type LucideIcon,
   Search,
+  Sparkles,
   User,
 } from 'lucide-react';
 import { type KeyboardEvent, useState } from 'react';
@@ -47,6 +48,7 @@ function hitPath(hit: SearchHit): string {
   if (hit.type === 'person') return `/people/${encodeURIComponent(hit.id)}`;
   if (hit.type === 'counterparty')
     return `/follow-ups?${new URLSearchParams({ counterparty: hit.id })}`;
+  if (hit.kind === 'decision') return `/decisions/${hit.id}`;
   return hit.meeting_id ? `/meetings/${hit.meeting_id}` : '/follow-ups';
 }
 
@@ -115,7 +117,19 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
     icon: HIT_ICON[hit.type],
     run: go(hitPath(hit)),
   }));
+  const askCommands: Command[] = term
+    ? [
+        {
+          id: 'ask',
+          group: t('palette.ask'),
+          label: t('palette.askQuery', { query: term }),
+          icon: Sparkles,
+          run: go(`/copilot?${new URLSearchParams({ q: term })}`),
+        },
+      ]
+    : [];
   const results = [
+    ...askCommands,
     ...pages.filter(matches),
     ...(found.data ? hits : meetingCommands.filter(matches).slice(0, MAX_MEETINGS)),
     ...languages.filter(matches),

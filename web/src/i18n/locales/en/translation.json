@@ -379,6 +379,8 @@
     "listFailed": "Could not load the library."
   },
   "orgCopilot": {
+    "answerLanguage": "Answer language",
+    "playAt": "Play from {{time}}",
     "title": "Ask across all meetings",
     "subtitle": "Answers come from every meeting and document in the library, each with its source.",
     "placeholder": "Ask about any meeting or document…",
@@ -490,6 +492,8 @@
     "audit": "Access log"
   },
   "palette": {
+    "ask": "Ask",
+    "askQuery": "Ask: {{query}}",
     "title": "Go to",
     "placeholder": "Search records, meetings, people…",
     "pages": "Pages",
