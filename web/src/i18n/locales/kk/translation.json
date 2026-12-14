@@ -254,7 +254,6 @@
   },
   "dashboard": {
     "title": "Басқару орталығы",
-    "period": "Соңғы {{days}} күн · {{meetings}} жиналыс",
     "decisionsHeading": "Шешімдер мен міндеттемелер",
     "topRisks": "Басты ашық тәуекелдер",
     "noRisks": "Бұл кезеңде ашық тәуекел жоқ.",
@@ -264,11 +263,24 @@
     "decisionsShort": "шеш",
     "commitmentsShort": "мін",
     "loadFailed": "Басқару тақтасын жүктеу мүмкін болмады.",
-    "statApproved": "Шешімдер мақұлданған",
-    "statPending": "Шешімдер қаралуда",
-    "statReversed": "Шешімдердің күші жойылған",
-    "statOverdue": "Мерзімі өткен міндеттемелер",
-    "statRisks": "Ашық тәуекелдер"
+    "statApproved": "Бекітілген шешімдер",
+    "executiveTitle": "Басшылыққа арналған шолу",
+    "periodShort": "Соңғы {{days}} күн",
+    "newMeeting": "Жаңа кездесу",
+    "statMeetings": "Кездесу жазбалары",
+    "thisWeek": "Осы аптада {{count}}",
+    "awaiting": "{{count}} бекітуді күтуде",
+    "reversed": "{{count}} жойылды",
+    "statOpen": "Ашық міндеттемелер",
+    "overdue": "{{count}} мерзімі өткен",
+    "statEvidence": "Дәлелдерді тексеру",
+    "requiresVerification": "Тексеруді қажет етеді",
+    "activity": "Кездесу белсенділігі",
+    "last7": "Соңғы 7 күн",
+    "activityLabel": "Соңғы 7 күндегі кездесулер саны: {{days}}",
+    "viewAll": "Барлығын көрсету ({{count}})",
+    "showFewer": "Жасыру",
+    "openRisks": "Ашық: {{count}}"
   },
   "quality": {
     "title": "Дәлелдерді тексеру",
@@ -626,8 +638,6 @@
     "evidence": "Дәлел"
   },
   "home": {
-    "title": "Шолу",
-    "updated": "{{time}} жаңартылды",
     "register": "Тізілім",
     "needsAttention": "Назар аударуды қажет етеді",
     "allClear": "Қазір назар аударатын ештеңе жоқ.",

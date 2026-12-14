@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, FileText, Radio, Upload } from 'lucide-react';
+import { ArrowRight, ChevronRight, FileText, Radio, Upload } from 'lucide-react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { api, type MeetingSummary } from '@/lib/api';
@@ -8,15 +9,28 @@ import { useOrgIntelligence } from '@/lib/register';
 import { cn } from '@/lib/utils';
 
 const CHIP = 'shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold';
-const CARD = 'rounded-lg border border-border bg-card';
+const CARD = 'rounded-2xl bg-card ring-1 ring-border/70';
+/**
+ * iOS inset grouped list: one rounded group, hairlines between rows inset from
+ * the leading edge rather than running full width.
+ */
+export const INSET_GROUP = cn(
+  CARD,
+  'overflow-hidden [&>li]:relative',
+  "[&>li+li]:before:absolute [&>li+li]:before:inset-x-0 [&>li+li]:before:left-11 [&>li+li]:before:top-0 [&>li+li]:before:border-t [&>li+li]:before:border-border [&>li+li]:before:content-['']",
+);
+/** Section heading shared by the overview lists. */
+export const SECTION_HEADING = 'text-xl font-semibold tracking-tight';
+const ATTENTION_PREVIEW = 5;
 const CHECK_STATES = new Set(['low_confidence', 'unsupported']);
 
 interface AttentionRow {
   key: string;
-  tone: string;
-  label: string;
+  dot: string;
   text: string;
+  /** Owner and due date, or why the quote is doubted. */
   detail: string;
+  reason: string;
   meetingId: string | null;
   meetingTitle: string | null;
   startMs: number | null;
@@ -32,8 +46,10 @@ function useAttentionRows(periodDays: number): { rows: AttentionRow[]; isLoading
 
   const overdueRows: AttentionRow[] = (overdue.data?.items ?? []).map((item) => ({
     key: `c-${item.id}`,
-    tone: 'bg-destructive/10 text-destructive',
-    label: t('home.overdue'),
+    dot: 'bg-destructive',
+    reason: item.days_overdue
+      ? t('commitments.overdueBy', { days: item.days_overdue })
+      : t('home.overdue'),
     text: item.text,
     detail: [
       item.owner_name,
@@ -53,8 +69,8 @@ function useAttentionRows(periodDays: number): { rows: AttentionRow[]; isLoading
       .filter((item) => CHECK_STATES.has(item.verification_status))
       .map((item) => ({
         key: `q-${item.id}`,
-        tone: 'bg-warn-tint text-warn',
-        label: t('home.checkQuote'),
+        dot: 'bg-warn',
+        reason: t('home.checkQuote'),
         text: item.title,
         detail: t(
           item.verification_status === 'unsupported' ? 'status.unsupportedHint' : 'home.checkHint',
@@ -68,53 +84,66 @@ function useAttentionRows(periodDays: number): { rows: AttentionRow[]; isLoading
   return { rows: [...overdueRows, ...checkRows], isLoading: overdue.isLoading || org.isLoading };
 }
 
-/** Overdue follow-ups and claims the verifier doubts, in one list. */
+/** Overdue follow-ups and claims the verifier doubts, in one list; each row opens its source. */
 export function NeedsAttention({ periodDays }: { periodDays: number }) {
   const { t } = useTranslation();
   const { rows, isLoading } = useAttentionRows(periodDays);
+  const [expanded, setExpanded] = useState(false);
+  const shown = expanded ? rows : rows.slice(0, ATTENTION_PREVIEW);
 
   return (
-    <section aria-labelledby="attention-heading" data-testid="needs-attention">
-      <h2 id="attention-heading" className="flex items-center gap-2 font-display text-sm font-bold">
-        {t('home.needsAttention')}
-        {!isLoading && (
-          <span className="rounded-full bg-muted px-2 font-mono text-xs text-muted-foreground">
-            {rows.length}
-          </span>
+    <section aria-labelledby="attention-heading" data-testid="needs-attention" className="mt-12">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="attention-heading" className={SECTION_HEADING}>
+          {t('home.needsAttention')}
+        </h2>
+        {rows.length > ATTENTION_PREVIEW && (
+          <button
+            type="button"
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+            className="-mr-3 min-h-11 rounded-full px-3 text-sm font-medium text-link transition-colors duration-200 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {expanded ? t('dashboard.showFewer') : t('dashboard.viewAll', { count: rows.length })}
+          </button>
         )}
-      </h2>
+      </div>
       {isLoading ? (
-        <div className={cn(CARD, 'mt-2 h-24 animate-pulse')} />
+        <div className={cn(CARD, 'mt-3 h-24 animate-pulse')} />
       ) : rows.length === 0 ? (
-        <p className="mt-2 text-sm text-muted-foreground">{t('home.allClear')}</p>
+        <p className="mt-3 text-sm text-muted-foreground">{t('home.allClear')}</p>
       ) : (
-        <ul className={cn(CARD, 'mt-2 divide-y divide-border')}>
-          {rows.map((row) => (
-            <li key={row.key} data-testid="attention-row" className="flex items-start gap-3 p-3">
-              <span className={cn(CHIP, row.tone)}>{row.label}</span>
-              <div className="min-w-0 flex-1">
-                {/* Item text is meeting content, never translated. */}
-                <p className="text-sm font-medium">{row.text}</p>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {row.detail}
-                  {row.meetingId && (
-                    <>
-                      {row.detail && ' · '}
-                      <Link
-                        to={`/meetings/${row.meetingId}`}
-                        className="text-link underline underline-offset-2"
-                      >
-                        {row.meetingTitle}
-                      </Link>
-                    </>
+        <ul className={cn(INSET_GROUP, 'mt-3')}>
+          {shown.map((row) => (
+            <li key={row.key} data-testid="attention-row">
+              <Link
+                to={row.meetingId ? `/meetings/${row.meetingId}` : '/follow-ups?overdue=true'}
+                className="group flex min-h-[52px] items-center gap-3 px-4 py-3 transition-colors duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring motion-reduce:transition-none"
+              >
+                <span
+                  aria-hidden="true"
+                  className={cn('mx-1.5 size-2 shrink-0 rounded-full', row.dot)}
+                />
+                <div className="min-w-0 flex-1">
+                  {/* Item text is meeting content, never translated. */}
+                  <p className="text-[15px] font-medium">{row.text}</p>
+                  <p className="mt-0.5 text-sm text-muted-foreground">
+                    {[row.meetingTitle, row.reason].filter(Boolean).join(' · ')}
+                  </p>
+                  {row.detail && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{row.detail}</p>
                   )}
-                </p>
-              </div>
-              {row.startMs !== null && (
-                <span className="shrink-0 font-mono text-xs text-muted-foreground">
-                  {formatTimestamp(row.startMs)}
-                </span>
-              )}
+                </div>
+                {row.startMs !== null && (
+                  <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                    {formatTimestamp(row.startMs)}
+                  </span>
+                )}
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transform-none motion-reduce:transition-none"
+                />
+              </Link>
             </li>
           ))}
         </ul>
@@ -141,20 +170,23 @@ export function RecentMeetings({ meetings }: { meetings: MeetingSummary[] }) {
 
   return (
     <section aria-labelledby="recent-heading" data-testid="recent-meetings">
-      <div className="flex items-baseline justify-between">
-        <h2 id="recent-heading" className="font-display text-sm font-bold">
+      <div className="flex items-center justify-between">
+        <h2 id="recent-heading" className={SECTION_HEADING}>
           {t('home.recentMeetings')}
         </h2>
-        <Link to="/meetings" className="text-xs text-link underline-offset-2 hover:underline">
+        <Link
+          to="/meetings"
+          className="-mr-3 inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-link transition-colors duration-200 hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
           {t('home.allMeetings')}
         </Link>
       </div>
-      <ul className={cn(CARD, 'mt-2 divide-y divide-border')}>
+      <ul className={cn(INSET_GROUP, 'mt-3')}>
         {recent.map((meeting) => (
           <li key={meeting.id}>
             <Link
               to={`/meetings/${meeting.id}`}
-              className="flex items-center gap-3 p-3 hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              className="flex min-h-[52px] items-center gap-3 px-4 py-3 transition-colors duration-200 hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             >
               <span
                 className={cn(
@@ -185,8 +217,8 @@ export function RecentMeetings({ meetings }: { meetings: MeetingSummary[] }) {
 export function UpcomingBrief() {
   const { t } = useTranslation();
   return (
-    <section aria-labelledby="upcoming-heading" className={cn(CARD, 'p-4')}>
-      <h2 id="upcoming-heading" className="font-display text-sm font-bold">
+    <section aria-labelledby="upcoming-heading" className={cn(CARD, 'p-6')}>
+      <h2 id="upcoming-heading" className="text-base font-semibold">
         {t('home.upcoming')}
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">{t('home.briefHint')}</p>
@@ -222,7 +254,7 @@ export function EmptyWorkspace() {
               to={to}
               className={cn(
                 CARD,
-                'flex h-full flex-col gap-2 p-4 hover:border-muted-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                'flex h-full flex-col gap-2 p-6 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
               )}
             >
               <Icon aria-hidden="true" className="size-5 text-muted-foreground" />

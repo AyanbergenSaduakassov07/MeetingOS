@@ -36,10 +36,10 @@ export function QualityIndicator({ quality }: { quality: ExtractionQuality }) {
       data-testid="quality-indicator"
       data-total={quality.total_items}
       data-needs-attention={needsAttention}
-      className="rounded-lg border border-border bg-card p-4"
+      className="rounded-[20px] bg-card p-6 ring-1 ring-border/70"
     >
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="font-display text-sm font-bold">{t('quality.title')}</h2>
+        <h2 className="font-display text-base font-semibold">{t('quality.title')}</h2>
         <Link
           to={to}
           className="text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
