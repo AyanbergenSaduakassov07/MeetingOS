@@ -435,7 +435,7 @@
   },
   "register": {
     "decisions": "Decisions",
-    "risks": "Open risks",
+    "risks": "Risks",
     "quality": "Extraction quality",
     "count": "{{count}} item(s)",
     "period": "Meetings from the last {{days}} days",
@@ -474,7 +474,16 @@
     "ledger": "Records register",
     "toolbar": "Register filters",
     "search": "Search records",
-    "clearFilters": "Clear filters"
+    "clearFilters": "Clear filters",
+    "owner": "Owner",
+    "views": {
+      "label": "Saved views",
+      "overdue": "Overdue",
+      "mine": "Mine",
+      "quarter": "This quarter",
+      "open": "Open",
+      "closed": "Closed"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -572,7 +581,9 @@
     },
     "history": "Status history",
     "historyFailed": "Could not load the status history.",
-    "noHistory": "No status changes yet."
+    "noHistory": "No status changes yet.",
+    "owner": "Owner",
+    "evidence": "Evidence"
   },
   "home": {
     "title": "Overview",

@@ -212,6 +212,13 @@ export function DecisionRecord() {
     queryFn: () => api.getDecisionConflicts(decisionId),
   });
 
+  // The ledger row carries owner and evidence quote; the timeline does not.
+  const ledger = useQuery({
+    queryKey: ['ledger', { kind: ['decision'], limit: 1000 }],
+    queryFn: () => api.listLedger({ kind: ['decision'], limit: 1000 }),
+  });
+  const record = ledger.data?.items.find((item) => item.id === decisionId);
+
   const entries = timeline.data?.entries ?? [];
   const current = entries.find((e) => e.is_current) ?? entries[entries.length - 1];
 
@@ -256,7 +263,22 @@ export function DecisionRecord() {
               meetingTitle={current.meeting_title}
               ms={current.start_ms}
             />
+            {record?.owner_name && (
+              <span className="text-sm" data-testid="decision-owner">
+                <span className="text-muted-foreground">{t('decisionRecord.owner')}: </span>
+                {record.owner_name}
+              </span>
+            )}
           </div>
+          {record?.quote && (
+            <blockquote
+              className="mt-4 border-l-2 border-border pl-3 text-sm italic text-muted-foreground"
+              data-testid="decision-evidence"
+            >
+              <span className="sr-only">{t('decisionRecord.evidence')}: </span>
+              {record.quote}
+            </blockquote>
+          )}
 
           <section className="mt-8">
             <h2 className="text-lg font-semibold">
