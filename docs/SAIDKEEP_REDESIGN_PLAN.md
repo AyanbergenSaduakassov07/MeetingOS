@@ -15,8 +15,8 @@ One vertical slice per step, each shippable on its own. Routes keep their paths;
 
 ## P1: registers and lists
 
-- [ ] Meetings list as a table: title, language, recorded, duration, decisions/actions/risks, status; sticky header; row links
-- [ ] Shared register toolbar: kind filter, search, status filter, count, "Clear filters"
+- [x] Meetings list as a table: title, language, recorded, duration, decisions/actions/risks, status; sticky header; row links
+- [x] Shared register toolbar: kind filter, search, status filter, count, "Clear filters"
 - [ ] Empty, loading and error states per the design system copy rules
 - [ ] Tile labels with nouns ("Approved decisions")
 - [ ] Mobile shell: labelled menu button, sticky page header
