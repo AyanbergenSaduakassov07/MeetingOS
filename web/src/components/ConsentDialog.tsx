@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -41,15 +42,21 @@ interface ConsentDialogProps {
   file: File | null;
   onCancel: () => void;
   /** `language` is a Whisper code, or null to auto-detect. */
-  onConfirm: (file: File, note: string, language: string | null) => void;
+  onConfirm: (file: File, title: string, note: string, language: string | null) => void;
 }
 
 /** The server refuses uploads without consent; this is where the user gives it. */
 export function ConsentDialog({ file, onCancel, onConfirm }: ConsentDialogProps) {
   const { t } = useTranslation();
   const [agreed, setAgreed] = useState(false);
+  const [title, setTitle] = useState('');
   const [note, setNote] = useState('');
   const [language, setLanguage] = useState<string>(AUTO);
+
+  // Prefill from the file name each time a new file arrives.
+  useEffect(() => {
+    if (file) setTitle(file.name.replace(/\.[^.]+$/, ''));
+  }, [file]);
 
   const reset = () => {
     setAgreed(false);
@@ -71,6 +78,17 @@ export function ConsentDialog({ file, onCancel, onConfirm }: ConsentDialogProps)
             {t('consent.description', { name: file?.name ?? '' })}
           </DialogDescription>
         </DialogHeader>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="upload-title">{t('consent.titleLabel')}</Label>
+          <Input
+            id="upload-title"
+            data-testid="upload-title"
+            maxLength={200}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </div>
 
         <div className="flex items-start gap-3">
           <Checkbox
@@ -119,10 +137,10 @@ export function ConsentDialog({ file, onCancel, onConfirm }: ConsentDialogProps)
           </Button>
           <Button
             data-testid="consent-confirm"
-            disabled={!agreed}
+            disabled={!agreed || !title.trim()}
             onClick={() => {
               if (!file) return;
-              onConfirm(file, note, language === AUTO ? null : language);
+              onConfirm(file, title.trim(), note, language === AUTO ? null : language);
               reset();
             }}
           >

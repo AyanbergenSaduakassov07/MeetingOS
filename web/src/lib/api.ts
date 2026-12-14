@@ -615,10 +615,17 @@ export const api = {
 
   listMeetings: () => get<MeetingSummary[]>('/api/meetings'),
   browseMeetings: (
-    { q, sort, offset, limit }: { q: string; sort: MeetingSort; offset: number; limit: number },
+    {
+      q,
+      sort,
+      offset,
+      limit,
+      status,
+    }: { q: string; sort: MeetingSort; offset: number; limit: number; status?: string },
     signal?: AbortSignal,
   ) => {
     const params = new URLSearchParams({ q, sort, offset: String(offset), limit: String(limit) });
+    if (status) params.set('status', status);
     return request<MeetingListEntry[]>(`/api/meetings?${params}`, { signal });
   },
   getMeeting: (id: string) => get<MeetingDetail>(`/api/meetings/${id}`),

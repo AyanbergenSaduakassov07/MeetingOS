@@ -1,13 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { AlertCircle, Loader2, Upload } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { AlertCircle, Check, Loader2, Upload } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { ConsentDialog } from '@/components/ConsentDialog';
 import { ErrorNotice } from '@/components/ErrorNotice';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ToastAction } from '@/components/ui/toast';
+import { toast } from '@/components/ui/use-toast';
 import { languageName } from '@/i18n';
 import { api, type MeetingListEntry, type MeetingSort } from '@/lib/api';
 import { formatTimestamp } from '@/lib/playback';
@@ -20,6 +22,57 @@ const STATUS_STYLES: Record<string, string> = {
   queued: 'bg-warn-tint text-warn',
   failed: 'bg-destructive/10 text-destructive',
 };
+
+const STATUS_FILTERS = ['queued', 'processing', 'analyzing', 'completed', 'failed'] as const;
+const ALL = 'all';
+const SEARCH_DEBOUNCE_MS = 300;
+const POLL_MS = 3000;
+const PIPELINE_STEPS = ['uploaded', 'transcribing', 'extracting', 'ready'] as const;
+// Index of the step currently running; earlier steps are done.
+const ACTIVE_STEP: Record<string, number> = { queued: 1, processing: 1, analyzing: 2 };
+const AUDIO_EXTENSION = /\.(wav|mp3|m4a|ogg|flac|webm|mp4|mov|mkv|aac|opus)$/i;
+
+const isMediaFile = (file: File) =>
+  file.type.startsWith('audio/') ||
+  file.type.startsWith('video/') ||
+  AUDIO_EXTENSION.test(file.name);
+
+function isTypingTarget(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+  );
+}
+
+function PipelineStepper({ status }: { status: string }) {
+  const { t } = useTranslation();
+  const active = ACTIVE_STEP[status];
+  if (active === undefined) return null;
+  return (
+    <ol
+      data-testid="pipeline-stepper"
+      aria-label={t('meetings.progress')}
+      className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs"
+    >
+      {PIPELINE_STEPS.map((step, index) => (
+        <li
+          key={step}
+          aria-current={index === active ? 'step' : undefined}
+          className={cn(
+            'flex items-center gap-1',
+            index < active && 'text-good',
+            index === active && 'font-semibold text-foreground',
+            index > active && 'text-muted-foreground',
+          )}
+        >
+          {index < active && <Check aria-hidden="true" className="size-3" />}
+          {index === active && <Loader2 aria-hidden="true" className="size-3 animate-spin" />}
+          {t(`meetings.steps.${step}`)}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 const SORT_OPTIONS = ['newest', 'oldest', 'title'] as const;
 const PAGE_SIZE = 50;
@@ -48,6 +101,7 @@ function MeetingRow({ meeting }: { meeting: MeetingListEntry }) {
         >
           {meeting.title}
         </Link>
+        <PipelineStepper status={meeting.status} />
         {meeting.gist && (
           <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">{meeting.gist}</p>
         )}
@@ -111,34 +165,124 @@ function MeetingsTableHead() {
 
 export function MeetingsList() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
   const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>(ALL);
+  const [tracked, setTracked] = useState<Record<string, string>>({});
   const [sort, setSort] = useState<MeetingSort>('newest');
   const [offset, setOffset] = useState(0);
 
   const meetings = useQuery({
-    queryKey: ['meetings', 'catalog', search, sort, offset],
+    queryKey: ['meetings', 'catalog', search, sort, offset, statusFilter],
     queryFn: ({ signal }) =>
-      api.browseMeetings({ q: search, sort, offset, limit: PAGE_SIZE + 1 }, signal),
+      api.browseMeetings(
+        {
+          q: search,
+          sort,
+          offset,
+          limit: PAGE_SIZE + 1,
+          status: statusFilter === ALL ? undefined : statusFilter,
+        },
+        signal,
+      ),
+    refetchInterval: (state) =>
+      state.state.data?.some((meeting) => meeting.status in ACTIVE_STEP) ? POLL_MS : false,
   });
   const rows = meetings.data?.slice(0, PAGE_SIZE) ?? [];
   const hasNextPage = (meetings.data?.length ?? 0) > PAGE_SIZE;
 
   const upload = useMutation({
-    mutationFn: ({ file, note, language }: { file: File; note: string; language: string | null }) =>
-      api.uploadMeeting(file, file.name.replace(/\.[^.]+$/, ''), note, language),
+    mutationFn: ({
+      file,
+      title,
+      note,
+      language,
+    }: {
+      file: File;
+      title: string;
+      note: string;
+      language: string | null;
+    }) => api.uploadMeeting(file, title, note, language),
     onSuccess: async (meeting) => {
       setUploadError(null);
+      setTracked((current) => ({ ...current, [meeting.id]: meeting.title }));
       await queryClient.invalidateQueries({ queryKey: ['meetings'] });
-      navigate(`/meetings/${meeting.id}`);
     },
     onError: (error) =>
       setUploadError(error instanceof Error ? error.message : t('common.unknownError')),
   });
+
+  // Search as you type, debounced.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSearch((current) => {
+        const next = query.trim();
+        if (next !== current) setOffset(0);
+        return next;
+      });
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Drop a recording anywhere on the page, or press N, to open the upload sheet.
+  useEffect(() => {
+    const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files');
+    const onDragOver = (event: DragEvent) => {
+      if (hasFiles(event)) event.preventDefault();
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!hasFiles(event)) return;
+      event.preventDefault();
+      const file = Array.from(event.dataTransfer?.files ?? []).find(isMediaFile);
+      if (file) setPendingFile(file);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (isTypingTarget(event.target) || document.querySelector('[role="dialog"]')) return;
+      event.preventDefault();
+      fileRef.current?.click();
+    };
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  // Watch freshly uploaded meetings, even when a filter hides their row, and say when they finish.
+  const trackedIds = Object.keys(tracked).join(',');
+  useEffect(() => {
+    if (!trackedIds) return;
+    const timer = setInterval(async () => {
+      for (const id of trackedIds.split(',')) {
+        const meeting = await api.getMeeting(id).catch(() => null);
+        if (!meeting || meeting.status in ACTIVE_STEP) continue;
+        setTracked(({ [id]: _done, ...rest }) => rest);
+        void queryClient.invalidateQueries({ queryKey: ['meetings'] });
+        const failed = meeting.status === 'failed';
+        toast({
+          title: t(failed ? 'meetings.failedToast' : 'meetings.readyToast'),
+          description: t(failed ? 'meetings.failedToastDetail' : 'meetings.readyDetail', {
+            title: meeting.title,
+          }),
+          variant: failed ? 'destructive' : undefined,
+          action: failed ? undefined : (
+            <ToastAction altText={t('meetings.openMeeting')} asChild>
+              <Link to={`/meetings/${id}`}>{t('meetings.openMeeting')}</Link>
+            </ToastAction>
+          ),
+        });
+      }
+    }, POLL_MS);
+    return () => clearInterval(timer);
+  }, [trackedIds, queryClient, t]);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
@@ -182,9 +326,9 @@ export function MeetingsList() {
       <ConsentDialog
         file={pendingFile}
         onCancel={() => setPendingFile(null)}
-        onConfirm={(file, note, language) => {
+        onConfirm={(file, title, note, language) => {
           setPendingFile(null);
-          upload.mutate({ file, note, language });
+          upload.mutate({ file, title, note, language });
         }}
       />
 
@@ -203,53 +347,68 @@ export function MeetingsList() {
         <search className="w-full sm:w-auto">
           <form
             className="flex flex-wrap items-center gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const value = new FormData(event.currentTarget).get('q');
-              setSearch(typeof value === 'string' ? value.trim() : '');
-              setOffset(0);
-            }}
-            onReset={(event) => {
-              setSearch('');
-              setOffset(0);
-              event.currentTarget.querySelector('input')?.focus();
-            }}
+            onSubmit={(event) => event.preventDefault()}
           >
             <Input
               name="q"
               type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
               maxLength={SEARCH_MAX_LENGTH}
               placeholder={t('meetings.searchPlaceholder')}
               aria-label={t('meetings.searchPlaceholder')}
               className="min-w-0 flex-1 sm:min-w-60"
             />
-            <Button type="submit" variant="secondary" className="rounded-md">
-              {t('nav.search')}
-            </Button>
-            {search && (
-              <Button type="reset" variant="ghost" className="rounded-md">
+            {query && (
+              <Button
+                type="button"
+                variant="ghost"
+                className="rounded-md"
+                onClick={() => setQuery('')}
+              >
                 {t('meetings.clearSearch')}
               </Button>
             )}
           </form>
         </search>
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
-          {t('meetings.sort')}
-          <select
-            value={sort}
-            onChange={(event) => {
-              setSort(event.target.value as MeetingSort);
-              setOffset(0);
-            }}
-            className="h-10 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            {SORT_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {t(`meetings.sortOrder.${option}`)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            {t('meetings.statusFilter')}
+            <select
+              data-testid="status-filter"
+              value={statusFilter}
+              onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setOffset(0);
+              }}
+              className="h-10 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <option value={ALL}>{t('meetings.statusAll')}</option>
+              {STATUS_FILTERS.map((option) => (
+                <option key={option} value={option}>
+                  {t(`status.${option}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-sm text-muted-foreground">
+            {t('meetings.sort')}
+            <select
+              value={sort}
+              onChange={(event) => {
+                setSort(event.target.value as MeetingSort);
+                setOffset(0);
+              }}
+              className="h-10 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option} value={option}>
+                  {t(`meetings.sortOrder.${option}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
 
       {meetings.isError && (
@@ -264,9 +423,9 @@ export function MeetingsList() {
       {meetings.isSuccess && rows.length === 0 && (
         <output className="mt-6 block rounded-lg border border-dashed border-border p-10 text-center">
           <span className="block font-medium">
-            {t(search || offset ? 'meetings.noResults' : 'meetings.empty')}
+            {t(search || statusFilter !== ALL || offset ? 'meetings.noResults' : 'meetings.empty')}
           </span>
-          {!search && offset === 0 && (
+          {!search && statusFilter === ALL && offset === 0 && (
             <span className="mt-1 block text-sm text-muted-foreground">
               {t('meetings.emptyHint')}
             </span>

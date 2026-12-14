@@ -144,6 +144,20 @@
     "speakers": "Speakers",
     "notSeparated": "not separated",
     "uploading": "Uploading…",
+    "statusFilter": "Filter by status",
+    "statusAll": "All statuses",
+    "progress": "Processing progress",
+    "steps": {
+      "uploaded": "Uploaded",
+      "transcribing": "Transcribing",
+      "extracting": "Extracting items",
+      "ready": "Ready"
+    },
+    "readyToast": "Ready",
+    "readyDetail": "“{{title}}” has finished processing.",
+    "openMeeting": "Open",
+    "failedToast": "Processing failed",
+    "failedToastDetail": "“{{title}}” could not be processed.",
     "loadFailed": "Could not load this meeting.",
     "notFound": "This meeting does not exist or was deleted.",
     "backToList": "Back to meetings",
@@ -355,6 +369,7 @@
     "hideKey": "Hide key"
   },
   "consent": {
+    "titleLabel": "Title",
     "title": "Recording consent",
     "description": "Before uploading “{{name}}”, confirm that everyone in the recording knew it was being recorded and agreed.",
     "checkbox": "Everyone in this recording agreed to be recorded and to have it transcribed.",
