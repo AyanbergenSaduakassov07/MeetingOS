@@ -43,7 +43,7 @@ from ..meetings.catalog import MeetingSort, browse_meetings, meeting_gist
 from ..meetings.copilot import CopilotAnswer, CopilotError, answer_question, stream_answer
 from ..meetings.ingestion import schedule_processing
 from ..meetings.prepare import assemble_brief, write_brief
-from ..meetings.scope import require_record, resolve_org, update_visibility
+from ..meetings.scope import rename_meeting, require_record, resolve_org, update_visibility
 from ..meetings.speakers import owner_display_name, rename_speaker, transcript_segments
 from .approvals import ApprovalOut
 from .limits import limit_ask, limit_upload
@@ -193,6 +193,9 @@ class TranscriptSegmentOut(BaseModel):
     text: str
 
 
+MeetingTitle = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
 SpeakerName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$")
 ]
@@ -230,7 +233,7 @@ class MeetingCreate(BaseModel):
 class MeetingUpdate(BaseModel):
     """Partial update. Unset fields are left alone."""
 
-    title: str | None = None
+    title: MeetingTitle | None = None
     description: str | None = None
     status: str | None = None
     visibility: Visibility | None = None
@@ -848,10 +851,13 @@ async def create_meeting(payload: MeetingCreate, db: Session = Depends(get_db)) 
 
 @router.patch("/{meeting_id}", response_model=MeetingDetail)
 async def update_meeting(meeting_id: str, payload: MeetingUpdate, db: Session = Depends(get_db)) -> MeetingDetail:
-    """Change who can read a meeting and its records."""
-    if set(payload.model_fields_set) != {"visibility"} or payload.visibility is None:
-        raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_IMPLEMENTED_DETAIL)
-    return update_visibility(db, db.info["actor"], meeting_id, payload.visibility)
+    """Rename a meeting or change who can read it and its records."""
+    fields = set(payload.model_fields_set)
+    if fields == {"title"} and payload.title is not None:
+        return rename_meeting(db, db.info["actor"], meeting_id, payload.title)
+    if fields == {"visibility"} and payload.visibility is not None:
+        return update_visibility(db, db.info["actor"], meeting_id, payload.visibility)
+    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_IMPLEMENTED_DETAIL)
 
 
 @router.delete("/{meeting_id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)
