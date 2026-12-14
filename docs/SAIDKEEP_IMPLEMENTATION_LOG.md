@@ -78,7 +78,7 @@ Backward compatibility (tested in `backend/tests/test_rename_compat.py`):
 | `meetingos-data` Docker volume | volume name kept in `docker-compose.yml` |
 | `~/meetingos-asr-data` | used by the ASR eval and FLEURS fetcher when it exists |
 
-Not renamed: local folder names (`~/Desktop/Projects/MeetingOS`, worktrees), the `meetingos-development` branch, historical CHANGELOG entries. MCP clients registered as `meetingos` need `claude mcp add ... saidkeep ...` again.
+Local folders were renamed the same day: `~/Desktop/Projects/MeetingOS` is now `~/Desktop/Projects/Saidkeep`, worktrees `../Saidkeep-<task>`; the old paths remain as symlinks. Historical CHANGELOG entries keep the old name. MCP clients registered as `meetingos` need `claude mcp add ... saidkeep ...` again.
 
 ### Test report
 
