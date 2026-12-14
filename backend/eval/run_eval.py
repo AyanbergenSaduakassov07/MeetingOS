@@ -58,7 +58,7 @@ logger = logging.getLogger("eval")
 CASES_DIR = Path(__file__).resolve().parent.parent / "tests" / "eval_cases"
 THRESHOLDS_PATH = Path(__file__).resolve().parent / "thresholds.json"
 
-KINDS = ("decisions", "action_items", "risks", "commitments")
+KINDS = ("decisions", "action_items", "risks", "commitments", "ledger_notes")
 
 # An extracted item counts as the expected one when its text is at least this
 # similar to the expected gist. Tuned so a legitimate rewording matches while
@@ -636,6 +636,7 @@ async def run_case(case: dict, *, provider=None, embedder=None, verbose: bool = 
         ActionItem,
         Commitment,
         Decision,
+        LedgerNote,
         Meeting,
         MeetingStatus,
         Organization,
@@ -704,6 +705,7 @@ async def run_case(case: dict, *, provider=None, embedder=None, verbose: bool = 
             "action_items": (ActionItem, lambda item: f"{item.title} {item.description or ''}".strip()),
             "risks": (Risk, lambda item: f"{item.title} {item.description or ''}".strip()),
             "commitments": (Commitment, lambda item: item.text or ""),
+            "ledger_notes": (LedgerNote, lambda item: item.text or ""),
         }
         all_text: list[str] = []
         for kind, (model, text_of) in models.items():
@@ -737,7 +739,7 @@ async def run_case(case: dict, *, provider=None, embedder=None, verbose: bool = 
                     db.query(EvidenceCitation).filter(EvidenceCitation.evidence_id.in_(evidence_ids)).delete(
                         synchronize_session=False
                     )
-                for model in (Decision, ActionItem, Risk, Commitment):
+                for model in (Decision, ActionItem, Risk, Commitment, LedgerNote):
                     db.query(model).filter_by(meeting_id=meeting_id).delete(synchronize_session=False)
                 for model in (Evidence, TranscriptSegment, Speaker):
                     db.query(model).filter_by(meeting_id=meeting_id).delete(synchronize_session=False)

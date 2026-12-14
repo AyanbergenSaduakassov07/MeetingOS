@@ -50,6 +50,7 @@ def run_migrations(engine) -> None:
     _migrate_live(engine, inspector)
     _ensure_column(engine, inspector, tables, "users", "password_hash", "password_hash VARCHAR")
     _ensure_column(engine, inspector, tables, "meetings", "source_acl_user_ids", "source_acl_user_ids JSON")
+    _migrate_ledger(engine, inspector, tables)
 
 
 # -- helpers ---------------------------------------------------------------
@@ -326,3 +327,19 @@ def _migrate_live(engine, inspector) -> None:
     if missing:
         Base.metadata.create_all(engine, tables=missing)
         logger.info("Created live tables: %s", ", ".join(t.name for t in missing))
+
+
+def _migrate_ledger(engine, inspector, tables: set[str]) -> None:
+    """Ledger core (2027 P1): record kinds, counterparty, dissent, quote translation.
+
+    New tables (``ledger_notes``, ``record_events``) come from ``create_all``.
+    Existing action items default to ``kind='action_item'``.
+    """
+    _ensure_column(engine, inspector, tables, "action_items", "kind", "kind VARCHAR NOT NULL DEFAULT 'action_item'")
+    _ensure_column(engine, inspector, tables, "action_items", "counterparty", "counterparty VARCHAR")
+    _ensure_column(engine, inspector, tables, "commitments", "counterparty", "counterparty VARCHAR")
+    _ensure_column(engine, inspector, tables, "decisions", "dissent", "dissent JSON")
+    _ensure_column(engine, inspector, tables, "evidence", "quote_translation", "quote_translation TEXT")
+    _ensure_column(
+        engine, inspector, tables, "evidence", "quote_translation_language", "quote_translation_language VARCHAR"
+    )

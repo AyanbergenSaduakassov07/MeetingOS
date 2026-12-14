@@ -1,0 +1,411 @@
+"""The ledger: one view over every typed record, plus status history.
+
+Records stay in their own tables (decisions, action_items incl. поручения,
+risks, commitments, ledger_notes). This module is the single place that knows
+the mapping, so routes, bots and agents ask for "records" and never name a
+table. Every status change goes through ``update_status`` and leaves a
+``RecordEvent``; supersession goes through ``supersede`` and nothing else.
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy.orm import Session, selectinload
+
+from ..database import (
+    NOTE_KINDS,
+    ActionItem,
+    ActionItemStatus,
+    Commitment,
+    CommitmentStatus,
+    Decision,
+    DecisionEvent,
+    DecisionEventType,
+    DecisionStatus,
+    LedgerNote,
+    LedgerNoteStatus,
+    Meeting,
+    RecordEvent,
+    RecordKind,
+    Risk,
+    RiskStatus,
+    TranscriptSegment,
+    User,
+)
+
+logger = logging.getLogger(__name__)
+
+ALL_KINDS: tuple[str, ...] = tuple(kind.value for kind in RecordKind)
+_ACTION_KINDS = (RecordKind.ACTION_ITEM.value, RecordKind.PORUCHENIE.value)
+
+STATUSES: dict[str, frozenset[str]] = {
+    RecordKind.DECISION.value: frozenset(s.value for s in DecisionStatus),
+    RecordKind.ACTION_ITEM.value: frozenset(s.value for s in ActionItemStatus),
+    RecordKind.PORUCHENIE.value: frozenset(s.value for s in ActionItemStatus),
+    RecordKind.RISK.value: frozenset(s.value for s in RiskStatus),
+    RecordKind.COMMITMENT.value: frozenset(s.value for s in CommitmentStatus),
+    **{kind: frozenset(s.value for s in LedgerNoteStatus) for kind in NOTE_KINDS},
+}
+
+# Statuses still outstanding: the only ones that can be overdue.
+OPEN_STATUSES: dict[str, frozenset[str]] = {
+    RecordKind.DECISION.value: frozenset({"proposed", "deferred"}),
+    RecordKind.ACTION_ITEM.value: frozenset({"open", "in_progress", "blocked"}),
+    RecordKind.PORUCHENIE.value: frozenset({"open", "in_progress", "blocked"}),
+    RecordKind.RISK.value: frozenset({"open", "mitigating"}),
+    RecordKind.COMMITMENT.value: frozenset({"pending"}),
+    **{kind: frozenset({"open"}) for kind in NOTE_KINDS},
+}
+
+RECORD_MODELS = (Decision, ActionItem, Risk, Commitment, LedgerNote)
+
+DEFAULT_LIMIT = 200
+MAX_LIMIT = 1000
+
+
+class LedgerError(ValueError):
+    """A request the ledger refuses: unknown kind or status, bad transition."""
+
+
+class RecordNotFoundError(LookupError):
+    """No record of that kind and id in this org."""
+
+
+@dataclass
+class RecordView:
+    id: str
+    kind: str
+    text: str
+    status: str
+    priority: str | None
+    owner_id: str | None
+    owner_name: str | None
+    counterparty: str | None
+    due_date: str | None
+    overdue: bool
+    meeting_id: str | None
+    meeting_title: str | None
+    evidence_id: str | None
+    quote: str | None
+    quote_translation: str | None
+    quote_translation_language: str | None
+    verification_status: str | None
+    start_ms: int | None
+    supersedes_id: str | None = None
+    dissent: list[dict[str, Any]] = field(default_factory=list)
+    created_at: str | None = None
+
+
+# ── kind → table mapping ──────────────────────────────────────────────────
+
+
+def _model(kind: str):
+    if kind == RecordKind.DECISION.value:
+        return Decision
+    if kind in _ACTION_KINDS:
+        return ActionItem
+    if kind == RecordKind.RISK.value:
+        return Risk
+    if kind == RecordKind.COMMITMENT.value:
+        return Commitment
+    if kind in NOTE_KINDS:
+        return LedgerNote
+    raise LedgerError(f"Unknown record kind {kind!r}")
+
+
+def _owner_column(model):
+    return {
+        Decision: Decision.decision_maker_id,
+        ActionItem: ActionItem.assignee_id,
+        Risk: Risk.owner_id,
+        Commitment: Commitment.committer_id,
+        LedgerNote: LedgerNote.owner_id,
+    }[model]
+
+
+def _kind_query(db: Session, org_id: str, kind: str):
+    model = _model(kind)
+    query = db.query(model).filter(model.org_id == org_id)
+    if model in (ActionItem, LedgerNote):
+        query = query.filter(model.kind == kind)
+    return query
+
+
+def _get(db: Session, org_id: str, kind: str, record_id: str):
+    row = _kind_query(db, org_id, kind).filter(_model(kind).id == record_id).first()
+    if row is None:
+        raise RecordNotFoundError(f"No {kind} {record_id} in this organisation")
+    return row
+
+
+def _iso(value: datetime | None) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _is_overdue(kind: str, status: str, due: datetime | None, now: datetime) -> bool:
+    if due is None or status not in OPEN_STATUSES[kind]:
+        return False
+    if due.tzinfo is None:
+        due = due.replace(tzinfo=UTC)
+    return due < now
+
+
+def _view(row, kind: str, users: dict[str, User], meetings: dict[str, Meeting], now: datetime) -> RecordView:
+    model = type(row)
+    owner_id = getattr(row, _owner_column(model).key)
+    owner = users.get(owner_id) if owner_id else None
+    meeting = meetings.get(row.meeting_id) if row.meeting_id else None
+    evidence = row.evidence
+    due = getattr(row, "due_date", None)
+    return RecordView(
+        id=row.id,
+        kind=kind,
+        text=(getattr(row, "text", None) or getattr(row, "title", None) or ""),
+        status=row.status,
+        priority=getattr(row, "priority", None),
+        owner_id=owner_id,
+        owner_name=owner.full_name if owner else getattr(row, "owner_name", None),
+        counterparty=getattr(row, "counterparty", None),
+        due_date=_iso(due),
+        overdue=_is_overdue(kind, row.status, due, now),
+        meeting_id=row.meeting_id,
+        meeting_title=meeting.title if meeting else None,
+        evidence_id=row.evidence_id,
+        quote=evidence.quote if evidence else None,
+        quote_translation=evidence.quote_translation if evidence else None,
+        quote_translation_language=evidence.quote_translation_language if evidence else None,
+        verification_status=evidence.verification_status if evidence else None,
+        start_ms=evidence.start_ms if evidence else None,
+        supersedes_id=getattr(row, "supersedes_id", None),
+        dissent=list(getattr(row, "dissent", None) or []),
+        created_at=_iso(row.created_at),
+    )
+
+
+# ── reads ─────────────────────────────────────────────────────────────────
+
+
+def list_records(
+    db: Session,
+    org_id: str,
+    *,
+    kinds: tuple[str, ...] | None = None,
+    status: str | None = None,
+    owner_id: str | None = None,
+    meeting_id: str | None = None,
+    counterparty: str | None = None,
+    overdue: bool | None = None,
+    limit: int = DEFAULT_LIMIT,
+    now: datetime | None = None,
+) -> list[RecordView]:
+    """Records in one org, newest first, overdue ones on top."""
+    kinds = kinds or ALL_KINDS
+    for kind in kinds:
+        _model(kind)  # validates before any query runs
+    now = now or datetime.now(UTC)
+    limit = max(1, min(limit, MAX_LIMIT))
+    users = {u.id: u for u in db.query(User).filter(User.org_id == org_id).all()}
+    meetings = {m.id: m for m in db.query(Meeting).filter(Meeting.org_id == org_id).all()}
+
+    results: list[RecordView] = []
+    for kind in kinds:
+        model = _model(kind)
+        # shortcut: loads every matching row and limits in Python so overdue-first ordering is exact; page in SQL past ~10k records.
+        query = _kind_query(db, org_id, kind).options(selectinload(model.evidence))
+        if status:
+            query = query.filter(model.status == status)
+        if owner_id:
+            query = query.filter(_owner_column(model) == owner_id)
+        if meeting_id:
+            query = query.filter(model.meeting_id == meeting_id)
+        if counterparty:
+            if not hasattr(model, "counterparty"):
+                continue
+            query = query.filter(model.counterparty.ilike(f"%{counterparty}%"))
+        results.extend(_view(row, kind, users, meetings, now) for row in query.all())
+
+    if overdue is not None:
+        results = [r for r in results if r.overdue is overdue]
+    results.sort(key=lambda r: r.created_at or "", reverse=True)
+    results.sort(key=lambda r: not r.overdue)  # stable: overdue first, then newest
+    return results[:limit]
+
+
+def get_record(db: Session, org_id: str, kind: str, record_id: str) -> RecordView:
+    row = _get(db, org_id, kind, record_id)
+    users = {u.id: u for u in db.query(User).filter(User.org_id == org_id).all()}
+    meetings = {m.id: m for m in db.query(Meeting).filter(Meeting.id == row.meeting_id).all()}
+    return _view(row, kind, users, meetings, datetime.now(UTC))
+
+
+def record_history(db: Session, org_id: str, kind: str, record_id: str) -> list[RecordEvent]:
+    _get(db, org_id, kind, record_id)
+    return (
+        db.query(RecordEvent)
+        .filter(RecordEvent.org_id == org_id, RecordEvent.record_kind == kind, RecordEvent.record_id == record_id)
+        .order_by(RecordEvent.occurred_at)
+        .all()
+    )
+
+
+# ── writes ────────────────────────────────────────────────────────────────
+
+
+def _check_segment(db: Session, org_id: str, segment_id: str | None) -> None:
+    """A cited segment must exist and belong to a meeting of this org."""
+    if segment_id is None:
+        return
+    found = (
+        db.query(TranscriptSegment.id)
+        .join(Meeting, Meeting.id == TranscriptSegment.meeting_id)
+        .filter(TranscriptSegment.id == segment_id, Meeting.org_id == org_id)
+        .first()
+    )
+    if found is None:
+        raise LedgerError(f"Segment {segment_id} not found in this organisation")
+
+
+def purge_meeting_records(db: Session, meeting_id: str) -> int:
+    """Delete a meeting's typed records and their status history. Returns history rows removed.
+
+    Callers delete Evidence and segments afterwards; history goes first because
+    it references segments.
+    """
+    record_ids = [
+        row.id for model in RECORD_MODELS for row in db.query(model.id).filter(model.meeting_id == meeting_id)
+    ]
+    segment_ids = db.query(TranscriptSegment.id).filter(TranscriptSegment.meeting_id == meeting_id)
+    removed = (
+        db.query(RecordEvent)
+        .filter(RecordEvent.record_id.in_(record_ids) | RecordEvent.segment_id.in_(segment_ids))
+        .delete(synchronize_session=False)
+    )
+    for model in RECORD_MODELS:
+        db.query(model).filter(model.meeting_id == meeting_id).delete(synchronize_session=False)
+    return removed
+
+
+def _log(db: Session, org_id: str, kind: str, record_id: str, **fields) -> RecordEvent:
+    event = RecordEvent(org_id=org_id, record_kind=kind, record_id=record_id, **fields)
+    db.add(event)
+    return event
+
+
+def update_status(
+    db: Session,
+    org_id: str,
+    kind: str,
+    record_id: str,
+    status: str,
+    *,
+    actor_id: str | None = None,
+    reason: str | None = None,
+    segment_id: str | None = None,
+    now: datetime | None = None,
+) -> RecordView:
+    """Move a record to ``status`` and append the change to its history."""
+    row = _get(db, org_id, kind, record_id)
+    if status not in STATUSES[kind]:
+        raise LedgerError(f"{status!r} is not a status of {kind}; expected one of {sorted(STATUSES[kind])}")
+    if kind == RecordKind.DECISION.value and status == DecisionStatus.SUPERSEDED.value:
+        raise LedgerError("Use supersede() to name the decision that replaces this one")
+    previous = row.status
+    if kind == RecordKind.DECISION.value and previous == DecisionStatus.SUPERSEDED.value:
+        raise LedgerError("A superseded decision stays superseded; supersede its replacement instead")
+    if previous == status:
+        raise LedgerError(f"{kind} is already {status!r}")
+
+    _check_segment(db, org_id, segment_id)
+    now = now or datetime.now(UTC)
+    row.status = status
+    if isinstance(row, ActionItem):
+        row.completed_at = now if status == ActionItemStatus.DONE.value else None
+    elif isinstance(row, Commitment):
+        row.fulfilled_at = now if status == CommitmentStatus.KEPT.value else None
+    _log(
+        db,
+        org_id,
+        kind,
+        record_id,
+        actor_id=actor_id,
+        from_status=previous,
+        to_status=status,
+        reason=reason,
+        segment_id=segment_id,
+        occurred_at=now,
+    )
+    db.commit()
+    logger.info("Ledger %s %s: %s -> %s", kind, record_id, previous, status)
+    return get_record(db, org_id, kind, record_id)
+
+
+def supersede(
+    db: Session,
+    org_id: str,
+    old_id: str,
+    new_id: str,
+    *,
+    actor_id: str | None = None,
+    reason: str | None = None,
+) -> RecordView:
+    """Record that decision ``new_id`` replaces ``old_id``. Refuses cycles."""
+    if old_id == new_id:
+        raise LedgerError("A decision cannot supersede itself")
+    kind = RecordKind.DECISION.value
+    old = _get(db, org_id, kind, old_id)
+    new = _get(db, org_id, kind, new_id)
+    if old.status == DecisionStatus.SUPERSEDED.value:
+        raise LedgerError("That decision is already superseded")
+    if new.supersedes_id and new.supersedes_id != old_id:
+        raise LedgerError("That decision already supersedes another one")
+
+    # Walking back from `old` must not reach `new`, or the chain becomes a loop.
+    seen: set[str] = set()
+    cursor = old
+    while cursor is not None and cursor.supersedes_id and cursor.id not in seen:
+        seen.add(cursor.id)
+        if cursor.supersedes_id == new_id:
+            raise LedgerError("Superseding would create a cycle in the decision chain")
+        cursor = db.query(Decision).filter(Decision.org_id == org_id, Decision.id == cursor.supersedes_id).first()
+
+    previous = old.status
+    new.supersedes_id = old.id
+    old.status = DecisionStatus.SUPERSEDED.value
+    db.add(
+        DecisionEvent(
+            decision_id=old.id,
+            meeting_id=new.meeting_id,
+            event_type=DecisionEventType.SUPERSEDED.value,
+            actor_id=actor_id,
+            notes=reason,
+            payload={"superseded_by": new.id},
+        )
+    )
+    _log(db, org_id, kind, old.id, actor_id=actor_id, from_status=previous, to_status=old.status, reason=reason)
+    db.commit()
+    return get_record(db, org_id, kind, old.id)
+
+
+def add_dissent(
+    db: Session,
+    org_id: str,
+    decision_id: str,
+    speaker: str,
+    position: str,
+    *,
+    segment_id: str | None = None,
+) -> RecordView:
+    """Append a dissenting opinion (osoboe mnenie) to a decision."""
+    speaker, position = speaker.strip(), position.strip()
+    if not speaker or not position:
+        raise LedgerError("Dissent needs a speaker and a position")
+    decision = _get(db, org_id, RecordKind.DECISION.value, decision_id)
+    _check_segment(db, org_id, segment_id)
+    # New list, not in-place append: a mutated JSON value is not flagged dirty.
+    decision.dissent = [*(decision.dissent or []), {"speaker": speaker, "position": position, "segment_id": segment_id}]
+    db.commit()
+    return get_record(db, org_id, RecordKind.DECISION.value, decision_id)

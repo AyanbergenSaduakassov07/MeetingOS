@@ -151,14 +151,29 @@ def _seed_fixture(db, org: Organization, users: dict[str, User], data_dir: Path,
     base = {"org_id": org.id, "meeting_id": meeting.id}
     db.add_all(
         [
-            Decision(**base, title=d["title"], status=d["status"], decision_maker_id=person(d["decision_maker"]),
-                     decided_at=start if d["status"] == "agreed" else None, evidence=cite(d))
+            Decision(
+                **base,
+                title=d["title"],
+                status=d["status"],
+                decision_maker_id=person(d["decision_maker"]),
+                decided_at=start if d["status"] == "agreed" else None,
+                evidence=cite(d),
+            )
             for d in fx["decisions"]
         ]
-        + [ActionItem(**base, title=a["title"], assignee_id=person(a["assignee"]), evidence=cite(a)) for a in fx["action_items"]]
-        + [Risk(**base, title=r["title"], severity=r["severity"], owner_id=person(r["owner"]), evidence=cite(r)) for r in fx["risks"]]
+        + [
+            ActionItem(**base, title=a["title"], assignee_id=person(a["assignee"]), evidence=cite(a))
+            for a in fx["action_items"]
+        ]
+        + [
+            Risk(**base, title=r["title"], severity=r["severity"], owner_id=person(r["owner"]), evidence=cite(r))
+            for r in fx["risks"]
+        ]
         # Due dates stay in the text ("due as stated: ..."): dated rows would drift into overdue as the demo ages.
-        + [Commitment(**base, committer_id=person(c["committer"]), text=c["text"], evidence=cite(c)) for c in fx["commitments"]]
+        + [
+            Commitment(**base, committer_id=person(c["committer"]), text=c["text"], evidence=cite(c))
+            for c in fx["commitments"]
+        ]
     )
     return meeting
 

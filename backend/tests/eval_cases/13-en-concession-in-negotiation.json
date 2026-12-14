@@ -1,0 +1,41 @@
+{
+  "name": "13-en-concession-in-negotiation",
+  "complexity": "medium",
+  "notes": "A negotiation where one side concedes a price point conditionally. One concession and one condition, both tied to the counterparty; no decision is final yet.",
+  "segments": [
+    {
+      "speaker": "Supplier",
+      "start_ms": 0,
+      "end_ms": 9000,
+      "text": "Our list price for the turbines is fixed at 4.2 million per unit."
+    },
+    {
+      "speaker": "Dana",
+      "start_ms": 9000,
+      "end_ms": 18000,
+      "text": "We can accept 4.2 million if delivery moves to March."
+    },
+    {
+      "speaker": "Supplier",
+      "start_ms": 18000,
+      "end_ms": 27000,
+      "text": "March works, provided that you pay thirty percent upfront."
+    }
+  ],
+  "expected": {
+    "decisions": [],
+    "action_items": [],
+    "risks": [],
+    "commitments": [],
+    "ledger_notes": [
+      {
+        "gist": "Concession: accept 4.2 million per turbine if delivery moves to March",
+        "cites_segment": 1
+      },
+      {
+        "gist": "Condition: March delivery only if thirty percent is paid upfront",
+        "cites_segment": 2
+      }
+    ]
+  }
+}

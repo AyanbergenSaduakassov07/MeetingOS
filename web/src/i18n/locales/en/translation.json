@@ -435,6 +435,21 @@
       "medium": "Medium",
       "low": "Low",
       "unknown": "—"
+    },
+    "kind": "Record type",
+    "counterparty": "Counterparty: {{name}}",
+    "translation": "Translation",
+    "dissent": "Dissent",
+    "kinds": {
+      "decision": "Decision",
+      "action_item": "Action item",
+      "poruchenie": "Instruction (поручение)",
+      "risk": "Risk",
+      "commitment": "Commitment",
+      "concession": "Concession",
+      "condition": "Condition",
+      "assumption": "Assumption",
+      "open_question": "Open question"
     }
   },
   "settings": {
@@ -518,7 +533,10 @@
       "revisited": "Revisited",
       "reversed": "Reversed",
       "superseded": "Superseded"
-    }
+    },
+    "history": "Status history",
+    "historyFailed": "Could not load the status history.",
+    "noHistory": "No status changes yet."
   },
   "home": {
     "title": "Home",

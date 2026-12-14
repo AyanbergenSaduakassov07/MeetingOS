@@ -155,6 +155,50 @@ function Conflicts({ conflicts }: { conflicts: DecisionConflict[] }) {
   );
 }
 
+function StatusHistory({ decisionId }: { decisionId: string }) {
+  const { t, i18n } = useTranslation();
+  const events = useQuery({
+    queryKey: ['ledger-events', 'decision', decisionId],
+    queryFn: () => api.getLedgerEvents('decision', decisionId),
+  });
+
+  return (
+    <section className="mt-6">
+      <h2 className="text-lg font-semibold">{t('decisionRecord.history')}</h2>
+      {events.isError ? (
+        <ErrorNotice
+          className="mt-3"
+          message={t('decisionRecord.historyFailed')}
+          onRetry={() => void events.refetch()}
+        />
+      ) : events.isLoading ? (
+        <div aria-busy="true" className="mt-3">
+          <span className="sr-only">{t('common.loading')}</span>
+          <Skeleton className="h-10" />
+        </div>
+      ) : events.data?.length ? (
+        <ol className="mt-3 space-y-3 border-l border-border pl-5">
+          {events.data.map((event) => (
+            <li key={event.id} className="text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                {event.from_status && <StatusChip value={event.from_status} />}
+                {event.from_status && event.to_status && <span>→</span>}
+                {event.to_status && <StatusChip value={event.to_status} />}
+                <time dateTime={event.occurred_at} className="text-xs text-muted-foreground">
+                  {new Date(event.occurred_at).toLocaleString(i18n.language)}
+                </time>
+              </div>
+              {event.reason && <p className="mt-1 break-words">{event.reason}</p>}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="mt-3 text-sm text-muted-foreground">{t('decisionRecord.noHistory')}</p>
+      )}
+    </section>
+  );
+}
+
 /** One decision: current state, then its chain oldest first, then how it stands against earlier links. */
 export function DecisionRecord() {
   const { t } = useTranslation();
@@ -221,6 +265,8 @@ export function DecisionRecord() {
             </h2>
             <Chain entries={entries} />
           </section>
+
+          <StatusHistory decisionId={decisionId} />
 
           <section className="mt-6">
             <h2 className="text-lg font-semibold">{t('decisionRecord.conflicts')}</h2>

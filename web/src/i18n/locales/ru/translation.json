@@ -437,6 +437,21 @@
       "medium": "Средний",
       "low": "Низкий",
       "unknown": "—"
+    },
+    "kind": "Тип записи",
+    "counterparty": "Контрагент: {{name}}",
+    "translation": "Перевод",
+    "dissent": "Особое мнение",
+    "kinds": {
+      "decision": "Решение",
+      "action_item": "Задача",
+      "poruchenie": "Поручение",
+      "risk": "Риск",
+      "commitment": "Обязательство",
+      "concession": "Уступка",
+      "condition": "Условие",
+      "assumption": "Допущение",
+      "open_question": "Открытый вопрос"
     }
   },
   "settings": {
@@ -520,7 +535,10 @@
       "revisited": "Пересмотрено",
       "reversed": "Отменено",
       "superseded": "Заменено"
-    }
+    },
+    "history": "История статусов",
+    "historyFailed": "Не удалось загрузить историю статусов.",
+    "noHistory": "Статус ещё не менялся."
   },
   "home": {
     "title": "Главная",

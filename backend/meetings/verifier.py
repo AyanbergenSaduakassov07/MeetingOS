@@ -40,6 +40,7 @@ from ..database import (
     ActionItem,
     Commitment,
     Decision,
+    LedgerNote,
     Risk,
     TranscriptSegment,
     VerificationStatus,
@@ -65,6 +66,7 @@ _VERIFIABLE: tuple[tuple[type, str], ...] = (
     (ActionItem, "title"),
     (Risk, "title"),
     (Commitment, "text"),
+    (LedgerNote, "text"),
 )
 
 
