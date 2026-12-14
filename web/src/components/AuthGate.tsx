@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, KeyRound, Loader2 } from 'lucide-react';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { LanguageToggle } from '@/components/LanguageToggle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -39,6 +40,7 @@ function LoginScreen() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [key, setKey] = useState('');
+  const [visible, setVisible] = useState(false);
 
   const login = useMutation({
     mutationFn: api.login,
@@ -71,14 +73,30 @@ function LoginScreen() {
 
         <div className="space-y-1.5">
           <Label htmlFor="api-key">{t('auth.keyLabel')}</Label>
-          <Input
-            id="api-key"
-            type="password"
-            autoComplete="current-password"
-            autoFocus
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-          />
+          <div className="relative">
+            <Input
+              id="api-key"
+              type={visible ? 'text' : 'password'}
+              autoComplete="current-password"
+              autoFocus
+              className="pr-11"
+              value={key}
+              onChange={(event) => setKey(event.target.value)}
+            />
+            <button
+              type="button"
+              aria-pressed={visible}
+              aria-label={visible ? t('auth.hideKey') : t('auth.showKey')}
+              onClick={() => setVisible((v) => !v)}
+              className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {visible ? (
+                <EyeOff aria-hidden="true" className="size-4" />
+              ) : (
+                <Eye aria-hidden="true" className="size-4" />
+              )}
+            </button>
+          </div>
         </div>
 
         {error && (
@@ -95,6 +113,9 @@ function LoginScreen() {
           )}
           {t('auth.signIn')}
         </Button>
+        <div className="flex justify-center">
+          <LanguageToggle />
+        </div>
       </form>
     </main>
   );
