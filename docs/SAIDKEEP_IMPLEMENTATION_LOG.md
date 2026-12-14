@@ -22,7 +22,7 @@ At P0 the technical identifiers kept the MeetingOS name. No route paths changed,
 
 ### Test report
 
-Run against a scratch data dir (seeded demo meetings, never `data/saidkeep.db`):
+Run against a scratch data dir (seeded demo meetings, never the real `data/saidkeep.db` / `data/meetingos.db`):
 
 | Check | Result |
 |---|---|
