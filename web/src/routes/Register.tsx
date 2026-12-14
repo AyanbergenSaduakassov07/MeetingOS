@@ -3,12 +3,11 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ErrorNotice } from '@/components/ErrorNotice';
 import { ItemCard, type ItemKind } from '@/components/ItemCard';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+  matchesQuery,
+  RegisterToolbar,
+  type ToolbarFilter,
+  useToolbarQuery,
+} from '@/components/RegisterToolbar';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ExtractedItem, LedgerRecord, MeetingIntelligence } from '@/lib/api';
 import { formatTimestamp } from '@/lib/playback';
@@ -50,69 +49,8 @@ function selectRows(kind: RegisterKind, data: MeetingIntelligence, params: URLSe
 const KIND_OPTIONS = ['all', ...LEDGER_KINDS] as const;
 type KindFilterValue = (typeof KIND_OPTIONS)[number];
 
-function KindFilter({ value }: { value: KindFilterValue }) {
-  const { t } = useTranslation();
-  const [params, setParams] = useSearchParams();
-  return (
-    <Select
-      value={value}
-      onValueChange={(kind) => {
-        const next = new URLSearchParams(params);
-        next.set('kind', kind);
-        next.delete('status');
-        setParams(next);
-      }}
-    >
-      <SelectTrigger aria-label={t('register.kind')} className="mt-4 w-56">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        {KIND_OPTIONS.map((kind) => (
-          <SelectItem key={kind} value={kind}>
-            {kind === 'all' ? t('register.all') : t(`register.kinds.${kind}`)}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
-  );
-}
-
-function QualityFilter({ params }: { params: URLSearchParams }) {
-  const { t } = useTranslation();
-  const active = params.get('verification');
-  const hrefFor = (value: string | null) => {
-    const next = new URLSearchParams(params);
-    if (value) next.set('verification', value);
-    else next.delete('verification');
-    return `?${next}`;
-  };
-  const options = [
-    { value: null, label: t('register.all') },
-    ...VERIFICATION_STATES.map((value) => ({
-      value,
-      label: t(`status.${value === 'low_confidence' ? 'lowConfidence' : value}`),
-    })),
-  ];
-
-  return (
-    <nav aria-label={t('register.quality')} className="mt-4 flex flex-wrap gap-2">
-      {options.map(({ value, label }) => (
-        <Link
-          key={value ?? 'all'}
-          to={hrefFor(value)}
-          aria-current={active === value ? 'page' : undefined}
-          className={cn(
-            'rounded-full border px-3 py-1 text-xs font-medium',
-            active === value
-              ? 'border-foreground bg-foreground text-background'
-              : 'border-border text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {label}
-        </Link>
-      ))}
-    </nav>
-  );
+function uniqueStatuses(statuses: string[]): string[] {
+  return [...new Set(statuses)].sort();
 }
 
 const SEVERITY_STRIPE: Record<string, string> = {
@@ -240,27 +178,99 @@ function RegisterTable({ rows, kind }: { rows: TableRow[]; kind: KindFilterValue
   );
 }
 
+function useToolbarFilters(kind: RegisterKind, statuses: string[]): ToolbarFilter[] {
+  const { t } = useTranslation();
+  const statusFilter: ToolbarFilter = {
+    param: 'status',
+    label: t('register.status'),
+    options: statuses.map((value) => ({
+      value,
+      label: t(`decisionRecord.state.${value}`, value),
+    })),
+  };
+  if (kind === 'quality') {
+    return [
+      {
+        param: 'verification',
+        label: t('register.status'),
+        options: VERIFICATION_STATES.map((value) => ({
+          value,
+          label: t(`status.${value === 'low_confidence' ? 'lowConfidence' : value}`),
+        })),
+      },
+    ];
+  }
+  if (kind === 'risks') return [statusFilter];
+  return [
+    {
+      param: 'kind',
+      label: t('register.kind'),
+      fallback: 'decision',
+      resets: ['status'],
+      options: KIND_OPTIONS.map((value) => ({
+        value,
+        label: value === 'all' ? t('register.all') : t(`register.kinds.${value}`),
+      })),
+    },
+    statusFilter,
+  ];
+}
+
 /** Cross-meeting list behind a dashboard counter. */
 export function Register({ kind }: { kind: RegisterKind }) {
   const { t } = useTranslation();
   const [params] = useSearchParams();
+  const query = useToolbarQuery();
   const periodParam = Number(params.get('period_days'));
   const periodDays = Number.isFinite(periodParam) && periodParam > 0 ? periodParam : null;
   const isLedger = kind === 'decisions';
   const kindFilter = KIND_OPTIONS.find((value) => value === params.get('kind')) ?? 'decision';
+  const wantedStatuses = params.get('status')?.split(',').filter(Boolean) ?? [];
   const org = useOrgIntelligence(periodDays, !isLedger);
-  const ledger = useLedgerRegister(kindFilter, params.get('status'), periodDays, isLedger);
+  // Status is filtered here, not on the server, so the status menu lists every status present.
+  const ledger = useLedgerRegister(kindFilter, null, periodDays, isLedger);
   const result = isLedger ? ledger : org;
 
   const groups = org.intelligence
-    .map(({ meeting, data }) => ({ meeting, rows: selectRows(kind, data, params) }))
+    .map(({ meeting, data }) => ({
+      meeting,
+      rows: selectRows(kind, data, params).filter(({ item }) =>
+        matchesQuery(query, item.title, item.description, meeting.title),
+      ),
+    }))
     .filter((group) => group.rows.length > 0);
-  const total = isLedger
-    ? ledger.records.length
-    : groups.reduce((sum, group) => sum + group.rows.length, 0);
+
+  const riskRows: TableRow[] = groups.flatMap(({ meeting, rows }) =>
+    rows.map(({ item }) => ({
+      id: item.id,
+      text: item.title,
+      status: item.status ?? 'open',
+      meeting_id: meeting.id,
+      meeting_title: meeting.title,
+      start_ms: item.source_start_ms,
+      supersedes_id: item.supersedes_id ?? null,
+      severity: item.severity,
+    })),
+  );
+  const ledgerRows: TableRow[] = ledger.records
+    .filter((record) =>
+      matchesQuery(query, record.text, record.meeting_title, record.counterparty, record.quote),
+    )
+    .map((record) => ({ ...record, record }));
+
+  const statusSource = isLedger ? ledgerRows : kind === 'risks' ? riskRows : [];
+  const statuses = uniqueStatuses(statusSource.map((row) => row.status));
+  const byStatus = (row: TableRow) =>
+    wantedStatuses.length === 0 || wantedStatuses.includes(row.status);
+  const tableRows = (isLedger ? ledgerRows : riskRows).filter(byStatus);
+  const total =
+    kind === 'quality'
+      ? groups.reduce((sum, group) => sum + group.rows.length, 0)
+      : tableRows.length;
+  const filters = useToolbarFilters(kind, statuses);
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-8" data-testid={`register-${kind}`}>
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6" data-testid={`register-${kind}`}>
       <header className="flex flex-wrap items-baseline justify-between gap-3">
         <h1 className="font-display text-3xl font-semibold tracking-tight">
           {t(isLedger && kindFilter !== 'decision' ? 'register.ledger' : `register.${kind}`)}
@@ -276,8 +286,7 @@ export function Register({ kind }: { kind: RegisterKind }) {
         {periodDays ? t('register.period', { days: periodDays }) : t('register.allTime')}
       </p>
 
-      {isLedger && <KindFilter value={kindFilter} />}
-      {kind === 'quality' && <QualityFilter params={params} />}
+      <RegisterToolbar filters={filters} count={result.isLoading ? 0 : total} />
 
       {result.isError && (
         <ErrorNotice className="mt-8" message={t('register.loadFailed')} onRetry={result.retry} />
@@ -291,60 +300,34 @@ export function Register({ kind }: { kind: RegisterKind }) {
       {result.isLoading ? (
         <div aria-busy="true" className="mt-6 space-y-2">
           <span className="sr-only">{t('common.loading')}</span>
-          <Skeleton className="h-4 w-28" />
           {[1, 2, 3].map((row) => (
             <Skeleton key={row} className={kind === 'quality' ? 'h-24' : 'h-10'} />
           ))}
         </div>
       ) : (
-        !result.isError && (
-          <>
-            <p className="mt-4 text-sm" data-testid="register-total" data-value={total}>
-              {t('register.count', { count: total })}
-            </p>
-            {total === 0 ? (
-              <p className="mt-6 rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                {t('register.empty')}
-              </p>
-            ) : isLedger ? (
-              <RegisterTable
-                kind={kindFilter}
-                rows={ledger.records.map((record) => ({ ...record, record }))}
-              />
-            ) : kind === 'risks' ? (
-              <RegisterTable
-                kind="risk"
-                rows={groups.flatMap(({ meeting, rows }) =>
-                  rows.map(({ item }) => ({
-                    id: item.id,
-                    text: item.title,
-                    status: item.status ?? 'open',
-                    meeting_id: meeting.id,
-                    meeting_title: meeting.title,
-                    start_ms: item.source_start_ms,
-                    supersedes_id: item.supersedes_id ?? null,
-                    severity: item.severity,
-                  })),
-                )}
-              />
-            ) : (
-              groups.map(({ meeting, rows }) => (
-                <section key={meeting.id} className="mt-6">
-                  <h2 className="mb-2 text-sm font-semibold">
-                    <Link to={`/meetings/${meeting.id}`} className="hover:underline">
-                      {meeting.title}
-                    </Link>
-                  </h2>
-                  <div className="space-y-3">
-                    {rows.map(({ item, kind: itemKind }) => (
-                      <ItemCard key={item.id} item={item} kind={itemKind} />
-                    ))}
-                  </div>
-                </section>
-              ))
-            )}
-          </>
-        )
+        !result.isError &&
+        (total === 0 ? (
+          <p className="mt-6 rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            {t('register.empty')}
+          </p>
+        ) : kind === 'quality' ? (
+          groups.map(({ meeting, rows }) => (
+            <section key={meeting.id} className="mt-6">
+              <h2 className="mb-2 text-sm font-semibold">
+                <Link to={`/meetings/${meeting.id}`} className="hover:underline">
+                  {meeting.title}
+                </Link>
+              </h2>
+              <div className="space-y-3">
+                {rows.map(({ item, kind: itemKind }) => (
+                  <ItemCard key={item.id} item={item} kind={itemKind} />
+                ))}
+              </div>
+            </section>
+          ))
+        ) : (
+          <RegisterTable kind={isLedger ? kindFilter : 'risk'} rows={tableRows} />
+        ))
       )}
     </div>
   );

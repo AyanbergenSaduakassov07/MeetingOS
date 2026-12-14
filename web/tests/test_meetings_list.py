@@ -19,7 +19,7 @@ def test_catalog_details_search_and_sort(page: Page) -> None:
     robotics = rows.filter(has_text="Robotics club weekly sync")
     expect(robotics).to_contain_text("English")
     expect(robotics).to_contain_text("sponsor money still pending")
-    expect(robotics.get_by_text("Decisions", exact=False)).to_be_visible()
+    expect(page.locator("thead th", has_text="Decisions")).to_have_count(1)  # hidden < lg
 
     page.get_by_label("Sort meetings").select_option("title")
     expect(rows.first).to_contain_text("Clinic app v2 release go/no-go")

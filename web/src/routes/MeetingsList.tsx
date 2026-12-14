@@ -22,64 +22,90 @@ const STATUS_STYLES: Record<string, string> = {
 };
 
 const SORT_OPTIONS = ['newest', 'oldest', 'title'] as const;
-const ITEM_TYPES = ['decisions', 'actions', 'risks', 'commitments'] as const;
 const PAGE_SIZE = 50;
 const SEARCH_MAX_LENGTH = 200;
 
+const COUNT_COLUMNS = ['decisions', 'actions', 'risks'] as const;
+const TH = 'px-3 py-2.5 text-left text-xs font-medium text-muted-foreground';
+
 function MeetingRow({ meeting }: { meeting: MeetingListEntry }) {
   const { t, i18n } = useTranslation();
-  const populatedItems = ITEM_TYPES.filter((type) => meeting.item_counts[type] > 0);
+  const language = meeting.language ? languageName(meeting.language, i18n.language) : null;
+  const recorded = meeting.created_at
+    ? new Date(meeting.created_at).toLocaleDateString(i18n.language)
+    : null;
 
   return (
-    <li>
-      <Link
-        to={`/meetings/${meeting.id}`}
-        data-testid="meeting-row"
-        className="flex min-h-16 items-start gap-3 rounded-lg border border-border bg-card p-4 transition-colors hover:border-muted-foreground/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <div className="min-w-0 flex-1">
-          <p className="wrap-anywhere font-medium">{meeting.title}</p>
-          {meeting.gist && (
-            <p className="mt-1 line-clamp-1 text-sm text-muted-foreground">{meeting.gist}</p>
+    <tr
+      data-testid="meeting-row"
+      className="relative border-t border-border align-top transition-colors hover:bg-muted/50 focus-within:bg-muted/50"
+    >
+      <td className="px-3 py-3">
+        {/* Stretched link: the whole row is one click target, one tab stop. */}
+        <Link
+          to={`/meetings/${meeting.id}`}
+          className="wrap-anywhere font-medium after:absolute after:inset-0 focus-visible:outline-none after:focus-visible:ring-2 after:focus-visible:ring-inset after:focus-visible:ring-ring"
+        >
+          {meeting.title}
+        </Link>
+        {meeting.gist && (
+          <p className="mt-0.5 line-clamp-1 text-sm text-muted-foreground">{meeting.gist}</p>
+        )}
+        <p className="mt-1 text-xs text-muted-foreground sm:hidden">
+          {[language, recorded].filter(Boolean).join(' · ')}
+        </p>
+      </td>
+      <td className="hidden px-3 py-3 text-sm sm:table-cell">{language ?? '—'}</td>
+      <td className="hidden px-3 py-3 text-sm whitespace-nowrap md:table-cell">
+        {recorded ?? '—'}
+      </td>
+      <td className="hidden px-3 py-3 font-mono text-sm tabular-nums md:table-cell">
+        {meeting.audio_duration_seconds != null
+          ? formatTimestamp(meeting.audio_duration_seconds * 1000)
+          : '—'}
+      </td>
+      {COUNT_COLUMNS.map((type) => (
+        <td
+          key={type}
+          className={cn(
+            'hidden px-3 py-3 text-right text-sm tabular-nums lg:table-cell',
+            meeting.item_counts[type] === 0 ? 'text-muted-foreground' : 'font-semibold',
           )}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted-foreground">
-            {meeting.language && (
-              <span className="rounded-md bg-muted px-2 py-0.5 font-medium text-foreground">
-                {languageName(meeting.language, i18n.language)}
-              </span>
-            )}
-            {meeting.created_at && (
-              <span>{new Date(meeting.created_at).toLocaleDateString(i18n.language)}</span>
-            )}
-            {meeting.audio_duration_seconds != null && (
-              <span className="font-mono tabular-nums">
-                {formatTimestamp(meeting.audio_duration_seconds * 1000)}
-              </span>
-            )}
-          </div>
-          {populatedItems.length > 0 && (
-            <dl className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              {populatedItems.map((type) => (
-                <div key={type} className="flex gap-1">
-                  <dt>{t(`tabs.${type}`)}</dt>
-                  <dd className="font-semibold tabular-nums text-foreground">
-                    {meeting.item_counts[type]}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </div>
+        >
+          {meeting.item_counts[type]}
+        </td>
+      ))}
+      <td className="px-3 py-3 text-right">
         <span
           className={cn(
-            'shrink-0 rounded-full px-2.5 py-1 text-xs font-medium',
+            'inline-block rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap',
             STATUS_STYLES[meeting.status] ?? 'bg-muted text-muted-foreground',
           )}
         >
           {t(`status.${meeting.status}`, meeting.status)}
         </span>
-      </Link>
-    </li>
+      </td>
+    </tr>
+  );
+}
+
+function MeetingsTableHead() {
+  const { t } = useTranslation();
+  return (
+    <thead className="sticky top-0 z-10 bg-muted">
+      <tr>
+        <th className={TH}>{t('meetings.columns.title')}</th>
+        <th className={cn(TH, 'hidden sm:table-cell')}>{t('meetings.columns.language')}</th>
+        <th className={cn(TH, 'hidden md:table-cell')}>{t('meetings.recorded')}</th>
+        <th className={cn(TH, 'hidden md:table-cell')}>{t('meetings.duration')}</th>
+        {COUNT_COLUMNS.map((type) => (
+          <th key={type} className={cn(TH, 'hidden text-right lg:table-cell')}>
+            {t(`tabs.${type}`)}
+          </th>
+        ))}
+        <th className={cn(TH, 'text-right')}>{t('meetings.columns.status')}</th>
+      </tr>
+    </thead>
   );
 }
 
@@ -248,33 +274,31 @@ export function MeetingsList() {
         </output>
       )}
 
-      <ul
-        aria-busy={meetings.isLoading || undefined}
-        className="mt-6 space-y-2"
-        data-testid="meeting-list"
-      >
-        {meetings.isLoading && (
-          <>
-            <li className="sr-only">{t('common.loading')}</li>
-            {[1, 2, 3].map((row) => (
-              <li
-                key={row}
-                aria-hidden="true"
-                className="flex min-h-16 items-center gap-4 rounded-lg border border-border bg-card px-4 py-3"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <Skeleton className="h-4 w-3/4 max-w-64" />
-                  <Skeleton className="h-3 w-1/2 max-w-32" />
-                </div>
-                <Skeleton className="h-6 w-16 rounded-full" />
-              </li>
-            ))}
-          </>
-        )}
-        {rows.map((meeting) => (
-          <MeetingRow key={meeting.id} meeting={meeting} />
-        ))}
-      </ul>
+      {(meetings.isLoading || rows.length > 0) && (
+        <div className="mt-6 rounded-lg border border-border">
+          <table className="w-full text-sm" aria-busy={meetings.isLoading || undefined}>
+            <caption className="sr-only">{t('meetings.title')}</caption>
+            <MeetingsTableHead />
+            <tbody data-testid="meeting-list">
+              {meetings.isLoading &&
+                [1, 2, 3].map((row) => (
+                  <tr key={row} className="border-t border-border">
+                    <td colSpan={COUNT_COLUMNS.length + 5} className="px-3 py-3">
+                      <div aria-hidden="true">
+                        <Skeleton className="h-4 w-3/4 max-w-64" />
+                        <Skeleton className="mt-2 h-3 w-1/2 max-w-32" />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              {rows.map((meeting) => (
+                <MeetingRow key={meeting.id} meeting={meeting} />
+              ))}
+            </tbody>
+          </table>
+          {meetings.isLoading && <span className="sr-only">{t('common.loading')}</span>}
+        </div>
+      )}
       {(offset > 0 || hasNextPage) && (
         <nav
           aria-label={t('meetings.pagination')}
