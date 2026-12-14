@@ -1,6 +1,6 @@
 """API-key authentication.
 
-One deployment serves one team, guarded by one key (``MEETINGOS_API_KEY``).
+One deployment serves one team, guarded by one key (``SAIDKEEP_API_KEY``).
 Agents and scripts send ``Authorization: Bearer <key>``. The browser exchanges
 the key once at ``POST /api/session`` for an HttpOnly, SameSite=Strict cookie,
 so ``<audio src>`` and the OpenAPI page work without the key living in JS.
@@ -32,8 +32,9 @@ from .meetings.audit import record_access
 
 logger = logging.getLogger(__name__)
 
-API_KEY_ENV = "MEETINGOS_API_KEY"
-SESSION_COOKIE = "meetingos_session"
+API_KEY_ENV = "SAIDKEEP_API_KEY"
+SESSION_COOKIE = "saidkeep_session"
+LEGACY_SESSION_COOKIE = "meetingos_session"  # set before the rename; still accepted
 MIN_KEY_LENGTH = 16
 SESSION_MAX_AGE_S = 7 * 24 * 3600
 LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
@@ -67,7 +68,8 @@ def _bearer(headers: dict[bytes, bytes]) -> str | None:
 
 def _cookie(headers: dict[bytes, bytes]) -> str | None:
     raw = headers.get(b"cookie", b"").decode("latin-1")
-    morsel = SimpleCookie(raw).get(SESSION_COOKIE) if raw else None
+    jar = SimpleCookie(raw) if raw else {}
+    morsel = jar.get(SESSION_COOKIE) or jar.get(LEGACY_SESSION_COOKIE)
     return morsel.value if morsel else None
 
 
@@ -231,4 +233,5 @@ async def logout(request: Request) -> Response:
                 db.commit()
     response = Response(status_code=status.HTTP_204_NO_CONTENT)
     response.delete_cookie(SESSION_COOKIE, path="/")
+    response.delete_cookie(LEGACY_SESSION_COOKIE, path="/")
     return response

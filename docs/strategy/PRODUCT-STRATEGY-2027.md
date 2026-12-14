@@ -1,11 +1,11 @@
-# MeetingOS 2027: features, development strategy, architecture
+# Saidkeep 2027: features, development strategy, architecture
 
 Source research: [enterprise-research-2026-12.md](../research/enterprise-research-2026-12.md), [competitors-2026-12.md](../research/competitors-2026-12.md), raw reports in `docs/research/sources-2026-12/`.
 Roadmap: [ROADMAP.md](../ROADMAP.md). Build prompts: [docs/prompts/](../prompts/README.md).
 
 ## 1. Positioning
 
-**MeetingOS is the system of record for decisions and commitments.** ERP stores transactions, CRM stores customers, the document system stores documents. MeetingOS stores what was decided, why, who promised what to whom, and whether it was done. Every record links back to the exact moment someone said it.
+**Saidkeep is the system of record for decisions and commitments.** ERP stores transactions, CRM stores customers, the document system stores documents. Saidkeep stores what was decided, why, who promised what to whom, and whether it was done. Every record links back to the exact moment someone said it.
 
 Meetings, negotiations, live interpretation and voice are how records get into the system. They are not the product.
 

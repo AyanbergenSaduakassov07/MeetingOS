@@ -1,6 +1,6 @@
 # Security
 
-MeetingOS stores meeting audio and transcripts, which are personal data about everyone in the room. Please report problems privately.
+Saidkeep stores meeting audio and transcripts, which are personal data about everyone in the room. Please report problems privately.
 
 ## Reporting
 
@@ -10,10 +10,10 @@ Only the latest `main` is supported.
 
 ## Deployment checklist
 
-- Set `MEETINGOS_API_KEY` (`just gen-key`). The server refuses a non-loopback bind without one.
+- Set `SAIDKEEP_API_KEY` (`just gen-key`). The server refuses a non-loopback bind without one.
 - Put TLS in front of it (Caddy, nginx, a tunnel). The session cookie is marked `Secure` only over HTTPS.
 - Keep `.env` out of git and out of images; `.dockerignore` already excludes it.
-- Decide where audio may go: `MEETINGOS_ALLOWED_INFERENCE_HOSTS` controls this, and a local model (`OPENAI_COMPATIBLE_BASE_URL`) keeps it on your network.
+- Decide where audio may go: `SAIDKEEP_ALLOWED_INFERENCE_HOSTS` controls this, and a local model (`OPENAI_COMPATIBLE_BASE_URL`) keeps it on your network.
 - Set a retention period and schedule `just purge --commit`.
 
 ## Known limits (v0.2)

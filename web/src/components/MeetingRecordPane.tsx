@@ -13,7 +13,7 @@ import { Input } from './ui/input';
 
 export type RecordPaneMode = 'transcript' | 'ask';
 
-const PANE_KEY = 'meetingos:record-pane';
+const PANE_KEY = 'saidkeep:record-pane';
 const NARROW_PANE = '(max-width: 1023px)';
 const MIN_WIDTH = 248;
 const MAX_WIDTH = 480;

@@ -199,7 +199,7 @@ def _residency_info() -> DataResidencyInfo:
     data_dir = app_config.get_data_dir()
     return DataResidencyInfo(
         data_dir=str(data_dir),
-        database=str(data_dir / "meetingos.db"),
+        database=str(app_config.get_db_path()),
         recordings_dir=str(app_config.get_recordings_dir()),
         documents_dir=str(data_dir / "documents"),
         single_tenant=True,
@@ -219,10 +219,10 @@ def _access_note() -> str:
     if configured_key() is None:
         return (
             "No API key is set: anything that can reach this port can read every meeting. "
-            "Set MEETINGOS_API_KEY before exposing it beyond this machine."
+            "Set SAIDKEEP_API_KEY before exposing it beyond this machine."
         )
     return (
-        "Access requires MEETINGOS_API_KEY. It is one shared key, so everyone holding it "
+        "Access requires SAIDKEEP_API_KEY. It is one shared key, so everyone holding it "
         "sees every meeting; per-user accounts are on the roadmap."
     )
 

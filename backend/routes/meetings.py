@@ -62,7 +62,7 @@ UPLOAD_CHUNK_SIZE = 1024 * 1024
 # is given until the disk fills, and every accepted byte also buys transcription
 # and extraction calls at a third party. Roughly eight hours of 64kbps audio,
 # which is longer than any meeting this is built for.
-MAX_UPLOAD_BYTES = int(os.environ.get("MEETINGOS_MAX_UPLOAD_BYTES", 250 * 1024 * 1024))
+MAX_UPLOAD_BYTES = int(os.environ.get("SAIDKEEP_MAX_UPLOAD_BYTES", 250 * 1024 * 1024))
 
 # Containers a decoder can actually open. The stored file keeps its uploaded
 # extension because decoders select by suffix, so the allowlist is also what
@@ -358,7 +358,7 @@ async def upload_meeting(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=(
                 f"Recording exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit. "
-                "Split the recording or raise MEETINGOS_MAX_UPLOAD_BYTES."
+                "Split the recording or raise SAIDKEEP_MAX_UPLOAD_BYTES."
             ),
         ) from exc
     except Exception as exc:

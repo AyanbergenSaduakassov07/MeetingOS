@@ -1,4 +1,4 @@
-# MeetingOS backend dependencies.
+# Saidkeep backend dependencies.
 #
 # Deliberately has no torch, transformers, or CUDA/ROCm/MLX stack. Speech and
 # language work is done by hosted providers behind the interfaces in

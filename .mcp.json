@@ -1,9 +1,9 @@
 {
   "mcpServers": {
-    "meetingos": {
+    "saidkeep": {
       "type": "http",
       "url": "http://127.0.0.1:8470/mcp",
-      "headers": { "Authorization": "Bearer ${MEETINGOS_API_KEY}" }
+      "headers": { "Authorization": "Bearer ${SAIDKEEP_API_KEY}" }
     }
   }
 }

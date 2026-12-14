@@ -156,7 +156,7 @@ async def run_crosslingual_suite(*, embedder=None, verbose: bool = False) -> dic
 
     # Its own database: this indexes throwaway records and must not touch the
     # extraction eval's corpus, let alone a real one.
-    _config.set_data_dir(Path(tempfile.mkdtemp(prefix="meetingos-crosslingual-")))
+    _config.set_data_dir(Path(tempfile.mkdtemp(prefix="saidkeep-crosslingual-")))
     init_db()
     reset_backends()
 
@@ -357,7 +357,7 @@ async def run_corpus_suite(
 
         provider = get_llm_provider()
 
-    _config.set_data_dir(Path(_tempfile.mkdtemp(prefix=f"meetingos-{directory.name}-")))
+    _config.set_data_dir(Path(_tempfile.mkdtemp(prefix=f"saidkeep-{directory.name}-")))
     init_db()
     reset_backends()
 
@@ -1007,7 +1007,7 @@ async def main_async(args: argparse.Namespace) -> int:
 
     # Scratch by default. Passing --data-dir is how you opt in to somewhere
     # else; there is deliberately no way to land on the real one by accident.
-    data_dir = Path(args.data_dir) if args.data_dir else Path(tempfile.gettempdir()) / "meetingos-eval"
+    data_dir = Path(args.data_dir) if args.data_dir else Path(tempfile.gettempdir()) / "saidkeep-eval"
     data_dir.mkdir(parents=True, exist_ok=True)
     config.set_data_dir(data_dir)
     init_db()

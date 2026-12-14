@@ -66,7 +66,7 @@ def org(db, monkeypatch):
     db.add(organization)
     db.commit()
     # Shared-key mode serves one org; the app also seeds a default one.
-    monkeypatch.setenv("MEETINGOS_ORG_ID", organization.id)
+    monkeypatch.setenv("SAIDKEEP_ORG_ID", organization.id)
     return organization
 
 

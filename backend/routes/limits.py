@@ -33,10 +33,10 @@ WINDOW_SECONDS = 60.0
 
 # Per client, per window. Asking a dozen questions a minute is a busy human;
 # six hundred is a script.
-ASK_PER_MINUTE = int(os.environ.get("MEETINGOS_ASK_PER_MINUTE", "20"))
-UPLOAD_PER_MINUTE = int(os.environ.get("MEETINGOS_UPLOAD_PER_MINUTE", "5"))
+ASK_PER_MINUTE = int(os.environ.get("SAIDKEEP_ASK_PER_MINUTE", "20"))
+UPLOAD_PER_MINUTE = int(os.environ.get("SAIDKEEP_UPLOAD_PER_MINUTE", "5"))
 # Guest viewers load a snapshot on join and on each resync; a person needs a handful.
-LIVE_VIEW_PER_MINUTE = int(os.environ.get("MEETINGOS_LIVE_VIEW_PER_MINUTE", "60"))
+LIVE_VIEW_PER_MINUTE = int(os.environ.get("SAIDKEEP_LIVE_VIEW_PER_MINUTE", "60"))
 
 _hits: dict[str, deque[float]] = defaultdict(deque)
 

@@ -162,7 +162,7 @@ async def audio_ingest(websocket: WebSocket, session_id: str) -> None:
         origin = websocket.headers.get("origin")
         if (
             origin
-            and websocket.cookies.get(auth.SESSION_COOKIE)
+            and (websocket.cookies.get(auth.SESSION_COOKIE) or websocket.cookies.get(auth.LEGACY_SESSION_COOKIE))
             and origin not in websocket.app.state.allowed_origins
             and origin != f"{'https' if websocket.url.scheme == 'wss' else 'http'}://{websocket.url.netloc}"
         ):

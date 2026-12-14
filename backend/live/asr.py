@@ -95,7 +95,7 @@ class LocalWhisperASR(_QueueASR):
 
         await super().start(language=language)
         config = default_config()
-        config.model = os.environ.get("MEETINGOS_LIVE_WHISPER_MODEL", config.model)
+        config.model = os.environ.get("SAIDKEEP_LIVE_WHISPER_MODEL", config.model)
         async with _model_lock:  # one copy per model name, shared by every session
             if config.model not in _models:
                 _models[config.model] = await asyncio.to_thread(FasterWhisperProvider(config)._load_model)
@@ -177,7 +177,7 @@ ASR_PROVIDERS = {"local": LocalWhisperASR, "stub": StubASR}
 
 
 def get_asr(name: str | None = None):
-    resolved = (name or os.environ.get("MEETINGOS_LIVE_ASR") or "local").strip().lower()
+    resolved = (name or os.environ.get("SAIDKEEP_LIVE_ASR") or "local").strip().lower()
     if resolved not in ASR_PROVIDERS:
         raise ValueError(f"Unknown live ASR '{resolved}'. Use one of: {', '.join(ASR_PROVIDERS)}")
     return ASR_PROVIDERS[resolved]()

@@ -39,7 +39,8 @@ logger = logging.getLogger("asr_eval")
 
 EVAL_DIR = Path(__file__).resolve().parent
 MANIFEST_PATH = EVAL_DIR / "asr_manifest.json"
-DEFAULT_DATA_DIR = Path.home() / "meetingos-asr-data"
+_LEGACY_DATA_DIR = Path.home() / "meetingos-asr-data"  # downloaded before the rename
+DEFAULT_DATA_DIR = _LEGACY_DATA_DIR if _LEGACY_DATA_DIR.exists() else Path.home() / "saidkeep-asr-data"
 DEVICE = "cpu"
 COMPUTE_TYPE = "int8"
 

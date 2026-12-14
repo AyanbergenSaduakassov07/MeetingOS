@@ -1,4 +1,4 @@
-"""MeetingOS tools for MCP clients (Claude Code, Cursor, any MCP host).
+"""Saidkeep tools for MCP clients (Claude Code, Cursor, any MCP host).
 
 Read-only by design: an agent can look things up and ask questions, never
 create, edit, or delete. Each tool is a thin call into the same service layer

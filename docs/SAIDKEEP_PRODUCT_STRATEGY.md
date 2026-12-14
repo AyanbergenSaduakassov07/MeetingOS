@@ -3,11 +3,11 @@
 **Saidkeep keeps the decisions, commitments and risks from your meetings, each linked to the moment it was said.**
 Tagline: *What matters, stays.* Supporting lines: *Meetings end. Knowledge stays.* · *Every decision. On record.*
 
-Saidkeep was called MeetingOS until December 2026. The strategy itself is the one set on 2026-12-13 (decision and commitment OS, ledger core first, see `docs/strategy/`); this file records what the rename changes and what it does not.
+Saidkeep was called Saidkeep until December 2026. The strategy itself is the one set on 2026-12-13 (decision and commitment OS, ledger core first, see `docs/strategy/`); this file records what the rename changes and what it does not.
 
 ## Why rename
 
-- "MeetingOS" names the input (meetings) and claims a category (OS) the product does not yet fill. Buyers file it next to notetakers.
+- "Saidkeep" names the input (meetings) and claims a category (OS) the product does not yet fill. Buyers file it next to notetakers.
 - "Saidkeep" names the job: keep what was said, with proof. It reads the same in English, Russian and Kazakh sales calls and has no conflicting meaning in either.
 - The product's differentiator is evidence: every record links to the second it was said, an AI check classifies whether the quote supports the claim, and a person approves it. The name points there.
 
@@ -42,9 +42,9 @@ We never claim accuracy figures, customer logos, testimonials or usage numbers w
 
 No Inbox, org switcher or Analytics page until the backend can fill them with real data.
 
-## What stays named MeetingOS (on purpose)
+## Renamed everywhere, compatible with old installs
 
-Environment variables (`MEETINGOS_*`), storage keys (`meetingos:*`), database file name, API paths, Python packages, the MCP server name `meetingos` and the GitHub repository. Renaming them would break existing installs and agent configs for no user-visible gain. They can move behind aliases in a later major version.
+As of 2026-12-14 every identifier carries the new name: `SAIDKEEP_*` environment variables, `saidkeep.db`, `saidkeep:*` storage keys, package names, the MCP server `saidkeep` and the GitHub repository `Saidkeep`. Old `MEETINGOS_*` environment variables, an existing `meetingos.db`, `meetingos:*` browser settings and `meetingos_session` cookies keep working, and the Docker volume keeps its `meetingos-data` name. MCP clients registered as `meetingos` must be re-added as `saidkeep`.
 
 ## Next product bets (from the roadmap, unchanged)
 

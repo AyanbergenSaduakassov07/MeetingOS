@@ -4,12 +4,12 @@
 
 <h3>The system of record for decisions and commitments.</h3>
 
-<p><sub>Saidkeep was called MeetingOS until December 2026. The repository, package names, <code>MEETINGOS_*</code> environment variables and the MCP server name keep the old name so existing installs keep working.</sub></p>
+<p><sub>Saidkeep was called MeetingOS until December 2026. Old <code>MEETINGOS_*</code> environment variables, an existing <code>meetingos.db</code>, saved browser settings and sign-in cookies keep working.</sub></p>
 
 <p>ERP keeps transactions. CRM keeps customers. The document system keeps documents.<br/><b>Saidkeep keeps what was decided, who promised what to whom, and whether it got done.</b><br/>Every record links back to the second someone said it, and a human approves it before it becomes official.</p>
 
 <p>
-  <a href="https://github.com/AyanbergenSaduakassov07/MeetingOS/actions/workflows/ci.yml"><img src="https://github.com/AyanbergenSaduakassov07/MeetingOS/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/AyanbergenSaduakassov07/Saidkeep/actions/workflows/ci.yml"><img src="https://github.com/AyanbergenSaduakassov07/Saidkeep/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <img src="https://img.shields.io/badge/version-0.3%20alpha-C6E619?labelColor=14200A" alt="Version 0.3 alpha" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-C6E619?labelColor=14200A" alt="MIT license" /></a>
   <img src="https://img.shields.io/badge/python-3.13-C6E619?labelColor=14200A&logo=python&logoColor=white" alt="Python 3.13" />
@@ -54,7 +54,7 @@
 **December 2026: P1 "Ledger core" integrated** (PR #11, plus follow-ups)
 
 - **Typed ledger.** Nine record kinds with status history, supersession chains, recorded dissent and counterparties. One register UI covers all of them.
-- **Teams and accounts.** User accounts with magic-link sign-in, per-user API tokens, roles, org scoping on every route, and an audit log with an admin page. Behind `MEETINGOS_TEAMS=1`.
+- **Teams and accounts.** User accounts with magic-link sign-in, per-user API tokens, roles, org scoping on every route, and an audit log with an admin page. Behind `SAIDKEEP_TEAMS=1`.
 - **Approvals and AI label.** Minutes go `draft → in_review → approved → signed`. Approved text is frozen by SHA-256, and a row edited afterwards loses its "approved" label. Every export says "AI-drafted" until a named reviewer approves.
 - **Speaker diarization on by default.** Local pyannote. A commitment's owner must be the speaker of the quoted segment, so owners are no longer guessed.
 - **Legal hold.** Admins can put a meeting on hold, and retention purges skip held meetings.
@@ -180,7 +180,7 @@ Saidkeep is built on six principles that settle every product trade-off:
 **No API keys needed for the demo.** Requirements: Python 3.13, [uv](https://docs.astral.sh/uv/), [bun](https://bun.sh), [just](https://just.systems).
 
 ```bash
-git clone https://github.com/AyanbergenSaduakassov07/MeetingOS.git && cd MeetingOS
+git clone https://github.com/AyanbergenSaduakassov07/Saidkeep.git && cd Saidkeep
 just setup        # venv, deps, .env from .env.example
 npm run demo      # four processed demo meetings, opens the browser
 ```
@@ -203,7 +203,7 @@ echo "HUGGINGFACE_TOKEN=hf_..." >> .env               # once, to download the py
 <summary><b>👥 Team mode (accounts, roles, audit)</b></summary>
 
 ```bash
-echo "MEETINGOS_TEAMS=1" >> .env
+echo "SAIDKEEP_TEAMS=1" >> .env
 ```
 
 Users sign in by magic link and can mint personal API tokens for agents. Roles:
@@ -224,9 +224,11 @@ Every route is scoped to the caller's organisation. A record from another org re
 The container binds `0.0.0.0`, so it refuses to start without a key:
 
 ```bash
-echo "MEETINGOS_API_KEY=$(just gen-key)" >> .env
-docker compose up --build   # http://127.0.0.1:8470
+echo "SAIDKEEP_API_KEY=$(just gen-key)" >> .env
+docker compose up --build --remove-orphans   # http://127.0.0.1:8470
 ```
+
+Upgrading from MeetingOS: `--remove-orphans` stops the old `meetingos` container. Keep the checkout folder name (Compose prefixes the data volume with it), or pass the old one with `-p`.
 
 </details>
 
@@ -240,7 +242,7 @@ AI_PROVIDER=openai_compatible
 OPENAI_COMPATIBLE_BASE_URL=http://localhost:11434/v1   # Ollama, vLLM, LM Studio…
 ```
 
-Every outbound call is checked against `MEETINGOS_ALLOWED_INFERENCE_HOSTS` and logged on the Privacy page, so you can confirm nothing left the machine.
+Every outbound call is checked against `SAIDKEEP_ALLOWED_INFERENCE_HOSTS` and logged on the Privacy page, so you can confirm nothing left the machine.
 
 </details>
 
@@ -248,8 +250,8 @@ Every outbound call is checked against `MEETINGOS_ALLOWED_INFERENCE_HOSTS` and l
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `MEETINGOS_API_KEY` | unset | Shared key for API, MCP and docs. Required to bind a non-loopback interface. |
-| `MEETINGOS_TEAMS` | unset | `1` turns on accounts, roles, per-user tokens and the audit page. |
+| `SAIDKEEP_API_KEY` | unset | Shared key for API, MCP and docs. Required to bind a non-loopback interface. |
+| `SAIDKEEP_TEAMS` | unset | `1` turns on accounts, roles, per-user tokens and the audit page. |
 | `AI_PROVIDER` | `anthropic` | `anthropic`, `openai`, `openai_compatible` |
 | `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL` | | Anthropic credentials and model |
 | `OPENAI_API_KEY` / `OPENAI_MODEL` / `OPENAI_BASE_URL` | | OpenAI or Gemini-compatible endpoint; also cloud Whisper |
@@ -259,13 +261,13 @@ Every outbound call is checked against `MEETINGOS_ALLOWED_INFERENCE_HOSTS` and l
 | `FASTER_WHISPER_MODEL` | `large-v3-turbo` | Local Whisper model |
 | `DIARIZATION_PROVIDER` | `pyannote_local` | Local speaker separation |
 | `HUGGINGFACE_TOKEN` | | Downloads the pyannote model once |
-| `MEETINGOS_LIVE_TRANSLATOR` | | `google` or `llm` for live captions |
-| `MEETINGOS_REDACT_TRANSCRIPTS` | `0` | Mask emails, phones and ID numbers before cloud calls |
-| `MEETINGOS_ALLOWED_INFERENCE_HOSTS` | provider hosts | Egress allowlist |
-| `MEETINGOS_CORS_ORIGINS` | localhost | Allowed web origins |
-| `MEETINGOS_MAX_UPLOAD_BYTES` | | Upload size cap |
-| `MEETINGOS_UPLOAD_PER_MINUTE` / `MEETINGOS_ASK_PER_MINUTE` | | Rate limits |
-| `MEETINGOS_MAX_CONCURRENT_PROCESSING` | | Parallel pipeline jobs |
+| `SAIDKEEP_LIVE_TRANSLATOR` | | `google` or `llm` for live captions |
+| `SAIDKEEP_REDACT_TRANSCRIPTS` | `0` | Mask emails, phones and ID numbers before cloud calls |
+| `SAIDKEEP_ALLOWED_INFERENCE_HOSTS` | provider hosts | Egress allowlist |
+| `SAIDKEEP_CORS_ORIGINS` | localhost | Allowed web origins |
+| `SAIDKEEP_MAX_UPLOAD_BYTES` | | Upload size cap |
+| `SAIDKEEP_UPLOAD_PER_MINUTE` / `SAIDKEEP_ASK_PER_MINUTE` | | Rate limits |
+| `SAIDKEEP_MAX_CONCURRENT_PROCESSING` | | Parallel pipeline jobs |
 
 The commented template is [`.env.example`](.env.example).
 
@@ -476,7 +478,7 @@ Meeting audio is personal data about everyone in the room, so these controls are
 | Control | Behavior |
 |---|---|
 | **Consent** | Uploads and live sessions are rejected unless the host confirms everyone agreed. Stored with the meeting. |
-| **Access** | Shared `MEETINGOS_API_KEY`, or team accounts with roles and per-user tokens. The server refuses to bind a public interface without a key. |
+| **Access** | Shared `SAIDKEEP_API_KEY`, or team accounts with roles and per-user tokens. The server refuses to bind a public interface without a key. |
 | **Org isolation** | Every query is scoped to the caller's org. Path IDs are checked before the handler runs; foreign IDs return 404. |
 | **Audit** | Views, exports, approvals, signatures and holds are written to the audit log. |
 | **Egress** | Audio and text go only to allowlisted inference hosts; every call is logged on the Privacy page. |
@@ -502,8 +504,8 @@ Known limits: legal hold is per meeting, not per record or entity. Signing chang
 A Streamable HTTP MCP endpoint is served at `/mcp`. Inside this checkout, Claude Code picks up `.mcp.json` automatically. From anywhere else:
 
 ```bash
-claude mcp add --transport http meetingos http://127.0.0.1:8470/mcp \
-  --header "Authorization: Bearer $MEETINGOS_API_KEY"   # or a personal token in team mode
+claude mcp add --transport http saidkeep http://127.0.0.1:8470/mcp \
+  --header "Authorization: Bearer $SAIDKEEP_API_KEY"   # or a personal token in team mode
 ```
 
 | Tool | Returns |
@@ -620,18 +622,18 @@ Contributions are welcome, from typo fixes to new providers. Good places to star
 - 🧪 **Eval cases**: a tricky meeting moment as JSON in `backend/tests/eval_cases/`
 - 🔌 **Providers**: a new ASR, diarization or LLM backend behind the existing interfaces
 - 🧩 **Connectors**: Bitrix24, Telegram and 1C are on the roadmap
-- 🐛 Issues labelled [`good first issue`](https://github.com/AyanbergenSaduakassov07/MeetingOS/labels/good%20first%20issue)
+- 🐛 Issues labelled [`good first issue`](https://github.com/AyanbergenSaduakassov07/Saidkeep/labels/good%20first%20issue)
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first. Questions and ideas go to [Discussions](https://github.com/AyanbergenSaduakassov07/MeetingOS/discussions).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) first. Questions and ideas go to [Discussions](https://github.com/AyanbergenSaduakassov07/Saidkeep/discussions).
 
-<a href="https://github.com/AyanbergenSaduakassov07/MeetingOS/graphs/contributors"><img src="https://contrib.rocks/image?repo=AyanbergenSaduakassov07/MeetingOS" alt="Contributors" /></a>
+<a href="https://github.com/AyanbergenSaduakassov07/Saidkeep/graphs/contributors"><img src="https://contrib.rocks/image?repo=AyanbergenSaduakassov07/Saidkeep" alt="Contributors" /></a>
 
 ## ⭐ Star history
 
-<a href="https://star-history.com/#AyanbergenSaduakassov07/MeetingOS&Date">
+<a href="https://star-history.com/#AyanbergenSaduakassov07/Saidkeep&Date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=AyanbergenSaduakassov07/MeetingOS&type=Date&theme=dark" />
-    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=AyanbergenSaduakassov07/MeetingOS&type=Date" width="600" />
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=AyanbergenSaduakassov07/Saidkeep&type=Date&theme=dark" />
+    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=AyanbergenSaduakassov07/Saidkeep&type=Date" width="600" />
   </picture>
 </a>
 
@@ -639,6 +641,6 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUC
 
 MIT, see [LICENSE](LICENSE). The original backend scaffolding came from [Voicebox](https://github.com/jamiepine/voicebox) (MIT). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-If you use MeetingOS in research, please cite it using [CITATION.cff](CITATION.cff) (GitHub shows a "Cite this repository" button).
+If you use Saidkeep in research, please cite it using [CITATION.cff](CITATION.cff) (GitHub shows a "Cite this repository" button).
 
-<div align="center"><sub>If MeetingOS keeps a promise from getting lost, a ⭐ helps others find it.</sub></div>
+<div align="center"><sub>If Saidkeep keeps a promise from getting lost, a ⭐ helps others find it.</sub></div>

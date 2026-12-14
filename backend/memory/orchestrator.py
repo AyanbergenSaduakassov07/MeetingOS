@@ -1,6 +1,6 @@
 """Backend selection for corpus retrieval.
 
-``MEETINGOS_MEMORY_BACKEND`` picks the implementation; everything downstream
+``SAIDKEEP_MEMORY_BACKEND`` picks the implementation; everything downstream
 asks for ``get_memory_index()`` and never names a storage engine. Same shape as
 ``backend/ai/orchestrator.py``.
 
@@ -31,7 +31,7 @@ _instances: dict[str, MemoryIndex] = {}
 
 
 class UnknownBackendError(ValueError):
-    """``MEETINGOS_MEMORY_BACKEND`` named something that is not registered."""
+    """``SAIDKEEP_MEMORY_BACKEND`` named something that is not registered."""
 
 
 def available_backends() -> list[str]:
@@ -40,7 +40,7 @@ def available_backends() -> list[str]:
 
 def get_memory_index(name: str | None = None) -> MemoryIndex:
     """Resolve the corpus-retrieval backend."""
-    resolved = (name or os.environ.get("MEETINGOS_MEMORY_BACKEND") or DEFAULT_BACKEND).strip().lower()
+    resolved = (name or os.environ.get("SAIDKEEP_MEMORY_BACKEND") or DEFAULT_BACKEND).strip().lower()
     if resolved not in BACKENDS:
         raise UnknownBackendError(f"Unknown memory backend {resolved!r}. Available: {', '.join(available_backends())}")
     if resolved not in _instances:

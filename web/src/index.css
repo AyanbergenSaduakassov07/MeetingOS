@@ -67,6 +67,7 @@
   --color-forest: hsl(var(--primary));
   --color-evergreen: hsl(var(--link));
   --color-sage: hsl(var(--sage));
+  --color-leaf: hsl(var(--leaf));
   --color-sidebar: hsl(var(--sidebar));
 
   --ease-quiet: cubic-bezier(0.2, 0, 0, 1);
@@ -101,6 +102,7 @@
   --link: 157 35% 34.3%; /* Evergreen, 5.3:1 on Paper */
   --link-tint: 129 17% 92%;
   --sage: 139 15% 70.6%; /* Sage #A9BFB0 */
+  --leaf: 74.5 55.3% 50%; /* Leaf #A4C639: wordmark dot only, too light for text */
   --sidebar: 70 14% 94%; /* a step dimmer than Porcelain so content reads as foreground */
   --radius: 0.5rem; /* 8px */
 

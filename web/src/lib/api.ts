@@ -1,5 +1,5 @@
 /**
- * Typed client for the MeetingOS backend.
+ * Typed client for the Saidkeep backend.
  *
  * Every shape here mirrors a Pydantic response model in
  * `backend/routes/meetings.py`. Keeping the fetch calls in one module means
@@ -414,7 +414,7 @@ export class ApiError extends Error {
 }
 
 /** Fired on any 401 so the app can drop back to the sign-in screen. */
-export const UNAUTHORIZED_EVENT = 'meetingos:unauthorized';
+export const UNAUTHORIZED_EVENT = 'saidkeep:unauthorized';
 
 async function ensureOk(response: Response): Promise<void> {
   if (response.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));

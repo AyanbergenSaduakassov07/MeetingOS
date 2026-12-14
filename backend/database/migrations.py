@@ -1,4 +1,4 @@
-"""Column-level migrations for the MeetingOS SQLite database.
+"""Column-level migrations for the Saidkeep SQLite database.
 
 Why not Alembic?  At this size the
 column-existence checks below are idempotent, run in <50 ms on startup, and
@@ -6,7 +6,7 @@ need no extra files to survive packaging.  ``Base.metadata.create_all`` in
 ``session.py`` handles *new* tables; this module handles changes to tables
 that already exist in a deployed database.
 
-That calculus changes the moment MeetingOS runs multi-tenant on Postgres
+That calculus changes the moment Saidkeep runs multi-tenant on Postgres
 rather than one SQLite file per install — at that point migration ordering,
 rollback, and team coordination start to matter and this should become
 Alembic.  Treat this file as deliberately temporary.

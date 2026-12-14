@@ -10,7 +10,7 @@ forcing every provider to fake the half it lacks.
 ``speaker_label`` is the join key.  A ``TranscribedSegment`` carries one only
 when the provider produced it; otherwise the pipeline merges diarization turns
 onto segments by time overlap.  Labels are provider-local strings
-("SPEAKER_00"), not MeetingOS speaker ids — resolving a label to a ``User`` is
+("SPEAKER_00"), not Saidkeep speaker ids — resolving a label to a ``User`` is
 the identification step's job, not the provider's.
 """
 

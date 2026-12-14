@@ -45,7 +45,7 @@ _background_tasks: set[asyncio.Task] = set()
 # transcriptions at once: N times the third-party spend in the same instant,
 # and enough event-loop pressure to make the API unresponsive while it happens.
 # Queued meetings still run, just one after another.
-MAX_CONCURRENT_PROCESSING = int(os.environ.get("MEETINGOS_MAX_CONCURRENT_PROCESSING", "2"))
+MAX_CONCURRENT_PROCESSING = int(os.environ.get("SAIDKEEP_MAX_CONCURRENT_PROCESSING", "2"))
 
 _processing_slots: asyncio.Semaphore | None = None
 

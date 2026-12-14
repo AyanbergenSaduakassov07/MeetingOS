@@ -13,7 +13,7 @@ from backend.database.models import Approval, LiveSession, Speaker
 
 @pytest.fixture
 def tenants(db, monkeypatch) -> Iterator[dict]:
-    monkeypatch.setenv("MEETINGOS_TEAMS", "1")
+    monkeypatch.setenv("SAIDKEEP_TEAMS", "1")
     from backend.meetings.accounts import issue_credential
 
     a = Organization(name="Alpha", slug="alpha")

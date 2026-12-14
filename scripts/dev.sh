@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 data=data
 if [ "${1:-}" = demo ]; then
   data=data/demo
-  [ -f "$data/meetingos.db" ] || .venv/bin/python -m backend.seed_demo --data-dir "$data"
+  [ -f "$data/saidkeep.db" ] || [ -f "$data/meetingos.db" ] || .venv/bin/python -m backend.seed_demo --data-dir "$data"
 fi
 
 .venv/bin/python -m backend.main --data-dir "$data" &

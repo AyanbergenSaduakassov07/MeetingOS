@@ -33,7 +33,7 @@ export default function App() {
   );
 }
 
-const SIDEBAR_KEY = 'meetingos:sidebar';
+const SIDEBAR_KEY = 'saidkeep:sidebar';
 
 function LegacyCommitments() {
   const { search, hash } = useLocation();

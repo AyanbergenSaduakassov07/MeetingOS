@@ -8,7 +8,7 @@ FLEURS (google/fleurs) is used because it is the only public Kazakh speech
 corpus with a citable licence and language-matched Russian, and because the
 rule for this repo is: only public corpora for audio that ends up in a report.
 
-Audio lands in ``~/meetingos-asr-data/fleurs/<lang>/`` and never in the repo;
+Audio lands in ``~/saidkeep-asr-data/fleurs/<lang>/`` and never in the repo;
 the manifest keeps the hashes, so an eval run can prove it scored the audio it
 was measured against.
 
@@ -33,7 +33,8 @@ REPO = "google/fleurs"
 MANIFEST_PATH = (
     Path(__file__).resolve().parent.parent / "backend" / "eval" / "asr_manifest.json"
 )
-DEFAULT_DATA_DIR = Path.home() / "meetingos-asr-data"
+_LEGACY_DATA_DIR = Path.home() / "meetingos-asr-data"  # downloaded before the rename
+DEFAULT_DATA_DIR = _LEGACY_DATA_DIR if _LEGACY_DATA_DIR.exists() else Path.home() / "saidkeep-asr-data"
 
 # manifest language -> FLEURS config directory
 FLEURS_CONFIGS = {"kk": "kk_kz", "ru": "ru_ru"}

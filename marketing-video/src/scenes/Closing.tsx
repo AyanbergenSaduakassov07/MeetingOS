@@ -21,7 +21,7 @@ export const Lockup: React.FC<{ frame: number; scale?: number }> = ({ frame, sca
           opacity: settle(frame, 10),
         }}
       >
-        MeetingOS
+        Saidkeep
       </div>
     </div>
     <div

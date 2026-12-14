@@ -42,7 +42,7 @@ class FailingTranslator(FakeTranslator):
 @pytest.fixture
 def live(monkeypatch, data_dir):
     monkeypatch.delenv(API_KEY_ENV, raising=False)
-    monkeypatch.setenv("MEETINGOS_LIVE_ASR", "stub")
+    monkeypatch.setenv("SAIDKEEP_LIVE_ASR", "stub")
     translator = FakeTranslator()
     monkeypatch.setattr(live_routes, "get_translator", lambda: translator)
     with TestClient(create_app()) as client:
@@ -155,7 +155,7 @@ def test_opening_a_language_translates_recent_earlier_lines_once(live):
 @pytest.fixture
 def keyed(monkeypatch, data_dir):
     monkeypatch.setenv(API_KEY_ENV, KEY)
-    monkeypatch.setenv("MEETINGOS_LIVE_ASR", "stub")
+    monkeypatch.setenv("SAIDKEEP_LIVE_ASR", "stub")
     monkeypatch.setattr(live_routes, "get_translator", FakeTranslator)
     with TestClient(create_app()) as client:
         yield client

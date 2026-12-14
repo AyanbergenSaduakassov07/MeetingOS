@@ -1,4 +1,4 @@
-"""Capture real MeetingOS screens for the launch film.
+"""Capture real Saidkeep screens for the launch film.
 
 Drives the running app (Vite on :5174, backend on :8470) with Playwright at 2x
 device scale. Nothing here is mocked except the copilot stream transport: the
@@ -137,7 +137,7 @@ def new_page(browser, key: str, lang: str) -> Page:
         if not response.ok:
             raise RuntimeError(f"sign-in failed: {response.status}")
     context.add_init_script(
-        f"localStorage.setItem('meetingos:lang', {json.dumps(lang)})"
+        f"localStorage.setItem('saidkeep:lang', {json.dumps(lang)})"
     )
     return context.new_page()
 
@@ -273,7 +273,7 @@ def capture_upload(browser, key: str) -> None:
 
 def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    key = os.environ.get("MEETINGOS_API_KEY", "")
+    key = os.environ.get("SAIDKEEP_API_KEY") or os.environ.get("MEETINGOS_API_KEY", "")
     OUT.mkdir(parents=True, exist_ok=True)
     only = set(sys.argv[1:])
     with sync_playwright() as playwright:

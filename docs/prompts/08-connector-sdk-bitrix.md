@@ -7,7 +7,7 @@
 **Bitrix24** (REST via incoming webhook or OAuth app; must work on the on-prem "коробка", so don't rely on `ai.engine.register`):
 - поручение → `tasks.task.add` with quote, link, deadline and responsible user (map users by email).
 - Status sync back (poll + event handler) writes `record_events`.
-- Approved minutes posted to a group chat through a bot; meetings from the Bitrix calendar can create MeetingOS meetings.
+- Approved minutes posted to a group chat through a bot; meetings from the Bitrix calendar can create Saidkeep meetings.
 - Docs: https://apidocs.bitrix24.com (verify each method before use).
 
 **Webhooks/API:** signed outbound webhooks (`record.created`, `record.status_changed`, `minutes.approved`); OpenAPI published at `/api/docs` behind auth.

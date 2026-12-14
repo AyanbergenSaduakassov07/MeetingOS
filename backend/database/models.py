@@ -1,4 +1,4 @@
-"""ORM model definitions for the MeetingOS database.
+"""ORM model definitions for the Saidkeep database.
 
 Domain shape
 ------------
@@ -396,7 +396,7 @@ class TranscriptSegment(Base):
     # JSON, because a 1536-dim vector per segment per meeting adds up and the
     # bytes go straight into a numpy buffer without a parse step.
     #
-    # This is not pgvector.  MeetingOS runs on SQLite, which has no vector
+    # This is not pgvector.  Saidkeep runs on SQLite, which has no vector
     # index, so similarity is computed in Python over the segments of one
     # meeting — a few hundred rows at most, which is well inside the range
     # where a brute-force scan beats maintaining an index.  ``embedding_model``

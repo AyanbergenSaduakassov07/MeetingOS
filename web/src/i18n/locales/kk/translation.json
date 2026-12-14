@@ -332,7 +332,7 @@
     "no": "Жоқ"
   },
   "auth": {
-    "prompt": "Бұл Saidkeep сервері қорғалған. MEETINGOS_API_KEY ішіндегі API кілтін енгізіңіз.",
+    "prompt": "Бұл Saidkeep сервері қорғалған. SAIDKEEP_API_KEY ішіндегі API кілтін енгізіңіз.",
     "keyLabel": "API кілті",
     "signIn": "Кіру",
     "signOut": "Шығу",

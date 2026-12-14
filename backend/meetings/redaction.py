@@ -2,7 +2,7 @@
 
 Why this exists
 ---------------
-Everything MeetingOS knows about a meeting is sent to a third-party inference
+Everything Saidkeep knows about a meeting is sent to a third-party inference
 API: the audio file itself goes to transcription, and the transcript then goes
 out again for extraction, topic titling, embedding, and every copilot question.
 For a student club discussing showcase dates, that is a defensible trade. For a
@@ -24,7 +24,7 @@ speech-to-text output and that carry the most direct re-identification risk.
 It deliberately does **not** try to redact names. Names are the substance of a
 meeting record: "Priya will chase the invoice" is the action item, and a
 transcript with the names stripped extracts to nothing useful. Removing names
-is a product decision about what MeetingOS is for, not a regex problem, and
+is a product decision about what Saidkeep is for, not a regex problem, and
 pretending a regex had solved it would be worse than saying so.
 
 That means REDACT_TRANSCRIPTS is a mitigation, not anonymisation. It lowers the
@@ -37,7 +37,7 @@ Redaction changes what the model sees, and a redacted transcript extracts
 slightly worse — a phone number becomes ``[redacted:phone]`` and any action
 item about it loses its detail. Silently degrading extraction quality is not a
 default anyone should get without asking for it, so this is opt-in via
-``MEETINGOS_REDACT_TRANSCRIPTS=1`` and logged loudly when it engages.
+``SAIDKEEP_REDACT_TRANSCRIPTS=1`` and logged loudly when it engages.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ from .redaction_rules import ALL_RULES, RedactionConfig, Rule  # noqa: E402
 
 RULES: tuple[Rule, ...] = ALL_RULES
 
-ENV_FLAG = "MEETINGOS_REDACT_TRANSCRIPTS"
+ENV_FLAG = "SAIDKEEP_REDACT_TRANSCRIPTS"
 
 
 @dataclass

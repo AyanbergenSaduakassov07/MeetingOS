@@ -6,7 +6,9 @@ import os
 
 from playwright.sync_api import Page, Route, expect, sync_playwright
 
-BASE = os.environ.get("MEETINGOS_TEST_URL", "http://127.0.0.1:5173")
+BASE = os.environ.get("SAIDKEEP_TEST_URL") or os.environ.get(
+    "MEETINGOS_TEST_URL", "http://127.0.0.1:5173"
+)
 ME = {"id": "u-me", "name": "Айгерим"}
 RECORD = {
     "id": "r1",

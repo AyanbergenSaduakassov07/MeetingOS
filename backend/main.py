@@ -1,4 +1,4 @@
-"""MeetingOS server entry point.
+"""Saidkeep server entry point.
 
 Imports the configured FastAPI app and provides a ``python -m backend.main``
 entry point for development.
@@ -10,15 +10,18 @@ from pathlib import Path
 import uvicorn
 from dotenv import load_dotenv
 
+from . import mirror_legacy_env
+
 # Before importing the app: providers and auth read the environment.
 load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+mirror_legacy_env()
 
 from . import config, database  # noqa: E402
 from .app import app  # noqa: E402, F401 -- re-export for uvicorn "backend.main:app"
 from .auth import require_safe_bind  # noqa: E402
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="MeetingOS server")
+    parser = argparse.ArgumentParser(description="Saidkeep server")
     parser.add_argument(
         "--host",
         type=str,

@@ -1,6 +1,6 @@
-# MeetingOS competitor research (Dec 2026)
+# Saidkeep competitor research (Dec 2026)
 
-**Bottom line:** Speko and Sayo are one company. Sayo is the consumer live-translation app that Speko Group, Inc. launched on 8 Dec 2026. It is the most direct benchmark found: a desktop app with no bot, 78 languages **including Kazakh, Russian and Uzbek**, voice output, about 0.5–1 s latency, $20/mo. It is a single-user personal translator, though. It saves no transcript and has no minutes, no commitments, no org memory, no audience link and no on-prem option. MeetingOS wins on organisation and record-keeping; Sayo wins on personal, zero-setup, any-app translation. Of everything else surveyed, only Soniox comes close on Kazakh, and nobody combines KK/RU + live translation + memory + on-prem.
+**Bottom line:** Speko and Sayo are one company. Sayo is the consumer live-translation app that Speko Group, Inc. launched on 8 Dec 2026. It is the most direct benchmark found: a desktop app with no bot, 78 languages **including Kazakh, Russian and Uzbek**, voice output, about 0.5–1 s latency, $20/mo. It is a single-user personal translator, though. It saves no transcript and has no minutes, no commitments, no org memory, no audience link and no on-prem option. Saidkeep wins on organisation and record-keeping; Sayo wins on personal, zero-setup, any-app translation. Of everything else surveyed, only Soniox comes close on Kazakh, and nobody combines KK/RU + live translation + memory + on-prem.
 
 ---
 
@@ -32,9 +32,9 @@
   - It is consumer-grade: no admin, SSO or org billing found.
   - Its ToS warns against legal, medical or financial use.
 
-### Head-to-head: Sayo / Speko vs MeetingOS
+### Head-to-head: Sayo / Speko vs Saidkeep
 
-| Dimension | Sayo (Speko) | MeetingOS |
+| Dimension | Sayo (Speko) | Saidkeep |
 |---|---|---|
 | How it captures audio | Desktop system audio, no bot | Records meetings (app capture) plus in-room |
 | Live translation | Yes, 78 langs | Yes, EN/RU/KK focus |
@@ -119,7 +119,7 @@ Effort: S < 2 wks, M 2–6 wks, L > 6 wks for a small team. "Lacking" names comp
 |---|---|---|---|
 | 1 | Audience link/QR: live captions in the viewer's chosen language, no install | M (have) | Sayo, Teams, Meet, all note-takers |
 | 2 | Audience voice output on the viewer's phone (pick language, earbuds) | M | Sayo (single user), Zoom, note-takers |
-| 3 | Distinct TTS voice per speaker, original voice ducked (copy of Sayo) | M | Teams (2 langs), Wordly, MeetingOS today |
+| 3 | Distinct TTS voice per speaker, original voice ducked (copy of Sayo) | M | Teams (2 langs), Wordly, Saidkeep today |
 | 4 | Bilingual captions (original + translation stacked), requested on Sayo's Product Hunt | S | Sayo, Meet |
 | 5 | Code-switch-aware KK↔RU↔EN ASR with a per-utterance language tag | M | Otter, Granola, Meet notes, Teams |
 | 6 | Official-format протокол / хаттама minutes (KK+RU), DOCX/PDF export, signature block | S | Everyone |

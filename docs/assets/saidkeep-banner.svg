@@ -1,12 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" width="1280" height="320" role="img" aria-label="Saidkeep: what matters, stays.">
   <rect width="1280" height="320" fill="#F7F7F3"/>
   <rect x="0" y="0" width="1280" height="320" fill="none" stroke="#DFE3DD"/>
-  <g transform="translate(96 84) scale(2.5)">
-    <rect width="32" height="32" rx="8" fill="#172C26"/>
-    <g fill="#F7F7F3"><path d="M8 12a3.5 3.5 0 0 1 7 0c0 3.9-2.3 6.9-5.6 8l-.9-1.7c1.6-.8 2.6-2 2.9-3.3A3.5 3.5 0 0 1 8 12z"/><path transform="translate(8.6 0)" d="M8 12a3.5 3.5 0 0 1 7 0c0 3.9-2.3 6.9-5.6 8l-.9-1.7c1.6-.8 2.6-2 2.9-3.3A3.5 3.5 0 0 1 8 12z"/></g>
-    <rect x="8" y="23.2" width="16" height="2.2" rx="1.1" fill="#A9BFB0"/>
-  </g>
-  <text x="196" y="146" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="64" font-weight="600" letter-spacing="-2" fill="#172C26">saidkeep</text>
+  <g transform="translate(96 74) scale(0.115) translate(-48 -62)"><path fill="#172C26" d="M100 290C100 215 140 178 215 160L580 72V190C580 235 555 262 510 274L320 330C278 342 250 368 250 414V556L132 500C112 490 100 478 100 455ZM548 276L640 314C674 328 690 350 690 392V520C690 565 665 590 620 604L182 745V640C182 590 205 568 252 556L470 470C515 452 548 430 548 380Z"/><path fill="#172C26" d="M365 383a37 37 0 1 0-33 36.8c1.8 15-9.6 32.6-36 43.2l6 12C336 465 365 435 365 383ZM474 380a37 37 0 1 0-33 36.8c1.8 15-9.6 32.6-36 43.2l6 12C445 462 474 432 474 380Z"/></g>
+  <text x="196" y="146" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="64" font-weight="700" letter-spacing="-3" fill="#172C26">saidkeep<tspan fill="#A4C639">.</tspan></text>
   <text x="98" y="214" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="26" font-weight="500" fill="#202521">What matters, stays.</text>
   <text x="98" y="252" font-family="Inter, ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="18" fill="#5F6D66"><tspan x="98">Decisions, commitments and risks from your meetings,</tspan><tspan x="98" dy="26">each kept with the moment it was said.</tspan></text>
   <!-- Evidence card: a demo quote from the seeded sample meeting, not customer data. -->

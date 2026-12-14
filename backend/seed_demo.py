@@ -297,7 +297,7 @@ def seed(data_dir: Path) -> str:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    parser = argparse.ArgumentParser(description="Seed a deterministic MeetingOS demo dataset")
+    parser = argparse.ArgumentParser(description="Seed a deterministic Saidkeep demo dataset")
     parser.add_argument("--data-dir", default="data", help="Empty data directory to seed")
     meeting_id = seed(Path(parser.parse_args().data_dir))
     logger.info("Seeded demo meeting %s", meeting_id)

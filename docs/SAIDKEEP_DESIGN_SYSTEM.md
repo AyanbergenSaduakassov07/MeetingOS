@@ -8,7 +8,8 @@ Calm surfaces, one strong colour, evidence always one click away. Source of trut
 |---|---|---|
 | Forest (`--primary`) | #172C26 | Primary buttons, logo tile, active text |
 | Evergreen (`--link`, `--ring`) | #39765F | Links, focus ring, waveform progress |
-| Sage (`--sage`) | #A9BFB0 | Quote rule, logo bar, waveform |
+| Sage (`--sage`) | #A9BFB0 | Quote rule, waveform |
+| Leaf (`--leaf`) | #A4C639 | Wordmark dot only |
 | Porcelain (`--background`) | #F7F7F3 | Page background |
 | Paper (`--card`) | #FFFFFF | Cards, tables |
 | Graphite (`--foreground`) | #202521 | Body text |
@@ -44,15 +45,19 @@ Radius 6–10 px (`--radius` 0.5rem). Shadows only `shadow-xs` on the active nav
 
 ## Logo
 
-Chosen: **A, "Kept quote"**. Two closing-quote glyphs on a Forest tile with a Sage bar under them: something said, kept on record. Reads at 16 px, works in one colour.
+Final mark (approved 2026-12-14): two Forest ribbons fold into an S around a speech bubble that holds a closing quote. The S is the name; the bubble is what was said; the fold is it being kept. Works in one colour.
 
-Rejected:
-- **B, bookmark ledger:** a bookmark over ruled lines. Clear "keep" metaphor, but reads as a reading app and loses the "said" half.
-- **C, evidence brackets:** square brackets around a waveform. Strong evidence story, but busy at favicon size and close to audio-editor icons.
+- **Wordmark:** lowercase `saidkeep.` in Inter 700, tracking −0.04em, Forest, with a Leaf (#A4C639) full stop. Leaf is for the dot only: too light for text.
+- **On dark grounds:** ribbons and bubble in Porcelain, quote in the ground colour.
+- **Lockups:** primary (Paper), inverted (Forest), editorial (Porcelain), soft (Soft Sage).
+- **App icons:** Forest tile (primary), Porcelain tile (light), Evergreen tile (alternative); mark at ~62% of the tile.
+- **Minimum size:** 16 px for the bare mark; below 24 px prefer the icon tile.
 
-Files in `docs/brand/`: `saidkeep-symbol.svg`, `saidkeep-symbol-on-dark.svg`, `saidkeep-symbol-mono.svg`, `saidkeep-lockup.svg` (live Inter text: outline before print). README banner: `docs/assets/saidkeep-banner.svg`. Favicon: `web/public/favicon.svg`.
+Files in `docs/brand/`: `saidkeep-symbol.svg`, `-symbol-on-dark.svg`, `-symbol-mono.svg`, `-icon.svg`, `-icon-light.svg`, `-icon-evergreen.svg`, `-lockup.svg`, `-lockup-on-dark.svg` (live Inter text: outline before print). README banner: `docs/assets/saidkeep-banner.svg`. Favicon: `web/public/favicon.svg`. Component: `web/src/brand/Logo.tsx`.
 
-Wordmark is lowercase "saidkeep"; in running text the product is "Saidkeep".
+In running text the product is "Saidkeep".
+
+Earlier concepts (P0 "kept quote" tile, bookmark ledger, evidence brackets) are retired.
 
 ## Copy rules
 

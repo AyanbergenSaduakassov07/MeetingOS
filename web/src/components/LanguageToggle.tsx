@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
  * options a menu costs more interaction than it saves.
  *
  * Persistence is handled by i18next's language detector (localStorage under
- * `meetingos:lang`), so changing the language here survives a reload without
+ * `saidkeep:lang`), so changing the language here survives a reload without
  * this component owning any storage code.
  */
 export function LanguageToggle({ className }: { className?: string }) {

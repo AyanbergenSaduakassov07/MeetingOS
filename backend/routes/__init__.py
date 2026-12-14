@@ -1,4 +1,4 @@
-"""Route registration for the MeetingOS API.
+"""Route registration for the Saidkeep API.
 
 The voice-cloning routers (profiles, generations, captures, stories, effects,
 audio, channels, history, speak, transcription, models, cuda, rocm, llm,

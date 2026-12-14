@@ -37,7 +37,7 @@ class OrgUser:
 
 
 def teams_enabled() -> bool:
-    return os.environ.get("MEETINGOS_TEAMS") == "1"
+    return os.environ.get("SAIDKEEP_TEAMS") == "1"
 
 
 def legacy_actor(db: Session) -> OrgUser:
@@ -47,7 +47,7 @@ def legacy_actor(db: Session) -> OrgUser:
         query = query.where(Organization.id == pinned)
     ids = list(db.scalars(query.limit(2)))
     if len(ids) != 1:
-        raise ValueError("MEETINGOS_ORG_ID must identify the organization served in shared-key mode.")
+        raise ValueError("SAIDKEEP_ORG_ID must identify the organization served in shared-key mode.")
     return OrgUser(ids[0])
 
 

@@ -10,7 +10,7 @@ Order and dependencies: [../ROADMAP.md](../ROADMAP.md) § "2027 roadmap".
 2. Read only what you touch: find symbols first (grep/LSP), then Read with offset/limit. `docs/strategy/PRODUCT-STRATEGY-2027.md`: read only the § the prompt names.
 3. Test first for any non-trivial logic (pytest in `backend/tests`, Playwright in `web/`). `just check` must pass. AI-quality changes add a frozen case in `backend/eval` and must pass `just eval-ci`.
 4. House rules: parameterised SQL only; no secrets in code; `logging` not `print`; DB access through the service layer (`backend/meetings/*`), never from route handlers; every query org-scoped; UI strings in all three locales (`web/src/i18n/locales/{en,ru,kk}`); Biome clean.
-5. Never use `data/meetingos.db`; demo data lives in `data/demo`. Temp files go to the scratchpad, not the repo.
+5. Never use `data/saidkeep.db`; demo data lives in `data/demo`. Temp files go to the scratchpad, not the repo.
 6. Every AI-generated artifact carries the AI label and approval state (P6) once that exists.
 7. Smallest complete change. A known limit gets `# shortcut: <limit>, <when to upgrade>`.
 8. Finish with: what changed, how it was verified (commands + results), what was skipped. Do not commit to `main`; the integrator merges `agent/*`.

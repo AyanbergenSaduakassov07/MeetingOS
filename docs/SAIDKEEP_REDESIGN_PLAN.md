@@ -5,7 +5,7 @@ One vertical slice per step, each shippable on its own. Routes keep their paths;
 ## P0: brand and shell (this branch, `agent/saidkeep`)
 
 - [x] Tokens: Evergreen & Porcelain, Inter + IBM Plex Mono, status tints, motion tokens
-- [x] Logo A, favicon, lockup, README banner
+- [x] Final logo (S-ribbon speech bubble), app icons, favicon, lockups, README banner
 - [x] Sidebar: Workspace / Governance / Intelligence, Create new menu, search with ⌘K
 - [x] Overview: tiles first, "Add recording" primary action
 - [x] Meeting record: one verification status per claim, Evidence details disclosure
@@ -36,4 +36,4 @@ One vertical slice per step, each shippable on its own. Routes keep their paths;
 
 - Every visible control works; no placeholder pages.
 - Strings in en/ru/kk; Biome and `tsc` clean; web e2e scripts pass.
-- Technical identifiers (`MEETINGOS_*`, `meetingos:*` keys, API paths, MCP name) unchanged.
+- Legacy `MEETINGOS_*` env vars, `meetingos.db`, `meetingos:*` keys and the `meetingos_session` cookie keep working (see `backend/tests/test_rename_compat.py`).

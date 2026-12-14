@@ -1,4 +1,4 @@
-# MeetingOS Live — Architecture (Phase 3)
+# Saidkeep Live — Architecture (Phase 3)
 
 Status: for approval · 2026-11-26. Covers the spec's ARCHITECTURE, EVENT_CONTRACTS, PROVIDER_ARCHITECTURE, DATA_MODEL, SECURITY_AND_PRIVACY and UI_UX_SPECIFICATION. Decisions marked **D1–D7** are open until you approve them (see PLAN §1).
 

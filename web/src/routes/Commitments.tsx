@@ -13,7 +13,7 @@ import { completionRate, formatCompletionRate, ledgerFollowUps } from '@/lib/fol
 const FOLLOW_UP_KINDS = ['commitment', 'action_item', 'poruchenie'] as const;
 const KINDS = ['all', ...FOLLOW_UP_KINDS] as const;
 const VIEWS = ['all', 'overdue', 'mine', 'person'] as const;
-const MINE_KEY = 'meetingos:followups:mine';
+const MINE_KEY = 'saidkeep:followups:mine';
 const LIST_LIMIT = 500;
 
 function getView(params: URLSearchParams) {

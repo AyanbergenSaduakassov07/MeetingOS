@@ -1,7 +1,7 @@
 """Translators behind ``Translator``: one call per sentence covers every target.
 
 ``google``: Cloud Translation v2 REST (``GOOGLE_TRANSLATE_API_KEY``), one request
-per target, run concurrently. ``llm``: the configured MeetingOS LLM provider,
+per target, run concurrently. ``llm``: the configured Saidkeep LLM provider,
 all targets in one structured call. Default: google when its key is set.
 """
 
@@ -93,7 +93,7 @@ class LLMTranslator:
 
 
 def get_translator(name: str | None = None):
-    resolved = (name or os.environ.get("MEETINGOS_LIVE_TRANSLATOR") or "").strip().lower()
+    resolved = (name or os.environ.get("SAIDKEEP_LIVE_TRANSLATOR") or "").strip().lower()
     if not resolved:
         resolved = "google" if os.environ.get(GOOGLE_KEY_ENV) else "llm"
     if resolved == "google":

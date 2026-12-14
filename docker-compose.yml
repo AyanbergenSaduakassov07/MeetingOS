@@ -1,7 +1,7 @@
 services:
-  meetingos:
+  saidkeep:
     build: .
-    container_name: meetingos
+    container_name: saidkeep
     restart: unless-stopped
     ports:
       - "127.0.0.1:8470:8470"
@@ -10,4 +10,5 @@ services:
       - meetingos-data:/app/data
 
 volumes:
+  # Kept from before the rename so existing installs keep their data.
   meetingos-data:

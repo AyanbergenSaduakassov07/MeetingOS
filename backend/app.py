@@ -74,7 +74,7 @@ def create_app() -> FastAPI:
     mcp_app = mcp.http_app(path="/", transport="http", stateless_http=True)
 
     @asynccontextmanager
-    async def meetingos_lifespan(app: FastAPI):
+    async def saidkeep_lifespan(app: FastAPI):
         await _run_startup(app)
         try:
             yield
@@ -83,13 +83,13 @@ def create_app() -> FastAPI:
             # still runs its teardown.
             await _run_shutdown()
 
-    # compose_lifespan enters factories in order (MeetingOS startup → MCP
+    # compose_lifespan enters factories in order (Saidkeep startup → MCP
     # startup) and exits in LIFO, so FastMCP cancels in-flight session tasks
     # before the application tears its own state down.
-    lifespan = compose_lifespan(meetingos_lifespan, mcp_app.router.lifespan_context)
+    lifespan = compose_lifespan(saidkeep_lifespan, mcp_app.router.lifespan_context)
 
     application = FastAPI(
-        title="MeetingOS API",
+        title="Saidkeep API",
         description="Meeting intelligence: transcription, extraction, and decision lineage",
         version=__version__,
         lifespan=lifespan,
@@ -120,7 +120,7 @@ def _configure_cors(application: FastAPI) -> None:
         "http://localhost:8470",
         "http://127.0.0.1:8470",
     ]
-    env_origins = os.environ.get("MEETINGOS_CORS_ORIGINS", "")
+    env_origins = os.environ.get("SAIDKEEP_CORS_ORIGINS", "")
     extra_origins = [o.strip() for o in env_origins.split(",") if o.strip()]
 
     # "*" with allow_credentials=True turns any page the user visits into a
@@ -129,7 +129,7 @@ def _configure_cors(application: FastAPI) -> None:
     # it here and say why.
     if "*" in extra_origins:
         logger.warning(
-            "MEETINGOS_CORS_ORIGINS contains '*', which is refused because credentials "
+            "SAIDKEEP_CORS_ORIGINS contains '*', which is refused because credentials "
             "are allowed. List the origins explicitly instead."
         )
         extra_origins = [o for o in extra_origins if o != "*"]
@@ -187,7 +187,7 @@ async def _run_startup(application: FastAPI) -> None:
     """Database init and environment logging. Runs on lifespan entry."""
     import platform
 
-    logger.info("MeetingOS v%s starting up", __version__)
+    logger.info("Saidkeep v%s starting up", __version__)
     logger.info(
         "Python %s on %s %s (%s)",
         sys.version.split()[0],
@@ -255,7 +255,7 @@ def _log_provider_selection() -> None:
 
 async def _run_shutdown() -> None:
     """Release resources on lifespan exit."""
-    logger.info("MeetingOS shutting down")
+    logger.info("Saidkeep shutting down")
 
 
 app = create_app()
