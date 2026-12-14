@@ -143,7 +143,7 @@ class LocalWhisperASR(_QueueASR):
     def _transcribe(self, pcm: bytes, start_ms: int) -> list[AsrEvent]:
         import numpy as np
 
-        from ..transcription.providers.faster_whisper_provider import _segment_language
+        from ..transcription.providers.faster_whisper_provider import _segment_language, is_hallucination
 
         audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
         segments, info = self._model.transcribe(audio, language=self.language, vad_filter=True)
@@ -156,7 +156,7 @@ class LocalWhisperASR(_QueueASR):
                 _segment_language(s.text, info.language),
             )
             for s in segments
-            if s.text.strip()
+            if s.text.strip() and not is_hallucination(s)
         ]
 
     async def close(self) -> None:

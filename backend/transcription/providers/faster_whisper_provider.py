@@ -29,6 +29,27 @@ INSTALL_HINT = (
 _CYRILLIC = re.compile(r"[\u0400-\u04FF]")
 _KAZAKH_ONLY = re.compile(r"[әғқңөұүһіӘҒҚҢӨҰҮҺІ]")  # letters Kazakh Cyrillic has and Russian lacks
 _LETTER = re.compile(r"[^\W\d_]")
+# Lines Whisper invents over silence or music (learned from subtitled video). Only dropped when the
+# model itself says the window is probably not speech, so a real "thank you" survives.
+_HALLUCINATIONS = (
+    "продолжение следует",
+    "субтитры сделал",
+    "субтитры создавал",
+    "редактор субтитров",
+    "спасибо за просмотр",
+    "thank you.",
+    "thanks for watching",
+    "please subscribe",
+    "subtitles by",
+)
+_NO_SPEECH_PROB = 0.5
+
+
+def is_hallucination(segment) -> bool:
+    """True for a known silence phrase the model was not confident was speech."""
+    text = segment.text.strip().lower()
+    no_speech = getattr(segment, "no_speech_prob", 0.0) or 0.0
+    return no_speech >= _NO_SPEECH_PROB and any(text.startswith(p) for p in _HALLUCINATIONS)
 
 
 def _segment_language(text: str, file_language: str | None) -> str | None:
@@ -105,7 +126,7 @@ class FasterWhisperProvider(TranscriptionProvider):
                 speaker_label=None,
             )
             for s in segments
-            if s.text.strip()
+            if s.text.strip() and not is_hallucination(s)
         ]
         return TranscriptionResult(
             segments=out,

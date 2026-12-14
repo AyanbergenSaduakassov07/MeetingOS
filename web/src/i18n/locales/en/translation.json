@@ -415,6 +415,8 @@
     "scanToJoin": "Scan to follow in your language",
     "present": "Presenter view",
     "fullscreen": "Full screen",
+    "readAloud": "Read aloud",
+    "noVoice": "No voice for this language on this device",
     "detectLanguage": "Detect automatically"
   },
   "register": {

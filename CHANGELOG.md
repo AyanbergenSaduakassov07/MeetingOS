@@ -5,6 +5,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 ## [Unreleased]
 
 ### Added
+- Typed ledger: nine record kinds (decision, поручение, action item, commitment, risk, concession, condition, assumption, open question) with status history, supersession, dissent and counterparties.
+- Teams mode (`MEETINGOS_TEAMS=1`): magic-link accounts, roles, per-user API tokens, org scoping on every route, audit log page.
+- Minutes approval workflow (draft → in review → approved → signed) with SHA-256-frozen approved text and an AI-drafted label until approval.
+- Legal hold per meeting; retention purge skips held meetings.
+- Hash-chained ledger history and `GET /api/ledger/{kind}/{id}/verify` evidence certificate.
+- Speaker diarization on by default (local pyannote); commitment owner must be the quoted speaker.
+- Whisper silence-hallucination filter; read-aloud for live captions.
+- Kazakh/Russian ASR eval on FLEURS (`just eval-asr`).
+- 2027 product strategy, roadmap P1–P5 and 25 build prompts in `docs/`.
+
+### Earlier
 - Live multilingual captions: guest links, QR code, presenter view, translated history for late joiners, 18 languages.
 - Redesigned app shell: labelled sidebar, ⌘K palette, New menu, IBM Plex light theme.
 - Home briefing (needs attention, extraction quality, register counters), decisions and risks registers, follow-ups register, person records, prep brief screen.
