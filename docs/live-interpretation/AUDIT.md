@@ -2,7 +2,7 @@
 
 Status: for approval · 2026-11-26 · base commit `d4a7c08`
 
-Covers the spec's EXISTING_SYSTEM_AUDIT, UPSTREAM_REPOSITORY_AUDIT, CODE_REUSE_MATRIX, LANGUAGE_CAPABILITY_MATRIX and the license matrix. Full per-repo notes, pinned SHAs and file paths live outside the repo in `~/Desktop/Projects/MeetingOS-upstream-audit/findings-*.md`. The shallow clones are kept there too; nothing from them was installed or run.
+Covers the spec's EXISTING_SYSTEM_AUDIT, UPSTREAM_REPOSITORY_AUDIT, CODE_REUSE_MATRIX, LANGUAGE_CAPABILITY_MATRIX and the license matrix. Full per-repo notes, pinned SHAs and file paths live outside the repo in `~/Desktop/Projects/Saidkeep-upstream-audit/findings-*.md`. The shallow clones are kept there too; nothing from them was installed or run.
 
 ## 1. What Saidkeep already has
 

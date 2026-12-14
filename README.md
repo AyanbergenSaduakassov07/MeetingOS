@@ -606,7 +606,7 @@ Strategy, feature IDs and architecture: [docs/strategy/PRODUCT-STRATEGY-2027.md]
 
 ## 🧑‍💻 How we build
 
-- **One prompt = one worktree = one PR.** Each roadmap item has a build prompt in [docs/prompts](docs/prompts/README.md). Agents work in `git worktree add ../MeetingOS-<task> -b agent/<task>`; an integrator merges `agent/*` branches in dependency order.
+- **One prompt = one worktree = one PR.** Each roadmap item has a build prompt in [docs/prompts](docs/prompts/README.md). Agents work in `git worktree add ../Saidkeep-<task> -b agent/<task>`; an integrator merges `agent/*` branches in dependency order.
 - **Service layer only.** Route handlers translate HTTP to `backend/meetings/*` calls. No database access from routes.
 - **Org-scoped by construction.** Use `from .scoping import request_db as get_db`, register every path parameter in `_PATH_OBJECTS`, and add every new table to `scope._criteria`.
 - **Ledger first.** Build the ledger core before any app, and the connector SDK before the second connector.

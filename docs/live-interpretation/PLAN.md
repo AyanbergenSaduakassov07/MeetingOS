@@ -27,7 +27,7 @@ E3 can run now. E1, E2 and E4 are **blocked until a Google Cloud key is in `.env
 
 ## 3. Tasks (dependency order)
 
-Owner: **C** = Claude Code (main checkout or `agent/live-*` worktree), **X** = Codex (own worktree `../MeetingOS-<task>`, branch `agent/<task>`).
+Owner: **C** = Claude Code (main checkout or `agent/live-*` worktree), **X** = Codex (own worktree `../Saidkeep-<task>`, branch `agent/<task>`).
 
 | Id | Task | Owner | Files (allowed scope) | Depends | Validated by |
 |---|---|---|---|---|---|
@@ -55,7 +55,7 @@ Each brief starts from the frozen T1 contracts. The full text of each brief is g
 
 ```
 Task <Id>: <title>
-Repo: ~/Desktop/Projects/MeetingOS, worktree ../MeetingOS-<id>, branch agent/<id>
+Repo: ~/Desktop/Projects/Saidkeep, worktree ../Saidkeep-<id>, branch agent/<id>
 Read first: docs/live-interpretation/ARCHITECTURE.md §<n>; backend/live/protocols.py; backend/live/events.py
 Upstream: <file at SHA> (MIT; keep header; add THIRD_PARTY_NOTICES.md entry)
 Allowed files: <from table>. Anything else: stop and ask.
