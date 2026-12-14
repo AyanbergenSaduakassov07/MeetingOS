@@ -12,11 +12,12 @@ import { cn } from '@/lib/utils';
  * count so a test can compare it against a direct API query without parsing
  * rendered text.
  */
-const TONE_STYLES: Record<Stat['tone'], string> = {
-  neutral: 'text-foreground',
-  good: 'text-good',
-  warn: 'text-warn',
-  destructive: 'text-destructive',
+// Tone is a small dot beside the label; the figure stays Graphite so a row of tiles reads calm.
+const TONE_DOT: Record<Stat['tone'], string> = {
+  neutral: 'bg-muted-foreground/50',
+  good: 'bg-good',
+  warn: 'bg-warn',
+  destructive: 'bg-destructive',
 };
 
 export function StatCard({
@@ -39,24 +40,25 @@ export function StatCard({
       data-value={stat.value}
       data-link={to}
       className={cn(
-        'group flex min-h-28 flex-col justify-between rounded-lg border border-border bg-card p-4',
+        'group flex min-h-24 flex-col justify-between gap-3 rounded-lg border border-border bg-card p-4',
         'transition-colors duration-150 hover:border-muted-foreground/40',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-sm text-muted-foreground">{label ?? stat.label}</span>
+        <span className="flex items-center gap-2 text-[13px] text-muted-foreground">
+          <span
+            aria-hidden="true"
+            className={cn('size-1.5 shrink-0 rounded-full', TONE_DOT[stat.tone])}
+          />
+          {label ?? stat.label}
+        </span>
         <ArrowUpRight
           aria-hidden="true"
           className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
         />
       </div>
-      <span
-        className={cn(
-          'font-display text-4xl font-semibold tabular-nums leading-none',
-          TONE_STYLES[stat.tone],
-        )}
-      >
+      <span className="font-display text-[28px] font-semibold tabular-nums leading-none tracking-tight">
         {stat.value}
       </span>
     </Link>

@@ -1,10 +1,10 @@
-# MeetingOS Live — Audit (Phase 0 + 1)
+# Saidkeep Live — Audit (Phase 0 + 1)
 
 Status: for approval · 2026-11-26 · base commit `d4a7c08`
 
 Covers the spec's EXISTING_SYSTEM_AUDIT, UPSTREAM_REPOSITORY_AUDIT, CODE_REUSE_MATRIX, LANGUAGE_CAPABILITY_MATRIX and the license matrix. Full per-repo notes, pinned SHAs and file paths live outside the repo in `~/Desktop/Projects/MeetingOS-upstream-audit/findings-*.md`. The shallow clones are kept there too; nothing from them was installed or run.
 
-## 1. What MeetingOS already has
+## 1. What Saidkeep already has
 
 | Area | State | Relevance to Live |
 |---|---|---|
@@ -51,7 +51,7 @@ Covers the spec's EXISTING_SYSTEM_AUDIT, UPSTREAM_REPOSITORY_AUDIT, CODE_REUSE_M
 | livetranslate `src/livetranslate/segmenter.py` | `backend/live/segmenter.py` | VENDOR AND ADAPT | port as is, emits `transcript.final` |
 | livetranslate `src/livetranslate/translate.py` | `backend/live/translate/llm.py` | VENDOR AND ADAPT | uses `ai/base.LLMProvider`; one call → all active targets |
 | livetranslate `docs/vendor-notes.md` + `asr/*.py` | reference for ASR adapters | REFERENCE ONLY | — |
-| MeetingOS `ai/base.py`, `meetings/egress_log.py`, `meetings/ingestion.py::_try_extract` | used as is | ALREADY IMPLEMENTED | — |
+| Saidkeep `ai/base.py`, `meetings/egress_log.py`, `meetings/ingestion.py::_try_extract` | used as is | ALREADY IMPLEMENTED | — |
 | `@ricky0123/vad-web` (npm, ISC) | browser VAD, only if needed | USE AS DEPENDENCY | optional; provider-side VAD first |
 | `google-cloud-speech`, `google-cloud-translate` (Apache-2.0) | ASR / translation adapters | USE AS DEPENDENCY | pending D2 |
 | `whisperlivekit` (PyPI) | optional self-hosted ASR | USE AS SERVICE | separate venv, later |

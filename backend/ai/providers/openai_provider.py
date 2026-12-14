@@ -1,6 +1,6 @@
 """OpenAI provider.
 
-Carries the embedding workload for MeetingOS — speaker matching, topic
+Carries the embedding workload for Saidkeep — speaker matching, topic
 clustering, and transcript retrieval all need vectors, and this is the
 provider that has them.  It also implements ``generate`` and ``extract`` so a
 deployment can run entirely on OpenAI without a second vendor.

@@ -35,4 +35,4 @@ Shallow clones in `foundations/`; nothing installed or executed. "unverified" wh
 - VB.NET desktop + Python Docker "Lite" server (`live-server/engines`: Azure, Deepgram, Gladia, Google, Speechmatics). NLLB CC-BY-NC; GPL components. Default admin PIN 1234; `curl | sh` installer.
 
 ## Head-to-head
-Neither as runtime backbone. Mine LiveTranslate's MIT logic into a thin async in-house layer (~600–900 lines): one async WS client per ASR vendor (100–150 lines each), segmenter port (~160), async translator over existing OpenAI-compatible/Anthropic clients with glossary + batching, fan-out over MeetingOS WS/SSE into the existing transcript model.
+Neither as runtime backbone. Mine LiveTranslate's MIT logic into a thin async in-house layer (~600–900 lines): one async WS client per ASR vendor (100–150 lines each), segmenter port (~160), async translator over existing OpenAI-compatible/Anthropic clients with glossary + batching, fan-out over Saidkeep WS/SSE into the existing transcript model.

@@ -207,8 +207,11 @@ function RecordHeader({
   children: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
-  const speakerCount = new Set(segments.map((segment) => segment.speaker_label).filter(Boolean))
-    .size;
+  const speakerCount = new Set(
+    segments
+      .filter((segment) => segment.speaker_label)
+      .map((segment) => segment.speaker_id ?? segment.speaker_label),
+  ).size;
   const metadata = [
     [
       'meetings.recorded',
@@ -534,6 +537,8 @@ function MeetingRecord({
         </div>
         <MeetingRecordPane
           meetingId={data.id}
+          orgId={data.org_id}
+          canRename={data.status === 'completed'}
           segments={segments}
           pane={pane}
           onHide={() => {

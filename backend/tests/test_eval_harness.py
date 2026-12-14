@@ -20,7 +20,7 @@ CASES_DIR = Path(__file__).parent / "eval_cases"
 
 def test_every_case_file_is_well_formed():
     cases = run_eval.load_cases()
-    assert 8 <= len(cases) <= 12, f"expected 8-12 eval cases, found {len(cases)}"
+    assert 8 <= len(cases) <= 16, f"expected 8-16 eval cases, found {len(cases)}"
 
     names = set()
     for case in cases:

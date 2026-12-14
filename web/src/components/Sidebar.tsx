@@ -17,11 +17,13 @@ import {
   Search,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Upload,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, useNavigate } from 'react-router-dom';
+import { Logo } from '@/brand/Logo';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -39,21 +41,29 @@ interface NavItem {
   labelKey: string;
 }
 
+// Grouped by objective. Only routes that exist: no Inbox, org switcher or Analytics until they do.
 export const NAV_GROUPS: Array<{ labelKey: string; items: NavItem[] }> = [
   {
-    labelKey: 'nav.groupRecord',
+    labelKey: 'nav.groupWorkspace',
     items: [
       { to: '/dashboard', icon: LayoutDashboard, labelKey: 'nav.dashboard' },
       { to: '/meetings', icon: ListChecks, labelKey: 'nav.meetings' },
-      { to: '/decisions', icon: Gavel, labelKey: 'nav.decisions' },
-      { to: '/follow-ups', icon: ClipboardCheck, labelKey: 'followups.title' },
-      { to: '/risks', icon: ShieldAlert, labelKey: 'nav.risks' },
+      { to: '/brief', icon: FileText, labelKey: 'nav.prepare' },
+      { to: '/live', icon: Radio, labelKey: 'nav.live' },
     ],
   },
   {
-    labelKey: 'nav.groupTools',
+    labelKey: 'nav.groupGovernance',
     items: [
-      { to: '/live', icon: Radio, labelKey: 'nav.live' },
+      { to: '/decisions', icon: Gavel, labelKey: 'nav.decisions' },
+      { to: '/follow-ups', icon: ClipboardCheck, labelKey: 'followups.title' },
+      { to: '/risks', icon: ShieldAlert, labelKey: 'nav.risks' },
+      { to: '/quality', icon: ShieldCheck, labelKey: 'nav.evidence' },
+    ],
+  },
+  {
+    labelKey: 'nav.groupIntelligence',
+    items: [
       { to: '/copilot', icon: Sparkles, labelKey: 'nav.copilot' },
       { to: '/library', icon: BookMarked, labelKey: 'nav.library' },
     ],
@@ -68,7 +78,8 @@ const NEW_ITEMS: NavItem[] = [
 ];
 
 const rowClass =
-  'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+  'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-(--duration-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const quietRow = 'text-muted-foreground hover:bg-card hover:text-foreground';
 
 function NavRow({ to, icon: Icon, labelKey }: NavItem) {
   const { t } = useTranslation();
@@ -76,15 +87,10 @@ function NavRow({ to, icon: Icon, labelKey }: NavItem) {
     <NavLink
       to={to}
       className={({ isActive }) =>
-        cn(
-          rowClass,
-          isActive
-            ? 'bg-accent text-accent-foreground'
-            : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-        )
+        cn(rowClass, isActive ? 'bg-card text-primary shadow-xs ring-1 ring-border' : quietRow)
       }
     >
-      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
       <span className="truncate">{t(labelKey)}</span>
     </NavLink>
   );
@@ -97,7 +103,7 @@ function NewMenu() {
     <DropdownMenu>
       <DropdownMenuTrigger
         data-testid="new-menu"
-        className="flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md bg-primary text-[13px] font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[13px] font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus aria-hidden="true" className="size-4" />
         {t('nav.new')}
@@ -120,10 +126,7 @@ function LanguageMenu() {
   const navigate = useNavigate();
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger
-        data-testid="language-menu"
-        className={cn(rowClass, 'text-muted-foreground hover:bg-muted hover:text-foreground')}
-      >
+      <DropdownMenuTrigger data-testid="language-menu" className={cn(rowClass, quietRow)}>
         <Globe aria-hidden="true" className="size-4 shrink-0" />
         <span className="sr-only">{t('nav.language')}: </span>
         <span className="truncate" lang={i18n.language}>
@@ -174,7 +177,7 @@ function SignOutRow() {
       type="button"
       disabled={logout.isPending}
       onClick={() => logout.mutate()}
-      className={cn(rowClass, 'text-muted-foreground hover:bg-muted hover:text-foreground')}
+      className={cn(rowClass, quietRow)}
     >
       <LogOut aria-hidden="true" className="size-4 shrink-0" />
       {t('auth.signOut')}
@@ -187,7 +190,7 @@ interface SidebarProps {
   onSearch: () => void;
 }
 
-/** 184px labelled sidebar. Hidden state and shortcuts are owned by the shell. */
+/** 224px labelled sidebar on a dimmer surface. Hidden state and shortcuts are owned by the shell. */
 export function Sidebar({ onHide, onSearch }: SidebarProps) {
   const { t } = useTranslation();
   const isMac = /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -196,28 +199,27 @@ export function Sidebar({ onHide, onSearch }: SidebarProps) {
     <nav
       aria-label={t('nav.primary')}
       data-testid="sidebar"
-      className="flex h-full w-46 shrink-0 flex-col border-r border-border bg-card"
+      className="flex h-full w-56 shrink-0 flex-col border-r border-border bg-sidebar"
     >
       <div className="flex h-14 items-center gap-2 px-3">
         <NavLink
           to="/dashboard"
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex min-w-0 flex-1 items-center rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <img src="/favicon.svg" alt="" className="size-6" />
-          <span className="truncate text-sm font-semibold">{t('nav.brand')}</span>
+          <Logo />
         </NavLink>
         <button
           type="button"
           onClick={onHide}
           aria-label={t('nav.hideSidebar')}
           title={`${t('nav.hideSidebar')} (${isMac ? '⌘' : 'Ctrl'}\\)`}
-          className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <ChevronsLeft aria-hidden="true" className="size-4" />
         </button>
       </div>
 
-      <div className="flex gap-1.5 px-3">
+      <div className="space-y-1.5 px-3">
         <NewMenu />
         <button
           type="button"
@@ -225,16 +227,20 @@ export function Sidebar({ onHide, onSearch }: SidebarProps) {
           aria-label={t('nav.search')}
           title={`${t('nav.search')} (${isMac ? '⌘' : 'Ctrl'}K)`}
           data-testid="open-palette"
-          className="flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex h-8 w-full items-center gap-2 rounded-md border border-border bg-card px-2.5 text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <Search aria-hidden="true" className="size-4" />
+          <span className="flex-1 text-left">{t('nav.search')}</span>
+          <kbd className="rounded border border-border px-1 font-mono text-[10.5px]">
+            {isMac ? '⌘K' : 'Ctrl K'}
+          </kbd>
         </button>
       </div>
 
-      <div className="mt-4 min-h-0 flex-1 space-y-5 overflow-y-auto px-3">
+      <div className="mt-5 min-h-0 flex-1 space-y-5 overflow-y-auto px-3">
         {NAV_GROUPS.map((group) => (
           <div key={group.labelKey}>
-            <p className="mb-1 px-2.5 font-mono text-[10.5px] font-medium uppercase tracking-wider text-muted-foreground">
+            <p className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
               {t(group.labelKey)}
             </p>
             <ul className="space-y-0.5">

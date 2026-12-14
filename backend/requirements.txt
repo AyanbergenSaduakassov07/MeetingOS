@@ -1,4 +1,4 @@
-# MeetingOS backend dependencies.
+# Saidkeep backend dependencies.
 #
 # Deliberately has no torch, transformers, or CUDA/ROCm/MLX stack. Speech and
 # language work is done by hosted providers behind the interfaces in
@@ -17,6 +17,7 @@ python-multipart>=0.0.6
 
 # Database
 sqlalchemy>=2.0.0
+cryptography>=45.0.0
 
 # AI providers (backend/ai)
 anthropic>=0.40.0

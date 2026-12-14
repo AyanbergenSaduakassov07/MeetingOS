@@ -1,5 +1,5 @@
 /**
- * Typed client for the MeetingOS backend.
+ * Typed client for the Saidkeep backend.
  *
  * Every shape here mirrors a Pydantic response model in
  * `backend/routes/meetings.py`. Keeping the fetch calls in one module means
@@ -57,6 +57,7 @@ export interface ExtractedItem {
   status: string | null;
   severity: string | null;
   priority: string | null;
+  owner_name?: string | null;
   source_segment_id: string | null;
   source_segment_text: string | null;
   source_start_ms: number | null;
@@ -169,6 +170,88 @@ export interface CommitmentList {
   items: CommitmentItem[];
   total: number;
   overdue_count: number;
+}
+
+type ActionStatus = 'open' | 'in_progress' | 'blocked' | 'done' | 'cancelled';
+type NoteStatus = 'open' | 'resolved' | 'withdrawn';
+
+type LedgerStatusByKind = {
+  decision: 'proposed' | 'agreed' | 'deferred' | 'reversed' | 'superseded';
+  action_item: ActionStatus;
+  poruchenie: ActionStatus;
+  risk: 'open' | 'mitigating' | 'accepted' | 'closed';
+  commitment: 'pending' | 'kept' | 'broken' | 'renegotiated';
+  concession: NoteStatus;
+  condition: NoteStatus;
+  assumption: NoteStatus;
+  open_question: NoteStatus;
+};
+
+export type LedgerKind = keyof LedgerStatusByKind;
+
+export interface LedgerRecord extends Omit<CommitmentItem, 'days_overdue' | 'kind'> {
+  kind: LedgerKind;
+  priority: string | null;
+  counterparty: string | null;
+  quote: string | null;
+  quote_translation: string | null;
+  quote_translation_language: string | null;
+  supersedes_id: string | null;
+  dissent: { speaker: string; position: string; segment_id: string | null }[];
+  created_at: string | null;
+}
+
+export interface LedgerList extends Omit<CommitmentList, 'items'> {
+  items: LedgerRecord[];
+}
+
+export interface MyWorkPerson {
+  id: string;
+  name: string | null;
+}
+
+export interface MyWork {
+  person: MyWorkPerson | null;
+  people: MyWorkPerson[];
+  owe: LedgerRecord[];
+  waiting: LedgerRecord[];
+  approvals: {
+    id: string;
+    meeting_id: string;
+    meeting_title: string | null;
+    language: string;
+    version: number;
+    created_at: string | null;
+  }[];
+  today: { id: string; title: string; starts_at: string | null }[];
+}
+
+export interface SearchHit {
+  type: 'record' | 'meeting' | 'person' | 'counterparty';
+  id: string;
+  label: string;
+  kind: LedgerKind | null;
+  meeting_id: string | null;
+}
+
+export interface LedgerFilters {
+  kind?: readonly LedgerKind[];
+  status?: string;
+  owner?: string;
+  meeting_id?: string;
+  counterparty?: string;
+  overdue?: boolean;
+  limit?: number;
+}
+
+export interface LedgerEvent {
+  id: string;
+  from_status: string | null;
+  to_status: string | null;
+  reason: string | null;
+  actor_id: string | null;
+  segment_id: string | null;
+  occurred_at: string;
 }
 
 export interface PersonCommitments {
@@ -315,6 +398,7 @@ export interface TranscriptSegment {
   sequence: number;
   start_ms: number;
   end_ms: number;
+  speaker_id: string | null;
   speaker_label: string | null;
   text: string;
 }
@@ -330,7 +414,7 @@ export class ApiError extends Error {
 }
 
 /** Fired on any 401 so the app can drop back to the sign-in screen. */
-export const UNAUTHORIZED_EVENT = 'meetingos:unauthorized';
+export const UNAUTHORIZED_EVENT = 'saidkeep:unauthorized';
 
 async function ensureOk(response: Response): Promise<void> {
   if (response.status === 401) window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
@@ -435,6 +519,20 @@ const sendJson = <T>(method: string, path: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
+export const AUDIT_ACTIONS = ['view', 'listen', 'export', 'approve', 'sign'] as const;
+export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+
+export interface AuditEntry {
+  id: string;
+  user_id: string | null;
+  actor: string;
+  object_type: string;
+  object_id: string | null;
+  action: AuditAction;
+  ip: string | null;
+  at: string;
+}
+
 export interface Session {
   auth_required: boolean;
   authenticated: boolean;
@@ -457,6 +555,21 @@ export interface Minutes {
   cited_line_count: number;
   markdown: string;
   summary: string | null;
+  ai_label: string;
+  approval: Approval | null;
+}
+
+export type ApprovalState = 'draft' | 'in_review' | 'approved' | 'signed';
+
+export interface Approval {
+  id: string;
+  version: number;
+  state: ApprovalState;
+  text: string;
+  ai_draft: string;
+  reviewers: string[];
+  approver_name: string | null;
+  approved_at: string | null;
 }
 
 export interface PrepareRequest {
@@ -514,13 +627,61 @@ export const api = {
   deleteMeeting: (id: string) => request<void>(`/api/meetings/${id}`, { method: 'DELETE' }),
   getIntelligence: (id: string) => get<MeetingIntelligence>(`/api/meetings/${id}/intelligence`),
   getTranscript: (id: string) => get<TranscriptSegment[]>(`/api/meetings/${id}/transcript`),
+  renameSpeaker: (meetingId: string, orgId: string, speakerId: string, displayLabel: string) =>
+    sendJson<{ display_label: string }>(
+      'PATCH',
+      `/api/meetings/${meetingId}/speakers/${speakerId}?${new URLSearchParams({ org_id: orgId })}`,
+      { display_label: displayLabel },
+    ),
   audioUrl: (id: string) => `${BASE}/api/meetings/${id}/audio`,
   getDashboard: (periodDays = 90) => get<Dashboard>(`/api/dashboard?period_days=${periodDays}`),
   getPrivacy: () => get<Privacy>('/api/privacy'),
+  listAudit: ({
+    action,
+    objectId,
+    offset,
+    limit,
+  }: {
+    action?: AuditAction;
+    objectId?: string;
+    offset: number;
+    limit: number;
+  }) => {
+    const params = new URLSearchParams({ offset: String(offset), limit: String(limit) });
+    if (action) params.set('action', action);
+    if (objectId) params.set('object_id', objectId);
+    return get<AuditEntry[]>(`/api/audit?${params}`);
+  },
   updateRedaction: (enabled: boolean, rules: string[]) =>
     sendJson<RedactionInfo>('PUT', '/api/privacy/redaction', { enabled, rules }),
   listCommitments: (params: Record<string, string> = {}) =>
     get<CommitmentList>(`/api/commitments?${new URLSearchParams(params)}`),
+  listLedger: ({ kind = [], ...filters }: LedgerFilters = {}) => {
+    const params = new URLSearchParams();
+    for (const value of kind) params.append('kind', value);
+    for (const [key, value] of Object.entries(filters)) {
+      if (value !== undefined) params.set(key, String(value));
+    }
+    return get<LedgerList>(`/api/ledger?${params}`);
+  },
+  getMyWork: (owner?: string) =>
+    get<MyWork>(`/api/my-work${owner ? `?${new URLSearchParams({ owner })}` : ''}`),
+  search: (q: string) => get<SearchHit[]>(`/api/search?${new URLSearchParams({ q })}`),
+  getLedgerEvents: (kind: LedgerKind, id: string) =>
+    get<LedgerEvent[]>(`/api/ledger/${kind}/${encodeURIComponent(id)}/events`),
+  updateLedgerStatus: <K extends LedgerKind>(
+    kind: K,
+    id: string,
+    body: { status: LedgerStatusByKind[K]; reason?: string },
+  ) => sendJson<LedgerRecord>('POST', `/api/ledger/${kind}/${encodeURIComponent(id)}/status`, body),
+  supersedeDecision: (id: string, body: { new_id: string; reason?: string }) =>
+    sendJson<LedgerRecord>(
+      'POST',
+      `/api/ledger/decision/${encodeURIComponent(id)}/supersede`,
+      body,
+    ),
+  addDecisionDissent: (id: string, body: { speaker: string; position: string }) =>
+    sendJson<LedgerRecord>('POST', `/api/ledger/decision/${encodeURIComponent(id)}/dissent`, body),
   getPersonCommitments: (personId: string) =>
     get<PersonCommitments>(`/api/people/${encodeURIComponent(personId)}/commitments`),
   getDecisionTimeline: (id: string) =>
@@ -533,6 +694,16 @@ export const api = {
       `/api/meetings/${id}/minutes?${new URLSearchParams({ summarise: String(summarise), language })}`,
       { method: 'POST' },
     ),
+  saveMinutesDraft: (id: string, text: string) =>
+    sendJson<Approval>('PUT', `/api/meetings/${id}/minutes/draft`, { text }),
+  sendForReview: (approvalId: string, reviewers: string[]) =>
+    sendJson<Approval>('POST', `/api/approvals/${encodeURIComponent(approvalId)}/review`, {
+      reviewers,
+    }),
+  approveMinutes: (approvalId: string, approverName: string) =>
+    sendJson<Approval>('POST', `/api/approvals/${encodeURIComponent(approvalId)}/approve`, {
+      approver_name: approverName,
+    }),
   ask: (id: string, question: string) =>
     sendJson<AskResponse>('POST', `/api/meetings/${id}/ask`, { question }),
   askStream,

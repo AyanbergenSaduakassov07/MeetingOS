@@ -82,3 +82,21 @@ def test_segment_language_tells_kazakh_from_russian(text, file_language, expecte
     from backend.transcription.providers.faster_whisper_provider import _segment_language
 
     assert _segment_language(text, file_language) == expected
+
+
+@pytest.mark.parametrize(
+    ("text", "no_speech_prob", "expected"),
+    [
+        ("Продолжение следует...", 0.8, True),
+        ("Субтитры сделал DimaTorzok", 0.7, True),
+        (" Thank you. ", 0.9, True),
+        ("Thanks for watching!", 0.6, True),
+        ("Thank you.", 0.1, False),  # a real "thank you" said with speech present
+        ("Book the hall.", 0.9, False),  # unknown text is never dropped
+    ],
+)
+def test_is_hallucination_needs_known_phrase_and_no_speech(text, no_speech_prob, expected):
+    from backend.transcription.providers.faster_whisper_provider import is_hallucination
+
+    segment = SimpleNamespace(text=text, no_speech_prob=no_speech_prob)
+    assert is_hallucination(segment) is expected

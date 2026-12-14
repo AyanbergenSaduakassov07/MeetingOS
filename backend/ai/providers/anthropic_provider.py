@@ -1,4 +1,4 @@
-"""Anthropic provider — the default for MeetingOS extraction.
+"""Anthropic provider — the default for Saidkeep extraction.
 
 Structured extraction goes through forced tool use: the target Pydantic model
 becomes a single tool's ``input_schema`` with ``strict: true``, and

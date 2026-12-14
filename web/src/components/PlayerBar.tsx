@@ -53,9 +53,9 @@ export function PlayerBar({ audioUrl, citations, fallbackDurationMs = 0 }: Playe
     const wave = WaveSurfer.create({
       container: containerRef.current,
       height: 48,
-      waveColor: read('--muted-foreground', '#8a8a8a'),
-      progressColor: read('--primary', '#c6e619'),
-      cursorColor: read('--foreground', '#14181a'),
+      waveColor: read('--sage', '#a9bfb0'),
+      progressColor: read('--link', '#39765f'),
+      cursorColor: read('--primary', '#172c26'),
       cursorWidth: 2,
       barWidth: 2,
       barGap: 2,
@@ -107,13 +107,14 @@ export function PlayerBar({ audioUrl, citations, fallbackDurationMs = 0 }: Playe
     if (!ready || !regions) return;
     regions.clearRegions();
     const style = getComputedStyle(document.documentElement);
-    const good = style.getPropertyValue('--good').trim();
+    // Evidence markers use brand Evergreen: a citation is a source, not a verdict.
+    const mark = style.getPropertyValue('--link').trim();
     for (const citation of citations) {
       regions.addRegion({
         id: citation.id,
         start: citation.startMs / 1000,
         end: Math.max(citation.endMs, citation.startMs + 250) / 1000,
-        color: good ? `hsl(${good} / 0.28)` : 'rgba(40, 120, 80, 0.28)',
+        color: mark ? `hsl(${mark} / 0.18)` : 'rgba(57, 118, 95, 0.18)',
         drag: false,
         resize: false,
       });

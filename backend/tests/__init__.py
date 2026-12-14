@@ -1,1 +1,1 @@
-"""MeetingOS backend test suite (pytest)."""
+"""Saidkeep backend test suite (pytest)."""

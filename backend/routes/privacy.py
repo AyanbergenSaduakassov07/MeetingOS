@@ -15,16 +15,18 @@ from __future__ import annotations
 import logging
 from datetime import UTC, datetime, timedelta
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from .. import config as app_config
 from ..auth import configured_key
-from ..database import Organization, ProviderCall, get_db
+from ..database import Organization, ProviderCall, UserRole
 from ..meetings import redaction
 from ..meetings.egress_log import LOCAL_HOSTS, host_of
 from ..meetings.redaction_rules import ALL_RULES, CATEGORIES, RedactionConfig
+from ..meetings.scope import resolve_org
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -159,12 +161,13 @@ def _provider_rows() -> list[ProviderInfo]:
     return rows
 
 
-def _redaction_info() -> RedactionInfo:
-    active = redaction.active_config()
+def _redaction_info(org_id: str) -> RedactionInfo:
+    stored = redaction.org_config(org_id)
+    active = stored or redaction.active_config()
     chosen = set(active.rules)
     return RedactionInfo(
         enabled=active.enabled,
-        source="settings" if redaction._active_config is not None else "environment",
+        source="settings" if stored is not None or redaction._active_config is not None else "environment",
         rules=[
             RuleInfo(
                 name=rule.name,
@@ -196,7 +199,7 @@ def _residency_info() -> DataResidencyInfo:
     data_dir = app_config.get_data_dir()
     return DataResidencyInfo(
         data_dir=str(data_dir),
-        database=str(data_dir / "meetingos.db"),
+        database=str(app_config.get_db_path()),
         recordings_dir=str(app_config.get_recordings_dir()),
         documents_dir=str(data_dir / "documents"),
         single_tenant=True,
@@ -216,10 +219,10 @@ def _access_note() -> str:
     if configured_key() is None:
         return (
             "No API key is set: anything that can reach this port can read every meeting. "
-            "Set MEETINGOS_API_KEY before exposing it beyond this machine."
+            "Set SAIDKEEP_API_KEY before exposing it beyond this machine."
         )
     return (
-        "Access requires MEETINGOS_API_KEY. It is one shared key, so everyone holding it "
+        "Access requires SAIDKEEP_API_KEY. It is one shared key, so everyone holding it "
         "sees every meeting; per-user accounts are on the roadmap."
     )
 
@@ -252,7 +255,7 @@ async def get_privacy(
 
     return PrivacyOut(
         providers=_provider_rows(),
-        redaction=_redaction_info(),
+        redaction=_redaction_info(db.info["actor"].org_id),
         residency=_residency_info(),
         audit_summary=summary,
         recent_calls=[
@@ -295,18 +298,10 @@ async def update_redaction(
     Stored on the organization so it survives a restart, and installed as the
     process default immediately.
     """
-    organizations = db.query(Organization).limit(2).all()
-    if org_id:
-        organization = db.query(Organization).filter_by(id=org_id).first()
-        if organization is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Organization {org_id} not found")
-    elif len(organizations) == 1:
-        organization = organizations[0]
-    else:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Pass org_id explicitly: zero or multiple organizations exist.",
-        )
+    actor = db.info["actor"]
+    if actor.role != UserRole.ADMIN.value:
+        raise HTTPException(status_code=403, detail="Administrator access required.")
+    organization = resolve_org(db, actor.org_id, org_id)
 
     new_config = RedactionConfig.from_dict({"enabled": payload.enabled, "rules": payload.rules})
     settings = dict(organization.settings or {})
@@ -314,14 +309,14 @@ async def update_redaction(
     organization.settings = settings
     db.commit()
 
-    redaction.set_active_config(new_config)
+    redaction.set_org_config(organization.id, new_config)
     logger.info(
         "Redaction updated for org %s: enabled=%s, %d rule(s)",
         organization.id,
         new_config.enabled,
         len(new_config.rules),
     )
-    return _redaction_info()
+    return _redaction_info(organization.id)
 
 
 def load_org_redaction(db: Session) -> None:
@@ -331,11 +326,9 @@ def load_org_redaction(db: Session) -> None:
     install that never opens the privacy page behaves exactly as before.
     """
     try:
-        organizations = db.query(Organization).limit(2).all()
-        if len(organizations) != 1:
-            return
-        stored = (organizations[0].settings or {}).get("redaction")
-        if stored:
-            redaction.set_active_config(RedactionConfig.from_dict(stored))
+        for organization in db.query(Organization).all():
+            stored = (organization.settings or {}).get("redaction")
+            if stored:
+                redaction.set_org_config(organization.id, RedactionConfig.from_dict(stored))
     except Exception as exc:
         logger.warning("Could not load stored redaction config: %s", exc)

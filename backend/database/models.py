@@ -1,4 +1,4 @@
-"""ORM model definitions for the MeetingOS database.
+"""ORM model definitions for the Saidkeep database.
 
 Domain shape
 ------------
@@ -26,6 +26,8 @@ Conventions (carried over from the previous schema)
 from __future__ import annotations
 
 import enum
+import hashlib
+import json
 import uuid
 from datetime import UTC, datetime
 
@@ -151,6 +153,39 @@ class CommitmentStatus(enum.StrEnum):
     RENEGOTIATED = "renegotiated"
 
 
+class RecordKind(enum.StrEnum):
+    """Every kind of ledger record, across the tables that hold them.
+
+    ``poruchenie`` (поручение: an instruction issued by a chair or superior) is
+    an ``ActionItem`` row with ``kind='poruchenie'``. The last four live in
+    ``ledger_notes``.
+    """
+
+    DECISION = "decision"
+    ACTION_ITEM = "action_item"
+    PORUCHENIE = "poruchenie"
+    RISK = "risk"
+    COMMITMENT = "commitment"
+    CONCESSION = "concession"
+    CONDITION = "condition"
+    ASSUMPTION = "assumption"
+    OPEN_QUESTION = "open_question"
+
+
+NOTE_KINDS = (
+    RecordKind.CONCESSION.value,
+    RecordKind.CONDITION.value,
+    RecordKind.ASSUMPTION.value,
+    RecordKind.OPEN_QUESTION.value,
+)
+
+
+class LedgerNoteStatus(enum.StrEnum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+    WITHDRAWN = "withdrawn"
+
+
 class VerificationStatus(enum.StrEnum):
     """Whether an extracted claim is actually supported by the segment it cites.
 
@@ -243,6 +278,7 @@ class User(Base):
     # self-referential idiom. Renaming the primary key to satisfy the lint
     # would be the wrong way round.
     reports = relationship("User", backref="manager", remote_side=[id])  # noqa: A003
+    password_hash = Column(String, nullable=True)
 
 
 # ── Meetings and raw signal ───────────────────────────────────────────────
@@ -266,6 +302,7 @@ class Meeting(Base):
     status = Column(String, nullable=False, default=MeetingStatus.SCHEDULED.value, index=True)
     source = Column(String, nullable=False, default=MeetingSource.UPLOAD.value)
     external_id = Column(String, nullable=True)  # Zoom/Meet/Teams conference id
+    attendee_names = Column(JSON, nullable=True)  # Optional names in first-speaking order.
 
     recording_path = Column(String, nullable=True)
     audio_duration_seconds = Column(Float, nullable=True)
@@ -284,6 +321,11 @@ class Meeting(Base):
     consent_confirmed_at = Column(DateTime(timezone=True), nullable=True)
     consent_note = Column(String, nullable=True)
 
+    # Legal hold: while set, retention and deletion must leave the meeting alone.
+    legal_hold_at = Column(DateTime(timezone=True), nullable=True)
+    legal_hold_reason = Column(String, nullable=True)
+    legal_hold_by = Column(String, nullable=True)
+
     created_at = Column(DateTime(timezone=True), default=_utcnow)
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
@@ -292,6 +334,7 @@ class Meeting(Base):
     speakers = relationship("Speaker", back_populates="meeting", cascade="all, delete-orphan")
     segments = relationship("TranscriptSegment", back_populates="meeting", cascade="all, delete-orphan")
     topics = relationship("Topic", back_populates="meeting", cascade="all, delete-orphan")
+    source_acl_user_ids = Column(JSON(none_as_null=True), nullable=True)
 
 
 class Speaker(Base):
@@ -353,7 +396,7 @@ class TranscriptSegment(Base):
     # JSON, because a 1536-dim vector per segment per meeting adds up and the
     # bytes go straight into a numpy buffer without a parse step.
     #
-    # This is not pgvector.  MeetingOS runs on SQLite, which has no vector
+    # This is not pgvector.  Saidkeep runs on SQLite, which has no vector
     # index, so similarity is computed in Python over the segments of one
     # meeting — a few hundred rows at most, which is well inside the range
     # where a brute-force scan beats maintaining an index.  ``embedding_model``
@@ -422,6 +465,7 @@ class Evidence(Base):
     id = Column(String, primary_key=True, default=_uuid)
     org_id = Column(String, ForeignKey("organizations.id"), nullable=True, index=True)
     meeting_id = Column(String, ForeignKey("meetings.id"), nullable=True, index=True)
+    owner_speaker_id = Column(String, ForeignKey("speakers.id", ondelete="SET NULL"), nullable=True)
 
     # What is being asserted. Denormalised from the owning item so Evidence can
     # be searched and embedded without joining back to four different tables.
@@ -430,6 +474,10 @@ class Evidence(Base):
     # cited segment is a deterministic fabrication test that costs nothing and
     # beats any similarity score.
     quote = Column(Text, nullable=True)
+    # Optional reader-language rendering of ``quote`` (M9). Always a
+    # translation: ``quote`` stays the source-language words.
+    quote_translation = Column(Text, nullable=True)
+    quote_translation_language = Column(String, nullable=True)
 
     # Span across the cited segments. Maintained by ``cite``; denormalised so a
     # timeline query does not have to join through the citation table.
@@ -444,6 +492,7 @@ class Evidence(Base):
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
 
     meeting = relationship("Meeting")
+    owner_speaker = relationship("Speaker")
     citations = relationship(
         "EvidenceCitation",
         back_populates="evidence",
@@ -581,6 +630,8 @@ class Decision(_EvidenceBacked, Base):
     decision_maker_id = Column(String, ForeignKey("users.id"), nullable=True)
 
     supersedes_id = Column(String, ForeignKey("decisions.id"), nullable=True)
+    # Dissenting opinions (osoboe mnenie): [{"speaker": str, "position": str, "segment_id": str|None}]
+    dissent = Column(JSON, default=list)
     # Provenance lives in Evidence. The five original attribute names remain
     # available via _EvidenceBacked, delegating here.
     evidence_id = Column(String, ForeignKey("evidence.id"), nullable=True, index=True)
@@ -632,8 +683,11 @@ class ActionItem(_EvidenceBacked, Base):
     meeting_id = Column(String, ForeignKey("meetings.id"), nullable=True, index=True)
     decision_id = Column(String, ForeignKey("decisions.id"), nullable=True)
 
+    # "action_item" or "poruchenie" (an instruction issued to the assignee).
+    kind = Column(String, nullable=False, default=RecordKind.ACTION_ITEM.value, index=True)
     title = Column(String, nullable=False)
     description = Column(Text, nullable=True)
+    counterparty = Column(String, nullable=True)  # external party, free text
     assignee_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     assigned_by_id = Column(String, ForeignKey("users.id"), nullable=True)
 
@@ -705,6 +759,7 @@ class Commitment(_EvidenceBacked, Base):
     committer_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
     committed_to_id = Column(String, ForeignKey("users.id"), nullable=True)
     text = Column(Text, nullable=False)
+    counterparty = Column(String, nullable=True)  # external party, free text
     due_date = Column(DateTime(timezone=True), nullable=True)
     status = Column(String, nullable=False, default=CommitmentStatus.PENDING.value, index=True)
     fulfilled_at = Column(DateTime(timezone=True), nullable=True)
@@ -722,7 +777,121 @@ class Commitment(_EvidenceBacked, Base):
     committed_to = relationship("User", foreign_keys=[committed_to_id])
 
 
+class LedgerNote(_EvidenceBacked, Base):
+    """A concession, condition, assumption or open question (``NOTE_KINDS``).
+
+    One table for four kinds: they share every field, and none has machinery
+    of its own yet. A kind that grows some moves to its own table.
+    """
+
+    __tablename__ = "ledger_notes"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    meeting_id = Column(String, ForeignKey("meetings.id"), nullable=True, index=True)
+
+    kind = Column(String, nullable=False, index=True)
+    text = Column(Text, nullable=False)
+    owner_id = Column(String, ForeignKey("users.id"), nullable=True, index=True)
+    owner_name = Column(String, nullable=True)  # as spoken, when no user matched
+    counterparty = Column(String, nullable=True)
+    status = Column(String, nullable=False, default=LedgerNoteStatus.OPEN.value, index=True)
+    priority = Column(String, nullable=False, default=Priority.MEDIUM.value)
+    due_date = Column(DateTime(timezone=True), nullable=True)
+
+    evidence_id = Column(String, ForeignKey("evidence.id"), nullable=True, index=True)
+
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+    updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow)
+
+    meeting = relationship("Meeting")
+    evidence = relationship("Evidence")
+    owner = relationship("User", foreign_keys=[owner_id])
+
+
+class RecordEvent(Base):
+    """Append-only status history for any ledger record.
+
+    Polymorphic by (``record_kind``, ``record_id``) rather than one FK per
+    table: history is read per record, never joined across kinds.
+    """
+
+    __tablename__ = "record_events"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    record_kind = Column(String, nullable=False)
+    record_id = Column(String, nullable=False, index=True)
+    actor_id = Column(String, ForeignKey("users.id"), nullable=True)
+    from_status = Column(String, nullable=True)
+    to_status = Column(String, nullable=True)
+    reason = Column(Text, nullable=True)
+    segment_id = Column(String, ForeignKey("transcript_segments.id"), nullable=True)
+    occurred_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    # Tamper evidence: rows of one record form a hash chain (see ``chain_hash``).
+    seq = Column(Integer, nullable=True)
+    hash = Column(String(64), nullable=True)
+
+
+def chain_hash(event: RecordEvent, prev_hash: str | None) -> str:
+    """SHA-256 over an event's content and the previous event's hash in the same record's history."""
+    occurred = event.occurred_at
+    if occurred.tzinfo is not None:  # SQLite hands back naive UTC; hash the same form either way
+        occurred = occurred.astimezone(UTC).replace(tzinfo=None)
+    content = {
+        "id": event.id,
+        "org_id": event.org_id,
+        "record_kind": event.record_kind,
+        "record_id": event.record_id,
+        "actor_id": event.actor_id,
+        "from_status": event.from_status,
+        "to_status": event.to_status,
+        "reason": event.reason,
+        "segment_id": event.segment_id,
+        "occurred_at": occurred.isoformat(timespec="microseconds"),
+        "seq": event.seq,
+        "prev": prev_hash,
+    }
+    return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
 # ── Configuration, context, and quality ───────────────────────────────────
+
+
+class ApprovalState(enum.StrEnum):
+    DRAFT = "draft"
+    IN_REVIEW = "in_review"
+    APPROVED = "approved"
+    SIGNED = "signed"
+
+
+class Approval(Base):
+    """One version of a generated artifact and where it is in human review.
+
+    Approved text is frozen by its hash; any later edit is a new version, so
+    the AI draft, every human edit and what was approved all stay on record.
+    """
+
+    __tablename__ = "approvals"
+    __table_args__ = (UniqueConstraint("artifact_type", "artifact_id", "language", "version"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    artifact_type = Column(String, nullable=False)  # "minutes" today
+    artifact_id = Column(String, nullable=False, index=True)  # meeting id for minutes
+    language = Column(String, nullable=False, default="original")
+    version = Column(Integer, nullable=False)
+    state = Column(String, nullable=False, default=ApprovalState.DRAFT.value)
+    ai_draft = Column(Text, nullable=False)  # the generated text this line started from
+    text = Column(Text, nullable=False)
+    reviewers = Column(JSON, default=list)
+    approver_name = Column(String, nullable=True)
+    approver_id = Column(String, ForeignKey("users.id"), nullable=True)
+    comment = Column(Text, nullable=True)
+    approved_at = Column(DateTime(timezone=True), nullable=True)
+    approved_sha256 = Column(String, nullable=True)
+    translation_of_id = Column(String, ForeignKey("approvals.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 
 class MeetingTemplate(Base):
@@ -955,3 +1124,33 @@ class SegmentTranslation(Base):
     text = Column(Text, nullable=False)
     provider = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+class AccountCredential(Base):
+    """Hashed API, browser-session and single-use sign-in credentials."""
+
+    __tablename__ = "account_credentials"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    kind = Column(String, nullable=False)
+    token_hash = Column(String, nullable=False, unique=True)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class AuditLog(Base):
+    """Append-only access history. Object IDs are retained after deletion."""
+
+    __tablename__ = "audit_log"
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    user_id = Column(String, nullable=True)
+    actor = Column(String, nullable=False)
+    object_type = Column(String, nullable=False)
+    object_id = Column(String, nullable=True)
+    action = Column(String, nullable=False)
+    ip = Column(String, nullable=True)
+    at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)

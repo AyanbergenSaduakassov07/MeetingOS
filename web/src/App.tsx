@@ -7,6 +7,7 @@ import { AuthGate } from './components/AuthGate';
 import { CommandPalette } from './components/CommandPalette';
 import { Sidebar } from './components/Sidebar';
 import { Toaster } from './components/ui/toaster';
+import { AuditLog } from './routes/AuditLog';
 import { Commitments } from './routes/Commitments';
 import { Dashboard } from './routes/Dashboard';
 import { DecisionRecord } from './routes/DecisionRecord';
@@ -32,7 +33,7 @@ export default function App() {
   );
 }
 
-const SIDEBAR_KEY = 'meetingos:sidebar';
+const SIDEBAR_KEY = 'saidkeep:sidebar';
 
 function LegacyCommitments() {
   const { search, hash } = useLocation();
@@ -158,6 +159,7 @@ function Shell() {
                 <Route index element={<Navigate to="language" replace />} />
                 <Route path="language" element={<LanguageSettings />} />
                 <Route path="privacy" element={<PrivacySettings />} />
+                <Route path="audit" element={<AuditLog />} />
               </Route>
               <Route path="/copilot" element={<OrgCopilot />} />
               <Route path="/brief" element={<PrepareBrief />} />

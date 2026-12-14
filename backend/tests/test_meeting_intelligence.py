@@ -351,7 +351,7 @@ def test_extraction_runs_per_topic(db, meeting, segments):
     report = _run(intelligence.extract_meeting_intelligence(meeting.id, provider=llm, run_verification=False))
 
     assert report.topics_processed == 2
-    assert len(llm.calls) == 8  # 2 topics x 4 schemas
+    assert len(llm.calls) == 10  # 2 topics x 5 schemas
 
 
 def test_long_meeting_is_read_in_windows_not_cut(db, meeting, segments, monkeypatch):

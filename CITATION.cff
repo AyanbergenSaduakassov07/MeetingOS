@@ -1,11 +1,11 @@
 cff-version: 1.2.0
-message: "If you use MeetingOS, please cite it as below."
-title: "MeetingOS: evidence-first meeting memory"
+message: "If you use Saidkeep, please cite it as below."
+title: "Saidkeep: evidence-first meeting memory"
 type: software
 authors:
   - family-names: Saduakassov
     given-names: Ayanbergen
-repository-code: "https://github.com/AyanbergenSaduakassov07/MeetingOS"
+repository-code: "https://github.com/AyanbergenSaduakassov07/Saidkeep"
 license: MIT
 version: 0.2.0
 date-released: 2026-11-10

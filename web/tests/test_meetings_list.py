@@ -7,13 +7,15 @@ from urllib.parse import parse_qs, urlparse
 
 from playwright.sync_api import Page, Route, expect, sync_playwright
 
-BASE = os.environ.get("MEETINGOS_TEST_URL", "http://127.0.0.1:5173")
+BASE = os.environ.get("SAIDKEEP_TEST_URL") or os.environ.get(
+    "MEETINGOS_TEST_URL", "http://127.0.0.1:5173"
+)
 
 
 def test_catalog_details_search_and_sort(page: Page) -> None:
     page.goto(f"{BASE}/meetings")
     rows = page.get_by_test_id("meeting-row")
-    expect(rows).to_have_count(3)
+    expect(rows).to_have_count(4)  # backend.seed_demo seeds 4 meetings
     robotics = rows.filter(has_text="Robotics club weekly sync")
     expect(robotics).to_contain_text("English")
     expect(robotics).to_contain_text("sponsor money still pending")
@@ -33,7 +35,7 @@ def test_catalog_details_search_and_sort(page: Page) -> None:
     expect(page.get_by_text("No meetings match your search.")).to_be_visible()
     expect(rows).to_have_count(0)
     page.get_by_role("button", name="Clear search").click()
-    expect(rows).to_have_count(3)
+    expect(rows).to_have_count(4)  # backend.seed_demo seeds 4 meetings
 
 
 def test_catalog_pages_return_to_the_first_page_after_sorting(page: Page) -> None:
@@ -47,7 +49,12 @@ def test_catalog_pages_return_to_the_first_page_after_sorting(page: Page) -> Non
                     "id": str(number),
                     "title": f"Meeting {number}",
                     "status": "completed",
-                    "item_counts": {"decisions": 0, "actions": 0, "risks": 0, "commitments": 0},
+                    "item_counts": {
+                        "decisions": 0,
+                        "actions": 0,
+                        "risks": 0,
+                        "commitments": 0,
+                    },
                 }
                 for number in numbers
             ]
@@ -72,7 +79,11 @@ if __name__ == "__main__":
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch()
         try:
-            test_catalog_details_search_and_sort(browser.new_page(viewport={"width": 390, "height": 844}))
-            test_catalog_pages_return_to_the_first_page_after_sorting(browser.new_page())
+            test_catalog_details_search_and_sort(
+                browser.new_page(viewport={"width": 390, "height": 844})
+            )
+            test_catalog_pages_return_to_the_first_page_after_sorting(
+                browser.new_page()
+            )
         finally:
             browser.close()

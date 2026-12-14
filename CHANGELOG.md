@@ -4,7 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Changed
+- Renamed MeetingOS to **Saidkeep**: new logo, Evergreen & Porcelain design system, `SAIDKEEP_*` env vars, `saidkeep.db`, MCP server `saidkeep`, repository `Saidkeep`. Old `MEETINGOS_*` vars, `meetingos.db`, browser settings and session cookies keep working.
+
 ### Added
+- Typed ledger: nine record kinds (decision, поручение, action item, commitment, risk, concession, condition, assumption, open question) with status history, supersession, dissent and counterparties.
+- Teams mode (`SAIDKEEP_TEAMS=1`): magic-link accounts, roles, per-user API tokens, org scoping on every route, audit log page.
+- Minutes approval workflow (draft → in review → approved → signed) with SHA-256-frozen approved text and an AI-drafted label until approval.
+- Legal hold per meeting; retention purge skips held meetings.
+- Hash-chained ledger history and `GET /api/ledger/{kind}/{id}/verify` evidence certificate.
+- Speaker diarization on by default (local pyannote); commitment owner must be the quoted speaker.
+- Whisper silence-hallucination filter; read-aloud for live captions.
+- Kazakh/Russian ASR eval on FLEURS (`just eval-asr`).
+- 2027 product strategy, roadmap P1–P5 and 25 build prompts in `docs/`.
+
+### Earlier
 - Live multilingual captions: guest links, QR code, presenter view, translated history for late joiners, 18 languages.
 - Redesigned app shell: labelled sidebar, ⌘K palette, New menu, IBM Plex light theme.
 - Home briefing (needs attention, extraction quality, register counters), decisions and risks registers, follow-ups register, person records, prep brief screen.
@@ -28,5 +42,5 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Playwright suites in CI against a seeded dataset.
 - Evidence-first extraction with a quote verifier, commitments tracker, org copilot with citations, decision timeline, board mode, documents library.
 
-[Unreleased]: https://github.com/AyanbergenSaduakassov07/MeetingOS/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/AyanbergenSaduakassov07/MeetingOS/releases/tag/v0.2.0
+[Unreleased]: https://github.com/AyanbergenSaduakassov07/Saidkeep/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/AyanbergenSaduakassov07/Saidkeep/releases/tag/v0.2.0

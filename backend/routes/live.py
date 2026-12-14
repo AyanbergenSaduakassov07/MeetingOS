@@ -19,16 +19,19 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from .. import auth
-from ..database import Meeting, MeetingSource, MeetingStatus, TranscriptSegment, get_db, new_session
-from ..database.models import LiveSession, SegmentTranslation
+from ..database import Meeting, MeetingSource, MeetingStatus, TranscriptSegment
+from ..database.models import LiveSession, SegmentTranslation, Visibility
 from ..live import access
 from ..live.asr import get_asr
 from ..live.eventlog import CLOSED
 from ..live.languages import codes, languages
 from ..live.session import get_runtime, start_runtime
 from ..live.translate import get_translator
+from ..meetings.audit import AccessEvent
+from ..meetings.live_access import guest_org, live_host, viewer_still_allowed
+from ..meetings.scope import require_record, resolve_org, scoped_session
 from .limits import limit_live_view, limit_upload
-from .meetings import _resolve_org
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -64,18 +67,21 @@ def _validate_lang(lang: str | None) -> str | None:
     return lang or None
 
 
-def _session_or_404(db: Session, session_id: str) -> LiveSession:
-    row = db.query(LiveSession).filter_by(id=session_id).first()
-    if row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Live session not found")
-    return row
-
-
-def _viewer_access(request: Request, session_id: str, t: str | None, db: Session) -> LiveSession:
-    row = _session_or_404(db, session_id)
-    if not (auth.has_access(dict(request.scope["headers"])) or access.token_valid(db, session_id, t)):
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This viewer link is invalid, expired or revoked.")
-    return row
+async def _viewer_access(request: Request, session_id: str, token: str | None):
+    try:
+        actor = await auth.current_org_user(request)
+        guest = False
+    except HTTPException as exc:
+        if exc.status_code != 401 or "authorization" in request.headers:
+            raise
+        actor = guest_org(session_id, token)
+        guest = True
+    with scoped_session(actor) as db:
+        row = require_record(db, LiveSession, session_id)
+    request.state.org_user = actor
+    request.state.guest = guest
+    request.state.access_event = AccessEvent("view", "live_session", session_id)
+    return actor, row, guest
 
 
 @router.get("/languages")
@@ -91,7 +97,7 @@ async def start_session(body: StartIn, db: Session = Depends(get_db)) -> StartOu
             "Confirm that everyone in the meeting agreed to live captioning (consent_confirmed=true).",
         )
     source = _validate_lang(body.source_language)
-    organization = _resolve_org(db, body.org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, body.org_id)
     now = datetime.now(UTC)
     meeting = Meeting(
         org_id=organization.id,
@@ -101,6 +107,7 @@ async def start_session(body: StartIn, db: Session = Depends(get_db)) -> StartOu
         language=source,
         actual_start=now,
         consent_confirmed_at=now,
+        created_by_id=db.info["actor"].user_id,
     )
     db.add(meeting)
     db.flush()
@@ -124,7 +131,7 @@ async def start_session(body: StartIn, db: Session = Depends(get_db)) -> StartOu
 
 @router.post("/sessions/{session_id}/end")
 async def end_session(session_id: str, db: Session = Depends(get_db)) -> dict:
-    row = _session_or_404(db, session_id)
+    row = live_host(db, db.info["actor"], session_id)
     runtime = get_runtime(session_id)
     if runtime is not None:
         await runtime.end()
@@ -133,21 +140,37 @@ async def end_session(session_id: str, db: Session = Depends(get_db)) -> dict:
 
 @router.post("/sessions/{session_id}/links", response_model=LinkOut)
 async def new_link(session_id: str, db: Session = Depends(get_db)) -> LinkOut:
-    _session_or_404(db, session_id)
+    live = live_host(db, db.info["actor"], session_id)
+    meeting = require_record(db, Meeting, live.meeting_id)
+    if meeting.visibility == Visibility.PRIVATE.value or meeting.source_acl_user_ids is not None:
+        raise HTTPException(403, "This meeting cannot be shared with guests.")
     return LinkOut(viewer_token=access.issue_token(db, session_id))
 
 
 @router.post("/sessions/{session_id}/links/revoke")
 async def revoke_links(session_id: str, db: Session = Depends(get_db)) -> dict:
-    _session_or_404(db, session_id)
+    live_host(db, db.info["actor"], session_id)
     return {"revoked": access.revoke_all(db, session_id)}
 
 
 @router.websocket("/sessions/{session_id}/audio")
 async def audio_ingest(websocket: WebSocket, session_id: str) -> None:
-    # The HTTP auth middleware does not see WebSockets: check here, before accepting.
-    if not auth.has_access(dict(websocket.scope["headers"])):
-        await websocket.close(code=4401)
+    try:
+        actor = await auth.current_org_user(websocket)
+        if not actor.can_write:
+            raise HTTPException(403)
+        origin = websocket.headers.get("origin")
+        if (
+            origin
+            and (websocket.cookies.get(auth.SESSION_COOKIE) or websocket.cookies.get(auth.LEGACY_SESSION_COOKIE))
+            and origin not in websocket.app.state.allowed_origins
+            and origin != f"{'https' if websocket.url.scheme == 'wss' else 'http'}://{websocket.url.netloc}"
+        ):
+            raise HTTPException(403)
+        with scoped_session(actor) as db:
+            live_host(db, actor, session_id)
+    except HTTPException as exc:
+        await websocket.close(code={401: 4401, 403: 4403}.get(exc.status_code, 4404))
         return
     runtime = get_runtime(session_id)
     if runtime is None:
@@ -176,25 +199,27 @@ async def snapshot(
     session_id: str,
     t: str | None = Query(None),
     lang: str | None = Query(None),
-    db: Session = Depends(get_db),
 ) -> dict:
-    row = _viewer_access(request, session_id, t, db)
+    actor, row, _ = await _viewer_access(request, session_id, t)
     lang = _validate_lang(lang)
     runtime = get_runtime(session_id)
     last_seq = runtime.log.seq if runtime else 0  # taken before the read, so nothing falls between
-    meeting = db.query(Meeting).filter_by(id=row.meeting_id).first()
-    segments = (
-        db.query(TranscriptSegment).filter_by(meeting_id=row.meeting_id).order_by(TranscriptSegment.sequence).all()
-    )
-    translated: dict[str, str] = {}
-    if lang and segments:
-        rows = (
-            db.query(SegmentTranslation)
-            .filter(SegmentTranslation.segment_id.in_([s.id for s in segments]), SegmentTranslation.target_lang == lang)
-            .order_by(SegmentTranslation.revision)
-            .all()
+    with scoped_session(actor) as db:
+        meeting = db.query(Meeting).filter_by(id=row.meeting_id).first()
+        segments = (
+            db.query(TranscriptSegment).filter_by(meeting_id=row.meeting_id).order_by(TranscriptSegment.sequence).all()
         )
-        translated = {r.segment_id: r.text for r in rows}  # highest revision wins
+        translated: dict[str, str] = {}
+        if lang and segments:
+            rows = (
+                db.query(SegmentTranslation)
+                .filter(
+                    SegmentTranslation.segment_id.in_([s.id for s in segments]), SegmentTranslation.target_lang == lang
+                )
+                .order_by(SegmentTranslation.revision)
+                .all()
+            )
+            translated = {r.segment_id: r.text for r in rows}  # highest revision wins
     return {
         "session_id": session_id,
         "meeting_id": row.meeting_id,
@@ -223,14 +248,6 @@ def _wanted(event, lang: str | None) -> bool:
     if event.type == "translation.failed":
         return lang in event.data.get("langs", [])
     return True
-
-
-def _token_still_valid(session_id: str, t: str | None) -> bool:
-    db = new_session()
-    try:
-        return access.token_valid(db, session_id, t)
-    finally:
-        db.close()
 
 
 async def _stream(runtime, after: int, lang: str | None, recheck=None):
@@ -269,14 +286,11 @@ async def events(
     after: int = Query(0, ge=0),
     last_event_id: str | None = Header(None),
 ) -> StreamingResponse:
-    # Own short session: a Depends(get_db) connection stays checked out until the stream ends.
-    db = new_session()
-    try:
-        _viewer_access(request, session_id, t, db)
-    finally:
-        db.close()
-    keyed = auth.has_access(dict(request.scope["headers"]))
-    recheck = None if keyed else (lambda: _token_still_valid(session_id, t))
+    actor, _, guest = await _viewer_access(request, session_id, t)
+
+    def recheck() -> bool:
+        return viewer_still_allowed(actor, session_id, t, guest)
+
     lang = _validate_lang(lang)
     runtime = get_runtime(session_id)
     if runtime is None:

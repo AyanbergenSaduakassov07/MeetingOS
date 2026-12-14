@@ -17,7 +17,7 @@
     "message": "You are offline. Changes and new data will load when the connection returns."
   },
   "nav": {
-    "brand": "MeetingOS",
+    "brand": "Saidkeep",
     "meetings": "Meetings",
     "upload": "Upload",
     "settings": "Settings",
@@ -26,14 +26,14 @@
     "skipToContent": "Skip to main content",
     "primary": "Primary",
     "current": "(current)",
-    "copilot": "Copilot",
-    "library": "Library",
-    "dashboard": "Home",
-    "live": "Live captions",
+    "copilot": "Ask Saidkeep",
+    "library": "Knowledge",
+    "dashboard": "Overview",
+    "live": "Live sessions",
     "commitments": "Commitments",
-    "new": "New",
-    "newMeeting": "Upload recording",
-    "newLive": "Start live captions",
+    "new": "Create new",
+    "newMeeting": "Add recording",
+    "newLive": "Start live session",
     "newDocument": "Add document",
     "prepareBrief": "Prepare brief",
     "search": "Search",
@@ -41,9 +41,13 @@
     "showSidebar": "Show sidebar",
     "decisions": "Decisions",
     "risks": "Risks",
-    "groupRecord": "Record",
-    "groupTools": "Tools",
-    "moreLanguages": "All languages…"
+    "moreLanguages": "All languages…",
+    "prepare": "Prepare",
+    "evidence": "Evidence review",
+    "groupWorkspace": "Workspace",
+    "groupGovernance": "Governance",
+    "groupIntelligence": "Intelligence",
+    "tagline": "What matters, stays."
   },
   "tabs": {
     "summary": "Summary",
@@ -70,7 +74,11 @@
     "verificationScore": "Verified {{value}}",
     "verificationScoreHint": "How well the cited transcript supports this claim, scored by the verifier.",
     "revisited": "Revisited",
-    "analyzing": "Analyzing"
+    "analyzing": "Analyzing",
+    "aiCheck": "AI evidence check",
+    "evidenceDetails": "Evidence details",
+    "extractionConfidence": "Extraction confidence",
+    "verifierScore": "Verifier score"
   },
   "severity": {
     "low": "Low",
@@ -149,6 +157,10 @@
     "hidePane": "Hide pane",
     "resizePane": "Resize pane",
     "transcriptEmpty": "No transcript segments.",
+    "renameSpeaker": "Rename speaker {{name}}",
+    "renameSpeakerDetail": "The new name will appear in the transcript and records attributed to this speaker.",
+    "speakerName": "Speaker name",
+    "ownedBy": "Owner: {{name}}",
     "pipeline": "Processing steps",
     "step": {
       "queued": "Queued",
@@ -225,9 +237,9 @@
     "statRisks": "Open risks"
   },
   "quality": {
-    "title": "Extraction quality",
+    "title": "Evidence verification",
     "reviewAll": "Review all",
-    "verifiedOf": "verified of {{total}} claims",
+    "verifiedOf": "of {{total}} claims classified as verified",
     "nothingExtracted": "Nothing extracted yet.",
     "unverifiedNotice": "Some claims have not been checked against the transcript. Treat 'not yet verified' as unknown, not as fine.",
     "needsReview": "{{count}} claim(s) need a human look."
@@ -245,12 +257,13 @@
     "personTitle": "Commitments: {{name}}"
   },
   "followups": {
-    "title": "Follow-ups",
+    "title": "Actions & commitments",
     "kind": "Follow-up type",
     "kinds": {
       "all": "All types",
       "commitment": "Commitments",
-      "action_item": "Actions"
+      "action_item": "Actions",
+      "poruchenie": "Instructions"
     },
     "views": "Saved views",
     "tabs": {
@@ -319,7 +332,7 @@
     "no": "No"
   },
   "auth": {
-    "prompt": "This MeetingOS server is protected. Enter the API key set in MEETINGOS_API_KEY.",
+    "prompt": "This Saidkeep server is protected. Enter the API key set in SAIDKEEP_API_KEY.",
     "keyLabel": "API key",
     "signIn": "Sign in",
     "signOut": "Sign out",
@@ -411,6 +424,8 @@
     "scanToJoin": "Scan to follow in your language",
     "present": "Presenter view",
     "fullscreen": "Full screen",
+    "readAloud": "Read aloud",
+    "noVoice": "No voice for this language on this device",
     "detectLanguage": "Detect automatically"
   },
   "register": {
@@ -435,6 +450,21 @@
       "medium": "Medium",
       "low": "Low",
       "unknown": "—"
+    },
+    "kind": "Record type",
+    "counterparty": "Counterparty: {{name}}",
+    "translation": "Translation",
+    "dissent": "Dissent",
+    "kinds": {
+      "decision": "Decision",
+      "action_item": "Action item",
+      "poruchenie": "Instruction (поручение)",
+      "risk": "Risk",
+      "commitment": "Commitment",
+      "concession": "Concession",
+      "condition": "Condition",
+      "assumption": "Assumption",
+      "open_question": "Open question"
     }
   },
   "settings": {
@@ -447,15 +477,20 @@
     "translated": "Interface translated",
     "allLanguages": "All languages",
     "noMatch": "No language matches “{{query}}”.",
-    "current": "Current"
+    "current": "Current",
+    "audit": "Access log"
   },
   "palette": {
     "title": "Go to",
-    "placeholder": "Search pages and meetings…",
+    "placeholder": "Search records, meetings, people…",
     "pages": "Pages",
     "meetings": "Meetings",
     "languages": "Interface language",
-    "empty": "No results"
+    "empty": "No results",
+    "records": "Records",
+    "people": "People",
+    "counterparties": "Counterparties",
+    "searching": "Searching…"
   },
   "brief": {
     "attendees": "Attendees",
@@ -517,10 +552,13 @@
       "revisited": "Revisited",
       "reversed": "Reversed",
       "superseded": "Superseded"
-    }
+    },
+    "history": "Status history",
+    "historyFailed": "Could not load the status history.",
+    "noHistory": "No status changes yet."
   },
   "home": {
-    "title": "Home",
+    "title": "Overview",
     "updated": "Updated {{time}}",
     "register": "Register",
     "needsAttention": "Needs attention",
@@ -546,6 +584,62 @@
     }
   },
   "errors": {
-    "whatToDo": "Check that the MeetingOS server is running, then try again."
+    "whatToDo": "Check that the Saidkeep server is running, then try again."
+  },
+  "audit": {
+    "help": "Who opened, listened to, exported, approved or signed each record. Entries cannot be edited or deleted. Visible to administrators only.",
+    "action": "Action",
+    "anyAction": "Any action",
+    "object": "Object",
+    "when": "When",
+    "who": "Who",
+    "ip": "IP address",
+    "empty": "No access recorded for these filters.",
+    "newer": "Newer",
+    "older": "Older",
+    "actions": {
+      "view": "Viewed",
+      "listen": "Listened",
+      "export": "Exported",
+      "approve": "Approved",
+      "sign": "Signed"
+    },
+    "loadFailed": "Could not load the access log."
+  },
+  "approval": {
+    "draftLabel": "AI-drafted, not approved. Review before relying on it.",
+    "approvedLabel": "AI-assisted, approved by {{name}} on {{date}}.",
+    "edit": "Edit minutes",
+    "saveDraft": "Save draft",
+    "cancel": "Cancel",
+    "yourName": "Your full name",
+    "sendForReview": "Send for review",
+    "approve": "Approve",
+    "failed": "Could not save. Try again."
+  },
+  "myWork": {
+    "title": "My work",
+    "meeting": "Meeting",
+    "owe": "I owe",
+    "oweEmpty": "Nothing open in your name. New поручения and promises land here after a meeting is processed.",
+    "waiting": "Waiting on others",
+    "waitingEmpty": "Nobody owes you anything right now. Items you assign, and promises made to you, show up here.",
+    "approvals": "Minutes to approve",
+    "approvalsEmpty": "No minutes are waiting for review. Send a draft for review from a meeting page.",
+    "today": "Today",
+    "todayEmpty": "No meetings scheduled today. Prepare a brief before your next one.",
+    "brief": "Prepare brief",
+    "pickPerson": "Pick yourself above to see what you owe and what others owe you.",
+    "kinds": {
+      "decision": "Decision",
+      "action_item": "Action",
+      "poruchenie": "Поручение",
+      "risk": "Risk",
+      "commitment": "Commitment",
+      "concession": "Concession",
+      "condition": "Condition",
+      "assumption": "Assumption",
+      "open_question": "Open question"
+    }
   }
 }

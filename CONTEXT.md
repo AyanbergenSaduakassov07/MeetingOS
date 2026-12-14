@@ -1,4 +1,4 @@
-# MeetingOS — Domain Glossary
+# Saidkeep — Domain Glossary
 
 The shared vocabulary. Terms only; no implementation detail, no spec.
 

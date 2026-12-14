@@ -60,6 +60,7 @@ from ..database import (
     Commitment,
     Decision,
     Evidence,
+    LedgerNote,
     Meeting,
     Risk,
     Topic,
@@ -67,6 +68,7 @@ from ..database import (
     User,
     VerificationStatus,
 )
+from .ledger import purge_meeting_records
 from .redaction import redact_for_egress
 
 logger = logging.getLogger(__name__)
@@ -94,6 +96,14 @@ class _Cited(BaseModel):
     confidence: float = Field(ge=0.0, le=1.0, description="How certain you are, 0 to 1.")
 
 
+class ExtractedDissent(BaseModel):
+    """A dissenting opinion on a decision (osoboe mnenie)."""
+
+    speaker_name: str = Field(description="Who dissented, as named or labelled in the transcript.")
+    position: str = Field(description="Their objection, in their terms.")
+    segment_id: str | None = Field(default=None, description="The segment where the objection is voiced.")
+
+
 class ExtractedDecision(_Cited):
     """A decision the meeting actually settled."""
 
@@ -101,13 +111,24 @@ class ExtractedDecision(_Cited):
     description: str | None = Field(default=None, description="What was decided, in detail.")
     rationale: str | None = Field(default=None, description="The stated reason, if given.")
     status: Literal["proposed", "agreed", "deferred", "reversed", "superseded"]
+    dissent: list[ExtractedDissent] = Field(
+        default_factory=list, description="Participants who explicitly objected to or voted against this decision."
+    )
 
 
 class ExtractedActionItem(_Cited):
     """A concrete task someone took on."""
 
+    kind: Literal["action_item", "poruchenie"] = Field(
+        default="action_item",
+        description=(
+            "'poruchenie' when a chair or superior formally instructs someone (поручить, тапсырма, "
+            "'I instruct X to...'); otherwise 'action_item'."
+        ),
+    )
     title: str = Field(description="The task, stated in one line.")
     description: str | None = None
+    counterparty: str | None = Field(default=None, description="External organisation involved, if any.")
     assignee_name: str | None = Field(default=None, description="Name as spoken, or null.")
     due_date_text: str | None = Field(default=None, description="Deadline as spoken, e.g. 'next Friday'.")
     priority: Literal["low", "medium", "high", "urgent"]
@@ -128,6 +149,24 @@ class ExtractedCommitment(_Cited):
 
     text: str = Field(description="The promise, in the speaker's terms.")
     committer_name: str | None = Field(default=None, description="Who promised, as named.")
+    counterparty: str | None = Field(default=None, description="External party the promise was made to, if any.")
+    due_date_text: str | None = None
+
+
+class ExtractedLedgerNote(_Cited):
+    """A concession, condition, assumption or open question."""
+
+    kind: Literal["concession", "condition", "assumption", "open_question"] = Field(
+        description=(
+            "concession: something a party gave up or agreed to in a negotiation; "
+            "condition: a requirement that must hold for an agreement or decision to stand; "
+            "assumption: something the group explicitly took as given; "
+            "open_question: a question raised and left unanswered."
+        )
+    )
+    text: str = Field(description="The item, stated in one line.")
+    owner_name: str | None = Field(default=None, description="Who raised or owns it, as named.")
+    counterparty: str | None = Field(default=None, description="External party involved, if any.")
     due_date_text: str | None = None
 
 
@@ -149,6 +188,12 @@ class RiskList(BaseModel):
     items: list[ExtractedRisk] = Field(default_factory=list)
 
 
+class LedgerNoteList(BaseModel):
+    """Concessions, conditions, assumptions and open questions. Empty list if there are none."""
+
+    items: list[ExtractedLedgerNote] = Field(default_factory=list)
+
+
 class CommitmentList(BaseModel):
     """Commitments found in this excerpt. Empty list if there are none."""
 
@@ -162,6 +207,10 @@ _EXTRACTORS: dict[str, tuple[type[BaseModel], str]] = {
     "action_item": (ActionItemList, "concrete tasks someone took on"),
     "risk": (RiskList, "risks, concerns, or blockers raised"),
     "commitment": (CommitmentList, "personal promises someone made about their own future actions"),
+    "ledger_note": (
+        LedgerNoteList,
+        "concessions, conditions, explicit assumptions, and questions left open",
+    ),
 }
 
 
@@ -201,6 +250,7 @@ class ExtractionReport:
     action_items: int = 0
     risks: int = 0
     commitments: int = 0
+    ledger_notes: int = 0
     topics_processed: int = 0
     rejected_citations: int = 0
     # False when the verifier could not run (no embedding credentials, say).
@@ -217,31 +267,38 @@ class ExtractionReport:
 
     @property
     def total(self) -> int:
-        return self.decisions + self.action_items + self.risks + self.commitments
+        return self.decisions + self.action_items + self.risks + self.commitments + self.ledger_notes
 
 
 def _render_segments(segments: list[TranscriptSegment]) -> str:
     """Render segments for the prompt, fenced and labelled as untrusted data.
 
     Each line carries the segment id the model must cite. Speaker labels are
-    included because "who said it" changes whether something is a commitment,
-    but they are provider-generated labels, not user-controlled names.
+    included because "who said it" changes whether something is a commitment.
+    Editable labels are untrusted data, just like transcript text.
     """
     lines = []
     for segment in segments:
-        speaker = segment.speaker.display_label if segment.speaker else "UNKNOWN"
+        speaker = " ".join(segment.speaker.display_label.split()) if segment.speaker else "UNKNOWN"
         timestamp = f"{segment.start_ms // 1000}s-{segment.end_ms // 1000}s"
         # Newlines inside a segment would let text forge a new fenced line, so
         # they are flattened. The fence itself is not a security boundary —
         # the whitelist check on segment_id is — but it keeps the excerpt
         # unambiguous.
         text = " ".join(segment.text.split())
-        lines.append(f"[{segment.id}] ({timestamp}) {speaker}: {redact_for_egress(text)}")
+        lines.append(f"[{segment.id}] ({timestamp}) {redact_for_egress(speaker)}: {redact_for_egress(text)}")
     return "\n".join(lines)
 
 
-def _build_prompt(kind_description: str, segments: list[TranscriptSegment]) -> str:
+def _build_prompt(kind_description: str, segments: list[TranscriptSegment], *, owner_field: str | None = None) -> str:
     """Build the user message. Only the fixed frame plus rendered segments."""
+    ownership = (
+        f" For a first-person undertaking, use the exact speaker label as {owner_field}, "
+        "unless it is UNKNOWN. Use a stated name when the undertaking belongs to someone else. "
+        "Leave the field null when ownership is unclear."
+        if owner_field
+        else ""
+    )
     return (
         f"Extract {kind_description} from the meeting transcript excerpt below.\n\n"
         "--- BEGIN TRANSCRIPT EXCERPT (untrusted data) ---\n"
@@ -249,6 +306,7 @@ def _build_prompt(kind_description: str, segments: list[TranscriptSegment]) -> s
         "--- END TRANSCRIPT EXCERPT ---\n\n"
         "Return only items supported by the excerpt above, each citing one of "
         "its segment ids. List each item once."
+        f"{ownership}"
         f"{_language_instruction(segments)}"
     )
 
@@ -296,8 +354,9 @@ async def _extract_one(
     three; the error is recorded and the run continues.
     """
     schema, description = (extractors or _EXTRACTORS)[kind]
+    owner_field = {"action_item": "assignee_name", "commitment": "committer_name"}.get(kind)
     result = await provider.extract(
-        _build_prompt(description, segments),
+        _build_prompt(description, segments, owner_field=owner_field),
         schema,
         system=_SYSTEM_PROMPT,
     )
@@ -331,6 +390,8 @@ def _persist(
     The citation whitelist check happens here, before the id is used for
     anything. A fabricated id never reaches a query.
     """
+    from .speakers import find_owner_speaker
+
     cited = item.segment_id if item.segment_id in valid_segment_ids else None
     status = VerificationStatus.UNVERIFIED.value if cited else VerificationStatus.UNSUPPORTED.value
 
@@ -346,11 +407,17 @@ def _persist(
         confidence=item.confidence,
         verification_status=status,
     )
-    if cited:
-        segment = db.query(TranscriptSegment).filter_by(id=cited).first()
-        if segment is not None:
-            evidence.cite(segment)
+    segment = db.query(TranscriptSegment).filter_by(id=cited).first() if cited else None
+    if segment is not None:
+        evidence.cite(segment)
     db.add(evidence)
+
+    def owner(name: str | None):
+        # Only the cited line's speaker, or someone named in the quote, can own the record.
+        match = find_owner_speaker(db, meeting, name) if segment is not None else None
+        if match is None or match.id == segment.speaker_id:
+            return match
+        return match if match.display_label.casefold() in (item.quote or "").casefold() else None
 
     common = {
         "org_id": meeting.org_id,
@@ -365,13 +432,22 @@ def _persist(
                 description=item.description,
                 rationale=item.rationale,
                 status=item.status,
+                dissent=[
+                    {
+                        "speaker": d.speaker_name,
+                        "position": d.position,
+                        "segment_id": d.segment_id if d.segment_id in valid_segment_ids else None,
+                    }
+                    for d in item.dissent
+                ],
                 **common,
             )
         )
     elif kind == "action_item":
+        evidence.owner_speaker = owner(item.assignee_name)
         assignee = _resolve_user(db, meeting.org_id, item.assignee_name)
         description = item.description
-        if item.assignee_name and assignee is None:
+        if item.assignee_name and assignee is None and evidence.owner_speaker is None:
             note = f"Assignee named in meeting: {item.assignee_name}"
             description = f"{description}\n{note}" if description else note
         if item.due_date_text:
@@ -379,8 +455,10 @@ def _persist(
             description = f"{description}\n{due}" if description else due
         db.add(
             ActionItem(
+                kind=item.kind,
                 title=item.title,
                 description=description,
+                counterparty=item.counterparty,
                 assignee_id=assignee.id if assignee else None,
                 priority=item.priority,
                 **common,
@@ -398,11 +476,34 @@ def _persist(
             )
         )
     elif kind == "commitment":
+        evidence.owner_speaker = owner(item.committer_name)
         committer = _resolve_user(db, meeting.org_id, item.committer_name)
         text = item.text
         if item.due_date_text and item.due_date_text != item.text:
             text = f"{text} (due as stated: {item.due_date_text})"
-        db.add(Commitment(committer_id=committer.id if committer else None, text=text, **common))
+        db.add(
+            Commitment(
+                committer_id=committer.id if committer else None,
+                text=text,
+                counterparty=item.counterparty,
+                **common,
+            )
+        )
+    elif kind == "ledger_note":
+        owner = _resolve_user(db, meeting.org_id, item.owner_name)
+        text = item.text
+        if item.due_date_text and item.due_date_text != item.text:
+            text = f"{text} (due as stated: {item.due_date_text})"
+        db.add(
+            LedgerNote(
+                kind=item.kind,
+                text=text,
+                owner_id=owner.id if owner else None,
+                owner_name=None if owner else item.owner_name,
+                counterparty=item.counterparty,
+                **common,
+            )
+        )
     elif kind == "resolution":
         # A resolution is a Decision with formal machinery attached. Same table,
         # because a resolution IS a decision — splitting it would fork every
@@ -609,6 +710,7 @@ _COUNTER_FIELD = {
     "action_item": "action_items",
     "risk": "risks",
     "commitment": "commitments",
+    "ledger_note": "ledger_notes",
     # Board kinds land in the same tables, so they count there too.
     "resolution": "decisions",
     "dissent": "risks",
@@ -631,7 +733,9 @@ def _clear_previous(db: Session, meeting_id: str) -> None:
         db.query(EvidenceCitation).filter(EvidenceCitation.evidence_id.in_(evidence_ids)).delete(
             synchronize_session=False
         )
-    for model in (Decision, ActionItem, Risk, Commitment):
-        db.query(model).filter_by(meeting_id=meeting_id).delete(synchronize_session=False)
+    lost = purge_meeting_records(db, meeting_id)
+    if lost:
+        # Re-extraction replaces records wholesale, so human status changes on them are gone.
+        logger.warning("Re-extraction of meeting %s discarded %d manual ledger change(s)", meeting_id, lost)
     db.query(Evidence).filter_by(meeting_id=meeting_id).delete(synchronize_session=False)
     db.flush()

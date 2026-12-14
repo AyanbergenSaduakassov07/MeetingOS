@@ -1,10 +1,18 @@
-"""MeetingOS runtime configuration: data directory, storage paths, egress allowlist, tenant pinning."""
+"""Saidkeep runtime configuration: data directory, storage paths, egress allowlist, tenant pinning."""
 
 import logging
 import os
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
+
+DIARIZATION_PROVIDER_ENV = "DIARIZATION_PROVIDER"
+
+
+def diarization_provider() -> str:
+    """Use local diarization by default when transcription has no speaker labels."""
+    return os.environ.get(DIARIZATION_PROVIDER_ENV, "pyannote_local").strip().lower()
+
 
 # Default data directory (used in development)
 _data_dir = Path("data").resolve()
@@ -92,8 +100,10 @@ def resolve_storage_path(path: str | Path | None) -> Path | None:
 
 
 def get_db_path() -> Path:
-    """Get database file path."""
-    return _data_dir / "meetingos.db"
+    """Get database file path; an install from before the rename keeps its meetingos.db."""
+    legacy = _data_dir / "meetingos.db"
+    current = _data_dir / "saidkeep.db"
+    return legacy if legacy.exists() and not current.exists() else current
 
 
 def get_recordings_dir() -> Path:
@@ -119,7 +129,7 @@ DEFAULT_ALLOWED_INFERENCE_HOSTS = (
     "openrouter.ai",
 )
 
-INFERENCE_HOST_ALLOWLIST_ENV = "MEETINGOS_ALLOWED_INFERENCE_HOSTS"
+INFERENCE_HOST_ALLOWLIST_ENV = "SAIDKEEP_ALLOWED_INFERENCE_HOSTS"
 
 
 def allowed_inference_hosts() -> set[str]:
@@ -171,14 +181,14 @@ def validate_inference_base_url(base_url: str | None, *, provider: str) -> str |
 # answers your question.
 #
 # Authentication plus a server-side binding is the real fix and is not built
-# here. ``MEETINGOS_ORG_ID`` is the control that can exist without it: set it,
+# here. ``SAIDKEEP_ORG_ID`` is the control that can exist without it: set it,
 # and the process serves exactly one organisation — a request naming any other
 # is refused rather than answered. Unset, behaviour is unchanged, which keeps
 # single-org development installs working as they do today.
 #
 # This bounds a misdirected or curious request. It does not stop anyone who can
 # reach the port and set the variable, because nothing here can.
-PINNED_ORG_ENV = "MEETINGOS_ORG_ID"
+PINNED_ORG_ENV = "SAIDKEEP_ORG_ID"
 
 
 def pinned_org_id() -> str | None:

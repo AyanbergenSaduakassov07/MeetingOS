@@ -1,4 +1,4 @@
-# MeetingOS task runner. `just --list` shows everything.
+# Saidkeep task runner. `just --list` shows everything.
 
 venv := ".venv"
 py := venv / "bin" / "python"
@@ -60,6 +60,11 @@ eval *ARGS:
 eval-ci:
     {{ py }} -m backend.eval.run_eval --ci
 
+# ASR quality on FLEURS kk/ru. Fetch audio first: .venv/bin/python scripts/fetch_fleurs.py
+#   just eval-asr --models large-v3-turbo --langs kk ru --limit 25
+eval-asr *ARGS:
+    {{ py }} -m backend.eval.run_asr_eval {{ ARGS }}
+
 # Deterministic fake provider: proves the scorer runs, says nothing about quality
 eval-stub:
     {{ py }} -m backend.eval.run_eval --stub --all
@@ -72,12 +77,12 @@ purge *ARGS:
 pipeline *ARGS:
     {{ py }} -m backend.run_pipeline {{ ARGS }}
 
-# Print a fresh API key for MEETINGOS_API_KEY
+# Print a fresh API key for SAIDKEEP_API_KEY
 gen-key:
     @{{ py }} -c "import secrets; print(secrets.token_urlsafe(32))"
 
 db-reset:
-    rm -f data/meetingos.db
+    rm -f data/saidkeep.db data/meetingos.db
     {{ py }} -c "from backend.database import init_db; init_db()"
 
 # Regenerate the hashed lock file after changing backend/requirements.txt

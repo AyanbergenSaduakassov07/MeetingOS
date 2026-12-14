@@ -241,7 +241,7 @@ def test_processing_concurrency_is_bounded(monkeypatch):
 
 
 def test_cors_star_is_refused(monkeypatch):
-    monkeypatch.setenv("MEETINGOS_CORS_ORIGINS", "*,https://ok.example")
+    monkeypatch.setenv("SAIDKEEP_CORS_ORIGINS", "*,https://ok.example")
     app = create_app()
     origins = [middleware for middleware in app.user_middleware if "CORS" in str(middleware.cls)][0].kwargs[
         "allow_origins"

@@ -30,9 +30,10 @@ from __future__ import annotations
 import logging
 import struct
 
-from sqlalchemy import text as sql_text
+from sqlalchemy import and_, column, func, literal_column, or_, select, table, text as sql_text
 
 from ...meetings.redaction import redact_many_for_egress
+from ...meetings.scope import document_ids, meeting_ids
 from ..base import (
     RECORD_TYPES,
     IndexReport,
@@ -49,6 +50,30 @@ logger = logging.getLogger(__name__)
 # BM25 is unbounded and cosine is [-1, 1], so the two are normalised into a
 # common range before the max is taken.
 KEYWORD_CEILING = 20.0
+_RECORDS = table(
+    "memory_records",
+    *(
+        column(name)
+        for name in (
+            "id",
+            "org_id",
+            "meeting_id",
+            "record_type",
+            "record_id",
+            "text",
+            "evidence_id",
+            "verification_status",
+            "start_ms",
+            "end_ms",
+            "embedding",
+            "embedding_dim",
+            "language",
+            "document_id",
+            "page",
+        )
+    ),
+)
+_FTS = table("memory_fts", column("record_key"))
 
 
 def pack(vector: list[float]) -> bytes:
@@ -115,12 +140,12 @@ class SqliteMemoryIndex(MemoryIndex):
         # catches indexing errors and logs a warning, the whole corpus index
         # died silently on exactly the installs that had been running longest.
         existing = {row[1] for row in db.execute(sql_text("PRAGMA table_info(memory_records)"))}
-        for column, ddl in (
+        for name, ddl in (
             ("language", "language TEXT"),
             ("document_id", "document_id TEXT"),
             ("page", "page INTEGER"),
         ):
-            if column not in existing:
+            if name not in existing:
                 db.execute(sql_text(f"ALTER TABLE memory_records ADD COLUMN {ddl}"))
 
         for statement in (
@@ -438,7 +463,7 @@ class SqliteMemoryIndex(MemoryIndex):
 
     # -- retrieval ---------------------------------------------------------
 
-    def _keyword_hits(self, db, query: str, limit: int) -> dict[str, float]:
+    def _keyword_hits(self, db, query: str, limit: int, visible) -> dict[str, float]:
         """FTS5 BM25 scores, normalised to [0, 1]. Lower BM25 = better match."""
         # FTS5 treats punctuation as syntax; quote each term so a query like
         # "Aktau expansion (Q3)" cannot become a malformed MATCH expression.
@@ -447,12 +472,13 @@ class SqliteMemoryIndex(MemoryIndex):
             return {}
         expression = " OR ".join(f'"{term}"' for term in terms)
         try:
+            rank = func.bm25(literal_column("memory_fts"))
             rows = db.execute(
-                sql_text(
-                    "SELECT record_key, bm25(memory_fts) AS rank FROM memory_fts "
-                    "WHERE memory_fts MATCH :q ORDER BY rank LIMIT :n"
-                ),
-                {"q": expression, "n": limit * 4},
+                select(_FTS.c.record_key, rank)
+                .join(_RECORDS, _RECORDS.c.id == _FTS.c.record_key)
+                .where(literal_column("memory_fts").match(expression), *visible)
+                .order_by(rank)
+                .limit(limit * 4)
             ).fetchall()
         except Exception as exc:
             logger.warning("FTS query failed for %r: %s", query, exc)
@@ -474,7 +500,7 @@ class SqliteMemoryIndex(MemoryIndex):
         embedder=None,
         db=None,
     ) -> list[MemoryRecord]:
-        from ...database import new_session
+        from ...database import Document, Meeting, new_session
         from ...meetings.segmentation import cosine_similarity
 
         self._check_mode(mode)
@@ -487,31 +513,28 @@ class SqliteMemoryIndex(MemoryIndex):
         try:
             self._ensure_schema(db)
 
-            # Record types are a fixed Literal from base.py, never caller
-            # text, but they are still bound rather than interpolated so the
-            # query has exactly one way to reach the database.
-            type_params = {f"t{i}": value for i, value in enumerate(record_types)}
-            clauses = [f"record_type IN ({', '.join(':' + k for k in type_params)})"]
-            params: dict = dict(type_params)
+            columns = _RECORDS.c
+            visible = [columns.record_type.in_(record_types)]
             if org_id:
-                clauses.append("org_id = :org")
-                params["org"] = org_id
+                visible.append(columns.org_id == org_id)
+            if actor := db.info.get("actor"):
+                visible.extend(
+                    (
+                        columns.org_id == actor.org_id,
+                        or_(
+                            columns.document_id.in_(document_ids(actor)),
+                            and_(columns.document_id.is_(None), columns.meeting_id.in_(meeting_ids(actor))),
+                        ),
+                    )
+                )
 
-            rows = db.execute(
-                sql_text(
-                    "SELECT id, org_id, meeting_id, record_type, record_id, text, evidence_id, "
-                    "verification_status, start_ms, end_ms, embedding, embedding_dim, "
-                    "language, document_id, page "
-                    f"FROM memory_records WHERE {' AND '.join(clauses)}"
-                ),
-                params,
-            ).fetchall()
+            rows = db.execute(select(_RECORDS).where(*visible)).fetchall()
             if not rows:
                 return []
 
             keyword_scores: dict[str, float] = {}
             if mode in ("keyword", "hybrid"):
-                keyword_scores = self._keyword_hits(db, query, limit)
+                keyword_scores = self._keyword_hits(db, query, limit, visible)
 
             vector_scores: dict[str, float] = {}
             if mode in ("vector", "hybrid"):
@@ -525,8 +548,20 @@ class SqliteMemoryIndex(MemoryIndex):
                         continue
                     vector_scores[row[0]] = cosine_similarity(unpack(row[10]), query_vector)
 
-            titles = {r[0]: r[1] for r in db.execute(sql_text("SELECT id, title FROM meetings")).fetchall()}
-            doc_titles = {r[0]: r[1] for r in db.execute(sql_text("SELECT id, title FROM documents")).fetchall()}
+            titles = dict(
+                db.execute(
+                    select(Meeting.id, Meeting.title).where(
+                        Meeting.id.in_({r.meeting_id for r in rows if r.meeting_id})
+                    )
+                ).all()
+            )
+            doc_titles = dict(
+                db.execute(
+                    select(Document.id, Document.title).where(
+                        Document.id.in_({r.document_id for r in rows if r.document_id})
+                    )
+                ).all()
+            )
 
             results: list[MemoryRecord] = []
             for row in rows:

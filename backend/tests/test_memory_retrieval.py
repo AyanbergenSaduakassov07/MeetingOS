@@ -387,7 +387,7 @@ def test_backend_is_swappable_through_the_orchestrator(monkeypatch):
             return 0
 
     monkeypatch.setitem(orchestrator.BACKENDS, "stub", StubIndex)
-    monkeypatch.setenv("MEETINGOS_MEMORY_BACKEND", "stub")
+    monkeypatch.setenv("SAIDKEEP_MEMORY_BACKEND", "stub")
     reset_backends()
 
     assert get_memory_index().config.name == "stub"
@@ -398,7 +398,7 @@ def test_backend_is_swappable_through_the_orchestrator(monkeypatch):
 def test_unknown_backend_fails_with_a_useful_message(monkeypatch):
     from backend.memory import UnknownBackendError
 
-    monkeypatch.setenv("MEETINGOS_MEMORY_BACKEND", "pineconeish")
+    monkeypatch.setenv("SAIDKEEP_MEMORY_BACKEND", "pineconeish")
     reset_backends()
     with pytest.raises(UnknownBackendError, match="Available"):
         get_memory_index()

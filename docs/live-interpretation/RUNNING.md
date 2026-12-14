@@ -11,16 +11,16 @@ so the room can join). Add `&lang=<code>` to show one translation there.
 When a guest opens a language nobody had open, the last 20 lines are translated
 too, so they are not left with untranslated history.
 
-## Speech recognition — `MEETINGOS_LIVE_ASR`
+## Speech recognition — `SAIDKEEP_LIVE_ASR`
 
 | Value | What it does |
 |---|---|
-| `local` (default) | faster-whisper on this machine, utterance by utterance (cut at ~0.7 s pauses). Install: `uv pip install -r backend/requirements-local.txt`. Model: `MEETINGOS_LIVE_WHISPER_MODEL` (default: the batch model). Captions lag a few seconds; no partials. |
+| `local` (default) | faster-whisper on this machine, utterance by utterance (cut at ~0.7 s pauses). Install: `uv pip install -r backend/requirements-local.txt`. Model: `SAIDKEEP_LIVE_WHISPER_MODEL` (default: the batch model). Captions lag a few seconds; no partials. |
 | `stub` | Emits "Test caption N." every 3 s of audio. For UI work and tests; no model. |
 
 Cloud streaming (Google Chirp 3, Azure) is not built yet; it needs an account and key.
 
-## Translation — `MEETINGOS_LIVE_TRANSLATOR`
+## Translation — `SAIDKEEP_LIVE_TRANSLATOR`
 
 | Value | What it does |
 |---|---|
@@ -33,7 +33,7 @@ last viewer leaves. Every outbound call goes through the egress log.
 ## Try it without keys or a microphone
 
 ```bash
-MEETINGOS_LIVE_ASR=stub .venv/bin/python -m backend.main --data-dir /tmp/live-demo
+SAIDKEEP_LIVE_ASR=stub .venv/bin/python -m backend.main --data-dir /tmp/live-demo
 cd web && bun run dev      # open http://localhost:5173/live
 ```
 

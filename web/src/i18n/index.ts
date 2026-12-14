@@ -40,7 +40,7 @@ export function languageName(code: string, displayIn: string): string {
   }
 }
 
-export const LANGUAGE_STORAGE_KEY = 'meetingos:lang';
+export const LANGUAGE_STORAGE_KEY = 'saidkeep:lang';
 
 i18n
   .use(LanguageDetector)

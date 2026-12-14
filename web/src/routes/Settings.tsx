@@ -9,6 +9,7 @@ const TRANSLATED = new Set<string>(SUPPORTED_LANGUAGES.map((l) => l.code));
 const SECTIONS = [
   { to: 'language', labelKey: 'settings.language' },
   { to: 'privacy', labelKey: 'settings.privacy' },
+  { to: 'audit', labelKey: 'settings.audit' },
 ] as const;
 
 /** Settings frame: section tabs above whichever settings page is open. */

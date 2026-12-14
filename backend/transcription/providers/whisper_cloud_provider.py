@@ -119,7 +119,7 @@ class WhisperCloudProvider(TranscriptionProvider):
     def _to_segments(payload: dict[str, Any]) -> list[TranscribedSegment]:
         """Convert verbose_json segments into ``TranscribedSegment``s.
 
-        Whisper reports seconds as floats; MeetingOS stores integer
+        Whisper reports seconds as floats; Saidkeep stores integer
         milliseconds so segment boundaries stay exact under arithmetic.
 
         Language is tagged **per segment**. Whisper's ``verbose_json`` reports a

@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Questions and ideas
-    url: https://github.com/AyanbergenSaduakassov07/MeetingOS/discussions
+    url: https://github.com/AyanbergenSaduakassov07/Saidkeep/discussions
     about: Ask how to set something up or share an idea.
   - name: Report a vulnerability
-    url: https://github.com/AyanbergenSaduakassov07/MeetingOS/security/advisories/new
+    url: https://github.com/AyanbergenSaduakassov07/Saidkeep/security/advisories/new
     about: Report security problems privately.

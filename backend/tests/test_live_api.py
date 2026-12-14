@@ -42,7 +42,7 @@ class FailingTranslator(FakeTranslator):
 @pytest.fixture
 def live(monkeypatch, data_dir):
     monkeypatch.delenv(API_KEY_ENV, raising=False)
-    monkeypatch.setenv("MEETINGOS_LIVE_ASR", "stub")
+    monkeypatch.setenv("SAIDKEEP_LIVE_ASR", "stub")
     translator = FakeTranslator()
     monkeypatch.setattr(live_routes, "get_translator", lambda: translator)
     with TestClient(create_app()) as client:
@@ -155,7 +155,7 @@ def test_opening_a_language_translates_recent_earlier_lines_once(live):
 @pytest.fixture
 def keyed(monkeypatch, data_dir):
     monkeypatch.setenv(API_KEY_ENV, KEY)
-    monkeypatch.setenv("MEETINGOS_LIVE_ASR", "stub")
+    monkeypatch.setenv("SAIDKEEP_LIVE_ASR", "stub")
     monkeypatch.setattr(live_routes, "get_translator", FakeTranslator)
     with TestClient(create_app()) as client:
         yield client
@@ -338,3 +338,13 @@ def test_retention_purge_removes_live_rows(data_dir, db):
     retention.purge_expired(db, commit=True)
     for model in (Meeting, TranscriptSegment, SegmentTranslation, LiveSession, LiveJoinToken):
         assert db.query(model).count() == 0, f"{model.__name__} outlived its meeting"
+
+
+def test_guest_viewer_is_read_only_not_admin(keyed):
+    from backend.database import UserRole
+    from backend.meetings.live_access import guest_org
+
+    started = keyed.post("/api/live/sessions", json={"title": "a", "consent_confirmed": True}, headers=AUTH).json()
+    actor = guest_org(started["session_id"], started["viewer_token"])
+    assert actor.role != UserRole.ADMIN.value
+    assert not actor.can_write

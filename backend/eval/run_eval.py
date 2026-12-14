@@ -58,7 +58,7 @@ logger = logging.getLogger("eval")
 CASES_DIR = Path(__file__).resolve().parent.parent / "tests" / "eval_cases"
 THRESHOLDS_PATH = Path(__file__).resolve().parent / "thresholds.json"
 
-KINDS = ("decisions", "action_items", "risks", "commitments")
+KINDS = ("decisions", "action_items", "risks", "commitments", "ledger_notes")
 
 # An extracted item counts as the expected one when its text is at least this
 # similar to the expected gist. Tuned so a legitimate rewording matches while
@@ -156,7 +156,7 @@ async def run_crosslingual_suite(*, embedder=None, verbose: bool = False) -> dic
 
     # Its own database: this indexes throwaway records and must not touch the
     # extraction eval's corpus, let alone a real one.
-    _config.set_data_dir(Path(tempfile.mkdtemp(prefix="meetingos-crosslingual-")))
+    _config.set_data_dir(Path(tempfile.mkdtemp(prefix="saidkeep-crosslingual-")))
     init_db()
     reset_backends()
 
@@ -357,7 +357,7 @@ async def run_corpus_suite(
 
         provider = get_llm_provider()
 
-    _config.set_data_dir(Path(_tempfile.mkdtemp(prefix=f"meetingos-{directory.name}-")))
+    _config.set_data_dir(Path(_tempfile.mkdtemp(prefix=f"saidkeep-{directory.name}-")))
     init_db()
     reset_backends()
 
@@ -636,6 +636,7 @@ async def run_case(case: dict, *, provider=None, embedder=None, verbose: bool = 
         ActionItem,
         Commitment,
         Decision,
+        LedgerNote,
         Meeting,
         MeetingStatus,
         Organization,
@@ -704,6 +705,7 @@ async def run_case(case: dict, *, provider=None, embedder=None, verbose: bool = 
             "action_items": (ActionItem, lambda item: f"{item.title} {item.description or ''}".strip()),
             "risks": (Risk, lambda item: f"{item.title} {item.description or ''}".strip()),
             "commitments": (Commitment, lambda item: item.text or ""),
+            "ledger_notes": (LedgerNote, lambda item: item.text or ""),
         }
         all_text: list[str] = []
         for kind, (model, text_of) in models.items():
@@ -737,7 +739,7 @@ async def run_case(case: dict, *, provider=None, embedder=None, verbose: bool = 
                     db.query(EvidenceCitation).filter(EvidenceCitation.evidence_id.in_(evidence_ids)).delete(
                         synchronize_session=False
                     )
-                for model in (Decision, ActionItem, Risk, Commitment):
+                for model in (Decision, ActionItem, Risk, Commitment, LedgerNote):
                     db.query(model).filter_by(meeting_id=meeting_id).delete(synchronize_session=False)
                 for model in (Evidence, TranscriptSegment, Speaker):
                     db.query(model).filter_by(meeting_id=meeting_id).delete(synchronize_session=False)
@@ -1005,7 +1007,7 @@ async def main_async(args: argparse.Namespace) -> int:
 
     # Scratch by default. Passing --data-dir is how you opt in to somewhere
     # else; there is deliberately no way to land on the real one by accident.
-    data_dir = Path(args.data_dir) if args.data_dir else Path(tempfile.gettempdir()) / "meetingos-eval"
+    data_dir = Path(args.data_dir) if args.data_dir else Path(tempfile.gettempdir()) / "saidkeep-eval"
     data_dir.mkdir(parents=True, exist_ok=True)
     config.set_data_dir(data_dir)
     init_db()

@@ -2,7 +2,7 @@
 
 Why this exists
 ---------------
-Everything MeetingOS knows about a meeting is sent to a third-party inference
+Everything Saidkeep knows about a meeting is sent to a third-party inference
 API: the audio file itself goes to transcription, and the transcript then goes
 out again for extraction, topic titling, embedding, and every copilot question.
 For a student club discussing showcase dates, that is a defensible trade. For a
@@ -24,7 +24,7 @@ speech-to-text output and that carry the most direct re-identification risk.
 It deliberately does **not** try to redact names. Names are the substance of a
 meeting record: "Priya will chase the invoice" is the action item, and a
 transcript with the names stripped extracts to nothing useful. Removing names
-is a product decision about what MeetingOS is for, not a regex problem, and
+is a product decision about what Saidkeep is for, not a regex problem, and
 pretending a regex had solved it would be worse than saying so.
 
 That means REDACT_TRANSCRIPTS is a mitigation, not anonymisation. It lowers the
@@ -37,7 +37,7 @@ Redaction changes what the model sees, and a redacted transcript extracts
 slightly worse — a phone number becomes ``[redacted:phone]`` and any action
 item about it loses its detail. Silently degrading extraction quality is not a
 default anyone should get without asking for it, so this is opt-in via
-``MEETINGOS_REDACT_TRANSCRIPTS=1`` and logged loudly when it engages.
+``SAIDKEEP_REDACT_TRANSCRIPTS=1`` and logged loudly when it engages.
 """
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ from .redaction_rules import ALL_RULES, RedactionConfig, Rule  # noqa: E402
 
 RULES: tuple[Rule, ...] = ALL_RULES
 
-ENV_FLAG = "MEETINGOS_REDACT_TRANSCRIPTS"
+ENV_FLAG = "SAIDKEEP_REDACT_TRANSCRIPTS"
 
 
 @dataclass
@@ -92,10 +92,39 @@ def set_active_config(config: RedactionConfig | None) -> None:
         )
 
 
+# Each org's stored config. Egress call sites do not know their org yet, so the
+# strictest stored config wins: one org can never switch redaction off for another.
+# shortcut: org-blind union over-redacts for orgs that opted out, pass org_id at egress before hosted multi-tenant.
+_org_configs: dict[str, RedactionConfig] = {}
+
+
+def set_org_config(org_id: str, config: RedactionConfig) -> None:
+    _org_configs[org_id] = config
+    logger.info("Redaction config for org %s: enabled=%s", org_id, config.enabled)
+
+
+def org_config(org_id: str) -> RedactionConfig | None:
+    return _org_configs.get(org_id)
+
+
+def reset_org_configs() -> None:
+    _org_configs.clear()
+
+
+def _strictest(configs: list[RedactionConfig]) -> RedactionConfig:
+    enabled = [config for config in configs if config.enabled]
+    if not enabled:
+        return RedactionConfig(enabled=False)
+    rules = {name for config in enabled for name in config.rules}
+    return RedactionConfig(enabled=True, rules=[rule.name for rule in ALL_RULES if rule.name in rules])
+
+
 def active_config() -> RedactionConfig:
-    """The config in force, falling back to the environment flag."""
+    """The config in force: an explicit override, else the strictest org config, else the environment flag."""
     if _active_config is not None:
         return _active_config
+    if _org_configs:
+        return _strictest(list(_org_configs.values()))
     return RedactionConfig(
         enabled=os.environ.get(ENV_FLAG, "").strip().lower() in {"1", "true", "yes", "on"},
         rules=[rule.name for rule in ALL_RULES],

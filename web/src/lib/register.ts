@@ -1,7 +1,20 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
-import { api, type MeetingIntelligence, type MeetingSummary } from '@/lib/api';
+import { api, type LedgerKind, type MeetingIntelligence, type MeetingSummary } from '@/lib/api';
 
 const DAY_MS = 86_400_000;
+const LEDGER_LIMIT = 1000;
+
+export const LEDGER_KINDS = [
+  'decision',
+  'action_item',
+  'poruchenie',
+  'risk',
+  'commitment',
+  'concession',
+  'condition',
+  'assumption',
+  'open_question',
+] as const satisfies readonly LedgerKind[];
 
 export interface OrgIntelligence {
   meetings: MeetingSummary[];
@@ -29,12 +42,12 @@ export function meetingsInPeriod(
  *
  * shortcut: N+1 intelligence fetches per page, add list endpoints when orgs exceed ~50 meetings
  */
-export function useOrgIntelligence(periodDays: number | null): OrgIntelligence {
-  const list = useQuery({ queryKey: ['meetings'], queryFn: api.listMeetings });
+export function useOrgIntelligence(periodDays: number | null, enabled = true): OrgIntelligence {
+  const list = useQuery({ queryKey: ['meetings'], queryFn: api.listMeetings, enabled });
   const meetings = meetingsInPeriod(list.data ?? [], periodDays);
 
   const results = useQueries({
-    queries: meetings.map((meeting) => ({
+    queries: (enabled ? meetings : []).map((meeting) => ({
       queryKey: ['register-intelligence', meeting.id],
       queryFn: () => api.getIntelligence(meeting.id),
     })),
@@ -52,5 +65,46 @@ export function useOrgIntelligence(periodDays: number | null): OrgIntelligence {
     isLoading: list.isLoading || results.some((r) => r.isLoading),
     isError: list.isError,
     retry: () => void list.refetch(),
+  };
+}
+
+export function useLedgerRegister(
+  kind: LedgerKind | 'all',
+  statusFilter: string | null,
+  periodDays: number | null,
+  enabled: boolean,
+) {
+  const statuses = statusFilter?.split(',').filter(Boolean) ?? [];
+  const filters = {
+    kind: kind === 'all' ? undefined : [kind],
+    status: statuses.length === 1 ? statuses[0] : undefined,
+    limit: LEDGER_LIMIT,
+  };
+  const ledger = useQuery({
+    queryKey: ['ledger', filters],
+    queryFn: () => api.listLedger(filters),
+    enabled,
+  });
+  const meetings = useQuery({
+    queryKey: ['meetings'],
+    queryFn: api.listMeetings,
+    enabled: enabled && periodDays !== null,
+  });
+  const meetingIds = new Set(meetingsInPeriod(meetings.data ?? [], periodDays).map((m) => m.id));
+  const records = (ledger.data?.items ?? []).filter(
+    (record) =>
+      (statuses.length <= 1 || statuses.includes(record.status)) &&
+      (periodDays === null || (record.meeting_id !== null && meetingIds.has(record.meeting_id))),
+  );
+
+  return {
+    records,
+    failedCount: 0,
+    isLoading: ledger.isLoading || (periodDays !== null && meetings.isLoading),
+    isError: ledger.isError || (periodDays !== null && meetings.isError),
+    retry: () => {
+      if (ledger.isError) void ledger.refetch();
+      if (periodDays !== null && meetings.isError) void meetings.refetch();
+    },
   };
 }

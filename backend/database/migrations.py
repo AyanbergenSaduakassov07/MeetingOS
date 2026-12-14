@@ -1,4 +1,4 @@
-"""Column-level migrations for the MeetingOS SQLite database.
+"""Column-level migrations for the Saidkeep SQLite database.
 
 Why not Alembic?  At this size the
 column-existence checks below are idempotent, run in <50 ms on startup, and
@@ -6,7 +6,7 @@ need no extra files to survive packaging.  ``Base.metadata.create_all`` in
 ``session.py`` handles *new* tables; this module handles changes to tables
 that already exist in a deployed database.
 
-That calculus changes the moment MeetingOS runs multi-tenant on Postgres
+That calculus changes the moment Saidkeep runs multi-tenant on Postgres
 rather than one SQLite file per install — at that point migration ordering,
 rollback, and team coordination start to matter and this should become
 Alembic.  Treat this file as deliberately temporary.
@@ -22,8 +22,18 @@ import logging
 import uuid
 
 from sqlalchemy import inspect, text
+from sqlalchemy.orm import Session
 
-from .models import Base, DocumentChunk, Evidence, EvidenceCitation, MeetingDocument, ProviderCall
+from .models import (
+    Base,
+    DocumentChunk,
+    Evidence,
+    EvidenceCitation,
+    MeetingDocument,
+    ProviderCall,
+    RecordEvent,
+    chain_hash,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +58,51 @@ def run_migrations(engine) -> None:
     _migrate_documents(engine, inspector, tables)
     _migrate_provider_calls(engine, inspector, tables)
     _migrate_live(engine, inspector)
+    _ensure_column(engine, inspector, tables, "users", "password_hash", "password_hash VARCHAR")
+    _ensure_column(engine, inspector, tables, "meetings", "source_acl_user_ids", "source_acl_user_ids JSON")
+    _migrate_ledger(engine, inspector, tables)
+    _ensure_column(engine, inspector, tables, "meetings", "attendee_names", "attendee_names JSON")
+    _ensure_column(
+        engine,
+        inspector,
+        tables,
+        "evidence",
+        "owner_speaker_id",
+        "owner_speaker_id VARCHAR REFERENCES speakers(id) ON DELETE SET NULL",
+    )
+    _migrate_legal_hold(engine, inspector, tables)
+    _migrate_record_event_chain(engine, inspector, tables)
+
+
+def _migrate_record_event_chain(engine, inspector, tables: set[str]) -> None:
+    """Add ``seq``/``hash`` to ``record_events`` and chain the rows written before them."""
+    if "record_events" not in tables:
+        return
+    _ensure_column(engine, inspector, tables, "record_events", "seq", "seq INTEGER")
+    _ensure_column(engine, inspector, tables, "record_events", "hash", "hash VARCHAR(64)")
+    with Session(engine) as db:
+        unchained = (
+            db.query(RecordEvent.record_kind, RecordEvent.record_id).filter(RecordEvent.hash.is_(None)).distinct()
+        )
+        for kind, record_id in unchained.all():
+            events = (
+                db.query(RecordEvent)
+                .filter(RecordEvent.record_kind == kind, RecordEvent.record_id == record_id)
+                .order_by(RecordEvent.occurred_at, RecordEvent.id)
+                .all()
+            )
+            prev = None
+            for seq, event in enumerate(events):
+                event.seq = seq
+                event.hash = prev = chain_hash(event, prev)
+        db.commit()
+
+
+def _migrate_legal_hold(engine, inspector, tables: set[str]) -> None:
+    """Legal hold columns on meetings (prompt 13)."""
+    _ensure_column(engine, inspector, tables, "meetings", "legal_hold_at", "legal_hold_at DATETIME")
+    _ensure_column(engine, inspector, tables, "meetings", "legal_hold_reason", "legal_hold_reason VARCHAR")
+    _ensure_column(engine, inspector, tables, "meetings", "legal_hold_by", "legal_hold_by VARCHAR")
 
 
 # -- helpers ---------------------------------------------------------------
@@ -324,3 +379,19 @@ def _migrate_live(engine, inspector) -> None:
     if missing:
         Base.metadata.create_all(engine, tables=missing)
         logger.info("Created live tables: %s", ", ".join(t.name for t in missing))
+
+
+def _migrate_ledger(engine, inspector, tables: set[str]) -> None:
+    """Ledger core (2027 P1): record kinds, counterparty, dissent, quote translation.
+
+    New tables (``ledger_notes``, ``record_events``) come from ``create_all``.
+    Existing action items default to ``kind='action_item'``.
+    """
+    _ensure_column(engine, inspector, tables, "action_items", "kind", "kind VARCHAR NOT NULL DEFAULT 'action_item'")
+    _ensure_column(engine, inspector, tables, "action_items", "counterparty", "counterparty VARCHAR")
+    _ensure_column(engine, inspector, tables, "commitments", "counterparty", "counterparty VARCHAR")
+    _ensure_column(engine, inspector, tables, "decisions", "dissent", "dissent JSON")
+    _ensure_column(engine, inspector, tables, "evidence", "quote_translation", "quote_translation TEXT")
+    _ensure_column(
+        engine, inspector, tables, "evidence", "quote_translation_language", "quote_translation_language VARCHAR"
+    )

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-End-to-end pipeline runner for MeetingOS.
+End-to-end pipeline runner for Saidkeep.
 
 Runs the full ingestion → extraction pipeline against a real test recording:
 1. Transcription (Whisper Cloud)
@@ -36,7 +36,10 @@ logger = logging.getLogger(__name__)
 # Load environment variables
 from dotenv import load_dotenv
 
+from backend import mirror_legacy_env
+
 load_dotenv(Path(__file__).parent / ".env")
+mirror_legacy_env()
 
 # Ensure we use the local data directory
 import backend.config as config

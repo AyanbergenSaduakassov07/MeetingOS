@@ -10,10 +10,12 @@ from backend.tests.test_meeting_pipeline import _wav_bytes
 
 
 @pytest.fixture
-def org(db) -> Organization:
+def org(db, monkeypatch) -> Organization:
     organization = Organization(name="Club", slug="club")
     db.add(organization)
     db.commit()
+    # Shared-key mode serves one org; the app also seeds a default one.
+    monkeypatch.setenv("SAIDKEEP_ORG_ID", organization.id)
     return organization
 
 

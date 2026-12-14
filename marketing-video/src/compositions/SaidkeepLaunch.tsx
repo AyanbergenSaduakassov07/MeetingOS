@@ -31,7 +31,7 @@ const SoftIn: React.FC<{ children: React.ReactNode; skip: boolean }> = ({ childr
   );
 };
 
-export const MeetingOSLaunch: React.FC = () => {
+export const SaidkeepLaunch: React.FC = () => {
   const frame = useCurrentFrame();
   // The reel gets a phone mix: brighter, with no sub a phone speaker can't play.
   const score = useLayout().vertical ? 'audio/score-reel.wav' : 'audio/score.wav';
@@ -59,8 +59,8 @@ export const MeetingOSLaunch: React.FC = () => {
 };
 
 /** The same film as a 9:16 Instagram reel: phone-width captures, same score and timing. */
-export const MeetingOSVertical: React.FC = () => (
+export const SaidkeepVertical: React.FC = () => (
   <LayoutContext.Provider value={VERTICAL}>
-    <MeetingOSLaunch />
+    <SaidkeepLaunch />
   </LayoutContext.Provider>
 );

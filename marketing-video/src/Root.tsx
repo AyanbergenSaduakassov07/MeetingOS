@@ -1,14 +1,14 @@
 import { Composition, Still } from 'remotion';
 import { Cover } from './compositions/Cover';
-import { MeetingOSLaunch, MeetingOSVertical } from './compositions/MeetingOSLaunch';
+import { SaidkeepLaunch, SaidkeepVertical } from './compositions/SaidkeepLaunch';
 import { Thumbnail } from './compositions/Thumbnail';
 import { FPS, T } from './theme';
 
 export const Root: React.FC = () => (
   <>
     <Composition
-      id="MeetingOSLaunch"
-      component={MeetingOSLaunch}
+      id="SaidkeepLaunch"
+      component={SaidkeepLaunch}
       durationInFrames={T.end}
       fps={FPS}
       width={1920}
@@ -16,8 +16,8 @@ export const Root: React.FC = () => (
     />
     <Still id="Thumbnail" component={Thumbnail} width={1920} height={1080} />
     <Composition
-      id="MeetingOSVertical"
-      component={MeetingOSVertical}
+      id="SaidkeepVertical"
+      component={SaidkeepVertical}
       durationInFrames={T.end}
       fps={FPS}
       width={1080}

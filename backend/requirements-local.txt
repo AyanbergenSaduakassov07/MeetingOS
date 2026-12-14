@@ -2,3 +2,9 @@
 faster-whisper>=1.2,<2
 # faster-whisper 1.2 calls av.open(metadata_errors=...), which PyAV 16+ removed.
 av>=12,<16
+
+# Optional: local speaker diarization (DIARIZATION_PROVIDER=pyannote_local).
+pyannote.audio>=3.4,<4
+# pyannote 3.x uses the pre-TorchCodec torchaudio loaders and legacy Hub auth.
+torchaudio<2.9
+huggingface-hub<1

@@ -11,9 +11,9 @@ from .tools import register_tools
 
 def build_mcp_server() -> FastMCP:
     mcp = FastMCP(
-        name="meetingos",
+        name="saidkeep",
         instructions=(
-            "MeetingOS holds an organisation's meetings: transcripts, decisions, commitments and "
+            "Saidkeep holds an organisation's meetings: transcripts, decisions, commitments and "
             "documents. Use `ask` for questions and cite what it returns; use `list_meetings` and "
             "`list_commitments` to browse. All tools are read-only."
         ),

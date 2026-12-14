@@ -326,7 +326,8 @@ def test_minutes_endpoint_returns_a_cited_document(data_dir, db, org, minuted_bo
     assert body["meeting_title"] == "Q3 Board Meeting"
     assert body["line_count"] == body["cited_line_count"]
     assert body["summary"] is None, "a summary was generated without being asked for"
-    assert body["markdown"].startswith("# Minutes — Q3 Board Meeting")
+    assert body["markdown"].startswith("> AI-drafted, not approved")
+    assert "# Minutes — Q3 Board Meeting" in body["markdown"]
 
     for section in body["sections"]:
         assert section["lines"], f"empty section {section['heading']!r} shipped"

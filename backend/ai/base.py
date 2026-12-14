@@ -1,4 +1,4 @@
-"""Provider-agnostic contract for the text/JSON side of MeetingOS.
+"""Provider-agnostic contract for the text/JSON side of Saidkeep.
 
 Shaped after ``backend/backends/__init__.py``'s ``TTSBackend`` — a dataclass
 of static capability metadata next to an async interface — with two

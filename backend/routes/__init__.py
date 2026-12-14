@@ -1,4 +1,4 @@
-"""Route registration for the MeetingOS API.
+"""Route registration for the Saidkeep API.
 
 The voice-cloning routers (profiles, generations, captures, stories, effects,
 audio, channels, history, speak, transcription, models, cuda, rocm, llm,
@@ -26,22 +26,32 @@ from fastapi import FastAPI
 
 def register_routers(app: FastAPI) -> None:
     """Include all domain routers on the application."""
+    from .accounts import router as accounts_router
+    from .approvals import router as approvals_router
     from .commitments import router as commitments_router
     from .copilot import router as copilot_router
     from .dashboard import router as dashboard_router
     from .decisions import router as decisions_router
     from .documents import router as documents_router
     from .health import router as health_router
+    from .ledger import router as ledger_router
+    from .legal_hold import router as legal_hold_router
     from .live import router as live_router
     from .meetings import router as meetings_router
+    from .my_work import router as my_work_router
     from .privacy import router as privacy_router
 
     app.include_router(health_router)
+    app.include_router(accounts_router)
     app.include_router(meetings_router)
     app.include_router(decisions_router)
     app.include_router(commitments_router)
+    app.include_router(ledger_router)
     app.include_router(copilot_router)
     app.include_router(documents_router)
     app.include_router(dashboard_router)
     app.include_router(privacy_router)
     app.include_router(live_router)
+    app.include_router(approvals_router)
+    app.include_router(legal_hold_router)
+    app.include_router(my_work_router)

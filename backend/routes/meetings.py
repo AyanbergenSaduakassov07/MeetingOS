@@ -16,10 +16,11 @@ import mimetypes
 import os
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy.orm import Session
 
 from .. import config
@@ -30,19 +31,23 @@ from ..database import (
     Meeting,
     MeetingSource,
     MeetingStatus,
-    Organization,
     Risk,
-    Speaker,
     Topic,
     TranscriptSegment,
-    get_db,
+    User,
 )
+from ..database.models import Visibility
+from ..meetings import approvals
 from ..meetings.board import ensure_board_template, is_board_meeting, polish_minutes, render_minutes, to_markdown
 from ..meetings.catalog import MeetingSort, browse_meetings, meeting_gist
 from ..meetings.copilot import CopilotAnswer, CopilotError, answer_question, stream_answer
 from ..meetings.ingestion import schedule_processing
 from ..meetings.prepare import assemble_brief, write_brief
+from ..meetings.scope import require_record, resolve_org, update_visibility
+from ..meetings.speakers import owner_display_name, rename_speaker, transcript_segments
+from .approvals import ApprovalOut
 from .limits import limit_ask, limit_upload
+from .scoping import request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +62,7 @@ UPLOAD_CHUNK_SIZE = 1024 * 1024
 # is given until the disk fills, and every accepted byte also buys transcription
 # and extraction calls at a third party. Roughly eight hours of 64kbps audio,
 # which is longer than any meeting this is built for.
-MAX_UPLOAD_BYTES = int(os.environ.get("MEETINGOS_MAX_UPLOAD_BYTES", 250 * 1024 * 1024))
+MAX_UPLOAD_BYTES = int(os.environ.get("SAIDKEEP_MAX_UPLOAD_BYTES", 250 * 1024 * 1024))
 
 # Containers a decoder can actually open. The stored file keeps its uploaded
 # extension because decoders select by suffix, so the allowlist is also what
@@ -133,6 +138,7 @@ class ExtractedItem(BaseModel):
     status: str | None = None
     severity: str | None = None
     priority: str | None = None
+    owner_name: str | None = None
     source_segment_id: str | None = None
     source_segment_text: str | None = None
     source_start_ms: int | None = None
@@ -182,8 +188,18 @@ class TranscriptSegmentOut(BaseModel):
     sequence: int
     start_ms: int
     end_ms: int
+    speaker_id: str | None = None
     speaker_label: str | None = None
     text: str
+
+
+SpeakerName = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=120, pattern=r"^[^\x00-\x1f\x7f]+$")
+]
+
+
+class SpeakerRename(BaseModel):
+    display_label: SpeakerName
 
 
 class MeetingIntelligence(BaseModel):
@@ -217,7 +233,7 @@ class MeetingUpdate(BaseModel):
     title: str | None = None
     description: str | None = None
     status: str | None = None
-    visibility: str | None = None
+    visibility: Visibility | None = None
     summary: str | None = None
 
 
@@ -244,35 +260,6 @@ def _validate_audio_suffix(filename: str | None) -> str:
 
 def _allowed_list() -> str:
     return ", ".join(sorted(ALLOWED_AUDIO_EXTS))
-
-
-def _resolve_org(db: Session, org_id: str | None) -> Organization:
-    """Resolve the owning organization.
-
-    Explicit ``org_id`` wins.  Otherwise the single existing org is used —
-    a convenience for single-tenant installs that deliberately refuses to
-    guess once there is more than one, and never creates an org as a side
-    effect of an upload.  This whole function goes away when auth lands and
-    the org comes from the caller's identity.
-    """
-    if org_id:
-        organization = db.query(Organization).filter(Organization.id == org_id).first()
-        if organization is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Organization {org_id} not found")
-        return organization
-
-    organizations = db.query(Organization).limit(2).all()
-    if not organizations:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="No organization exists. Create one, then pass org_id.",
-        )
-    if len(organizations) > 1:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Multiple organizations exist; pass org_id explicitly.",
-        )
-    return organizations[0]
 
 
 class UploadTooLargeError(Exception):
@@ -319,6 +306,8 @@ async def upload_meeting(
     language: str | None = Form(None),
     consent_confirmed: bool = Form(False),
     consent_note: str | None = Form(None, max_length=500),
+    visibility: Visibility = Form(Visibility.TEAM),
+    attendee_names: list[SpeakerName] | None = Form(None, max_length=100, description="Names in first-speaking order"),
     db: Session = Depends(get_db),
 ) -> Meeting:
     """Accept a recording and queue it for processing.
@@ -344,7 +333,7 @@ async def upload_meeting(
             detail=f"Unsupported language '{language}'. Leave it empty to auto-detect, or use one of: "
             + ", ".join(sorted(SPOKEN_LANGUAGES)),
         )
-    organization = _resolve_org(db, org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, org_id)
 
     meeting = Meeting(
         org_id=organization.id,
@@ -354,6 +343,9 @@ async def upload_meeting(
         language=language or None,  # None = let the transcriber detect it
         consent_confirmed_at=datetime.now(UTC),
         consent_note=(consent_note or "").strip() or None,
+        created_by_id=db.info["actor"].user_id,
+        visibility=visibility.value,
+        attendee_names=attendee_names,
     )
     db.add(meeting)
     db.flush()  # assign the id that names the file on disk
@@ -366,7 +358,7 @@ async def upload_meeting(
             status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail=(
                 f"Recording exceeds the {MAX_UPLOAD_BYTES // (1024 * 1024)} MB limit. "
-                "Split the recording or raise MEETINGOS_MAX_UPLOAD_BYTES."
+                "Split the recording or raise SAIDKEEP_MAX_UPLOAD_BYTES."
             ),
         ) from exc
     except Exception as exc:
@@ -435,10 +427,11 @@ async def get_meeting_intelligence(meeting_id: str, db: Session = Depends(get_db
     }
 
     def _items(model, title_attr: str) -> list[ExtractedItem]:
-        rows = db.query(model).filter_by(meeting_id=meeting_id).all()
+        rows = db.query(model).filter_by(meeting_id=meeting_id, org_id=meeting.org_id).all()
         items = []
         for row in rows:
             segment = cited_segments.get(row.source_segment_id)
+            owner = getattr(row, "assignee", None) or getattr(row, "committer", None) or getattr(row, "owner", None)
             items.append(
                 ExtractedItem(
                     id=row.id,
@@ -447,6 +440,7 @@ async def get_meeting_intelligence(meeting_id: str, db: Session = Depends(get_db
                     status=getattr(row, "status", None),
                     severity=getattr(row, "severity", None),
                     priority=getattr(row, "priority", None),
+                    owner_name=owner_display_name(row.evidence, owner),
                     source_segment_id=row.source_segment_id,
                     source_segment_text=segment.text if segment else None,
                     source_start_ms=segment.start_ms if segment else None,
@@ -490,22 +484,38 @@ async def get_meeting_transcript(meeting_id: str, db: Session = Depends(get_db))
     opening the Decisions tab should not pay for the whole transcript, and the
     Transcript tab should not re-fetch every extracted item.
     """
-    if db.query(Meeting).filter(Meeting.id == meeting_id).first() is None:
+    segments = transcript_segments(db, meeting_id)
+    if segments is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Meeting {meeting_id} not found")
 
-    labels = {speaker.id: speaker.display_label for speaker in db.query(Speaker).filter_by(meeting_id=meeting_id).all()}
-    segments = db.query(TranscriptSegment).filter_by(meeting_id=meeting_id).order_by(TranscriptSegment.sequence).all()
     return [
         TranscriptSegmentOut(
             id=segment.id,
             sequence=segment.sequence,
             start_ms=segment.start_ms,
             end_ms=segment.end_ms,
-            speaker_label=labels.get(segment.speaker_id),
+            speaker_id=segment.speaker_id,
+            speaker_label=segment.speaker.display_label if segment.speaker else None,
             text=segment.text,
         )
         for segment in segments
     ]
+
+
+@router.patch("/{meeting_id}/speakers/{speaker_id}", response_model=SpeakerRename)
+def patch_speaker(
+    meeting_id: str,
+    speaker_id: str,
+    payload: SpeakerRename,
+    org_id: str = Query(min_length=1),
+    db: Session = Depends(get_db),
+) -> SpeakerRename:
+    speaker = rename_speaker(
+        db, org_id=org_id, meeting_id=meeting_id, speaker_id=speaker_id, display_label=payload.display_label
+    )
+    if speaker is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Speaker not found")
+    return SpeakerRename(display_label=speaker.display_label)
 
 
 @router.get("/{meeting_id}/audio")
@@ -613,6 +623,9 @@ class MinutesOut(BaseModel):
     notes: list[str] = []
     markdown: str = ""
     summary: str | None = None
+    # Shown on every surface until a named person approves (AI Law 230-VIII).
+    ai_label: str = ""
+    approval: ApprovalOut | None = None
 
 
 @router.post("/{meeting_id}/minutes", response_model=MinutesOut)
@@ -650,6 +663,8 @@ async def generate_minutes(
             verification_status=entry.verification_status,
         )
 
+    saved = approvals.latest(db, meeting_id)
+    label = approvals.label(saved)
     return MinutesOut(
         meeting_id=meeting_id,
         meeting_title=minutes.meeting_title,
@@ -662,15 +677,17 @@ async def generate_minutes(
         line_count=minutes.line_count,
         cited_line_count=minutes.cited_line_count,
         notes=minutes.notes,
-        markdown=to_markdown(minutes),
+        markdown=f"> {label}\n\n{saved.text if saved else to_markdown(minutes)}",
         summary=minutes.polished,
+        ai_label=label,
+        approval=ApprovalOut.of(saved) if saved else None,
     )
 
 
 @router.post("/templates/board", status_code=status.HTTP_201_CREATED)
 async def create_board_template(org_id: str | None = Query(None), db: Session = Depends(get_db)) -> dict:
     """Ensure the board template exists for this org. Idempotent."""
-    organization = _resolve_org(db, org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, org_id)
     template = ensure_board_template(db, organization.id)
     return {"id": template.id, "name": template.name, "org_id": template.org_id}
 
@@ -689,7 +706,10 @@ async def prepare_meeting(payload: PrepareRequest, db: Session = Depends(get_db)
             detail="Provide attendee_ids, a project, or both.",
         )
 
-    organization = _resolve_org(db, payload.org_id)
+    organization = resolve_org(db, db.info["actor"].org_id, payload.org_id)
+    if db.info["actor"].user_id:
+        for attendee_id in payload.attendee_ids or []:
+            require_record(db, User, attendee_id)
     brief = await assemble_brief(
         db,
         org_id=organization.id,
@@ -756,7 +776,7 @@ async def prepare_meeting(payload: PrepareRequest, db: Session = Depends(get_db)
     response_model=AskResponse,
     dependencies=[Depends(limit_ask)],
 )
-async def ask_meeting(meeting_id: str, payload: AskRequest) -> AskResponse:
+async def ask_meeting(meeting_id: str, payload: AskRequest, db: Session = Depends(get_db)) -> AskResponse:
     """Answer a question about this meeting from its transcript.
 
     Read-only. The copilot retrieves segments and writes prose; it invokes no
@@ -765,7 +785,7 @@ async def ask_meeting(meeting_id: str, payload: AskRequest) -> AskResponse:
     client can refuse to present an ungrounded answer as fact.
     """
     try:
-        result = await answer_question(meeting_id, payload.question)
+        result = await answer_question(meeting_id, payload.question, db=db)
     except CopilotError as exc:
         message = str(exc)
         # "not found" is the caller's mistake; everything else is ours.
@@ -798,7 +818,7 @@ def _ask_response(result: CopilotAnswer) -> AskResponse:
 
 
 @router.post("/{meeting_id}/ask/stream", dependencies=[Depends(limit_ask)])
-async def ask_meeting_stream(meeting_id: str, payload: AskRequest) -> StreamingResponse:
+async def ask_meeting_stream(meeting_id: str, payload: AskRequest, db: Session = Depends(get_db)) -> StreamingResponse:
     """``/ask`` as NDJSON: ``{"type":"partial","text"}`` lines while the model writes,
     then one ``{"type":"done","response"}`` (the same body ``/ask`` returns) or ``{"type":"error","detail"}``.
 
@@ -807,7 +827,7 @@ async def ask_meeting_stream(meeting_id: str, payload: AskRequest) -> StreamingR
 
     async def events():
         try:
-            async for event in stream_answer(meeting_id, payload.question):
+            async for event in stream_answer(meeting_id, payload.question, db=db):
                 if isinstance(event, CopilotAnswer):
                     body = {"type": "done", "response": _ask_response(event).model_dump()}
                 else:
@@ -826,10 +846,12 @@ async def create_meeting(payload: MeetingCreate, db: Session = Depends(get_db)) 
     raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_IMPLEMENTED_DETAIL)
 
 
-@router.patch("/{meeting_id}", response_model=MeetingDetail, status_code=status.HTTP_501_NOT_IMPLEMENTED)
+@router.patch("/{meeting_id}", response_model=MeetingDetail)
 async def update_meeting(meeting_id: str, payload: MeetingUpdate, db: Session = Depends(get_db)) -> MeetingDetail:
-    """Update a meeting."""
-    raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_IMPLEMENTED_DETAIL)
+    """Change who can read a meeting and its records."""
+    if set(payload.model_fields_set) != {"visibility"} or payload.visibility is None:
+        raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail=NOT_IMPLEMENTED_DETAIL)
+    return update_visibility(db, db.info["actor"], meeting_id, payload.visibility)
 
 
 @router.delete("/{meeting_id}", status_code=status.HTTP_501_NOT_IMPLEMENTED)

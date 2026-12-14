@@ -1,5 +1,5 @@
-import { Maximize } from 'lucide-react';
-import { useState } from 'react';
+import { Maximize, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { LanguageToggle } from '@/components/LanguageToggle';
@@ -21,6 +21,8 @@ export function LiveViewer() {
   const languages = useLiveLanguages().data ?? [];
   const target = lang === ORIGINAL ? null : lang;
   const live = useLiveCaptions(sessionId, token, target);
+  const [speak, setSpeak] = useState(false);
+  const hasVoice = useSpeakCaptions(live.captions, target, speak);
 
   if (params.get('view') === 'present' && live.state !== 'error') {
     return (
@@ -46,6 +48,23 @@ export function LiveViewer() {
           </Label>
           <LanguagePicker id="viewer-lang" value={lang} onChange={setLang} languages={languages} />
         </div>
+        {'speechSynthesis' in window && (
+          <Button
+            type="button"
+            size="sm"
+            variant={speak ? 'default' : 'outline'}
+            aria-pressed={speak}
+            onClick={() => setSpeak((on) => !on)}
+            title={speak && !hasVoice ? t('live.noVoice') : undefined}
+          >
+            {speak ? (
+              <Volume2 aria-hidden="true" className="mr-2 size-4" />
+            ) : (
+              <VolumeX aria-hidden="true" className="mr-2 size-4" />
+            )}
+            {t('live.readAloud')}
+          </Button>
+        )}
         <LanguageToggle />
       </header>
       <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
@@ -115,6 +134,44 @@ function Presenter({
       </div>
     </div>
   );
+}
+
+/**
+ * Speaks each new final caption once, in order, in the viewer's language.
+ * Waits for a caption's translation (or its failure) so lines are never read out of order.
+ * Turning it on skips the backlog. Returns false when the device has no voice for the language.
+ * shortcut: browser voices only (macOS/Chrome lack Kazakh); upgrade to server TTS for kk.
+ */
+function useSpeakCaptions(captions: Caption[], lang: string | null, enabled: boolean) {
+  const next = useRef(0);
+  const [hasVoice, setHasVoice] = useState(true);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset only on toggle or language change
+  useEffect(() => {
+    next.current = captions.length;
+    if (!enabled) window.speechSynthesis?.cancel();
+  }, [enabled, lang]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const synth = window.speechSynthesis;
+    while (next.current < captions.length) {
+      const c = captions[next.current];
+      const wantsTranslation = lang && c.language !== lang;
+      if (wantsTranslation && !c.translation && !c.translationFailed) break;
+      next.current += 1;
+      const text = (wantsTranslation && c.translation) || c.text;
+      const speechLang = (wantsTranslation ? lang : c.language) ?? '';
+      const voice = synth.getVoices().find((v) => v.lang.toLowerCase().startsWith(speechLang));
+      setHasVoice(Boolean(voice) || !speechLang);
+      const u = new SpeechSynthesisUtterance(text);
+      if (speechLang) u.lang = speechLang;
+      if (voice) u.voice = voice;
+      synth.speak(u);
+    }
+  }, [captions, lang, enabled]);
+
+  return hasVoice;
 }
 
 export function StatusBadge({ state }: { state: string }) {

@@ -134,7 +134,7 @@ def test_person_rows_link_to_their_history(page) -> None:
 def test_follow_up_views(page) -> None:
     page.goto(f"{BASE}/commitments")
     page.wait_for_url("**/follow-ups")
-    expect(page.get_by_role("heading", name="Follow-ups", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", name="Actions & commitments", exact=True)).to_be_visible()
     expect(page.get_by_test_id("commitments-total")).to_be_visible()
     overdue = page.locator('[data-testid="commitment-row"]').evaluate_all(
         "rows => rows.map(row => row.dataset.overdue)"
@@ -224,6 +224,7 @@ def test_verification_score_is_surfaced_on_cards(page) -> None:
     page.wait_for_load_state("networkidle")
     page.locator('[data-testid="tab-decisions"]').click()
 
+    page.locator('#decisions [data-testid="evidence-details"]').first.click()
     scores = page.locator('#decisions [data-testid="verification-score"]')
     expect(scores.first).to_be_visible(timeout=10_000)
 

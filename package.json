@@ -1,5 +1,5 @@
 {
-  "name": "meetingos",
+  "name": "saidkeep",
   "version": "0.2.0",
   "devDependencies": {
     "@biomejs/biome": "2.3.12",

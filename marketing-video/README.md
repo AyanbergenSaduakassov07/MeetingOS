@@ -1,13 +1,13 @@
-# MeetingOS launch film
+# Saidkeep launch film
 
-A 60 s, 1920×1080, 30 fps launch film made with [Remotion](https://remotion.dev). Every product shot is a real screenshot of the running MeetingOS app; nothing on screen is a mock-up.
+A 60 s, 1920×1080, 30 fps launch film made with [Remotion](https://remotion.dev). Every product shot is a real screenshot of the running Saidkeep app; nothing on screen is a mock-up.
 
 | Output | File |
 |---|---|
-| Film (H.264, CRF 16, AAC 320k) | `output/MeetingOS-Launch-Film.mp4` |
-| LinkedIn thumbnail (1920×1080) | `output/MeetingOS-thumbnail.png` |
-| Instagram Reel, 9:16 (1080×1920, −14 LUFS) | `output/MeetingOS-Reel-9x16.mp4` |
-| Reel cover (1080×1920) | `output/MeetingOS-reel-cover.png` |
+| Film (H.264, CRF 16, AAC 320k) | `output/Saidkeep-Launch-Film.mp4` |
+| LinkedIn thumbnail (1920×1080) | `output/Saidkeep-thumbnail.png` |
+| Instagram Reel, 9:16 (1080×1920, −14 LUFS) | `output/Saidkeep-Reel-9x16.mp4` |
+| Reel cover (1080×1920) | `output/Saidkeep-reel-cover.png` |
 
 `output/` is gitignored. Render it locally (below); the finished film and thumbnail were also copied to `~/Desktop`.
 
@@ -17,10 +17,10 @@ A 60 s, 1920×1080, 30 fps launch film made with [Remotion](https://remotion.dev
 cd marketing-video
 bun install            # or npm install
 npm run studio         # live preview with a timeline, at http://localhost:3000
-npm run render         # writes output/MeetingOS-Launch-Film.mp4 (~30 s on an M-series Mac)
-npm run thumbnail      # writes output/MeetingOS-thumbnail.png
+npm run render         # writes output/Saidkeep-Launch-Film.mp4 (~30 s on an M-series Mac)
+npm run thumbnail      # writes output/Saidkeep-thumbnail.png
 npm run render:reel    # 9:16 reel, loudness-normalised to -14 LUFS for Instagram
-npm run cover          # writes output/MeetingOS-reel-cover.png
+npm run cover          # writes output/Saidkeep-reel-cover.png
 npx tsc -p .           # type check
 ```
 
@@ -41,7 +41,7 @@ npx tsc -p .           # type check
 
 ## The 9:16 reel
 
-`MeetingOSVertical` is the same film and timeline rendered through `LayoutContext` (`VERTICAL` in `src/theme.ts`): each scene reads `useLayout()` and swaps in its vertical framing. Content stays between y 220 and y 1500, clear of Instagram's top bar and caption area.
+`SaidkeepVertical` is the same film and timeline rendered through `LayoutContext` (`VERTICAL` in `src/theme.ts`): each scene reads `useLayout()` and swaps in its vertical framing. Content stays between y 220 and y 1500, clear of Instagram's top bar and caption area.
 
 - **Footage:** phone-width captures (480×1000 CSS at 2×) in `public/screenshots/phone/`. The per-meeting copilot is hidden below the `lg` breakpoint, so the copilot beat crops the panel out of the desktop captures; that panel is the real UI.
 - **Cut for height:** the "Target profit" card is left out of the vertical decisions stack. Nothing else changes.
@@ -61,7 +61,7 @@ FILM_AMI_WAV=/path/to/ES2002a.wav \
 ```
 
 - **Optional variables:**
-  - `MEETINGOS_API_KEY`: only if the backend requires a key. It is read from the environment and is never shown on screen.
+  - `SAIDKEEP_API_KEY`: only if the backend requires a key. It is read from the environment and is never shown on screen.
   - `FILM_BASE_URL`: the app's address, if it isn't on :5174.
   - `FILM_SHOTS` / `FILM_VIEWPORT`: output folder and viewport. The reel uses `FILM_SHOTS=screenshots/phone FILM_VIEWPORT=480x1000` with the steps `english languages upload`.
 - **Meeting IDs:** `AMI_ID`, `KK_ID` and `RU_ID` at the top of `capture.py` are the demo meetings in the scratch DB used for filming. Change them to match your own uploads.

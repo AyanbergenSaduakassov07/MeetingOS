@@ -1,1 +1,1 @@
-"""Model Context Protocol server: read-only MeetingOS tools for AI agents."""
+"""Model Context Protocol server: read-only Saidkeep tools for AI agents."""

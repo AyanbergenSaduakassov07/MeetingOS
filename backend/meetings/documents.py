@@ -269,6 +269,10 @@ def link_document_to_meeting(
         raise DocumentError(f"Meeting {meeting_id} not found")
     if document.org_id != meeting.org_id:
         raise DocumentError("Document and meeting belong to different organizations.")
+    if actor := db.info.get("actor"):
+        from .scope import require_owner
+
+        require_owner(actor, document.uploaded_by_id)
 
     existing = db.query(MeetingDocument).filter_by(document_id=document_id, meeting_id=meeting_id).first()
     if existing is not None:

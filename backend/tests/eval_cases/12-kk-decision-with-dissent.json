@@ -1,0 +1,31 @@
+{
+  "name": "12-kk-decision-with-dissent",
+  "complexity": "medium",
+  "notes": "A Kazakh board decision with one member recording a dissenting opinion. One decision, dissent attached to it rather than extracted as a separate decision or risk.",
+  "segments": [
+    {
+      "speaker": "Төраға",
+      "start_ms": 0,
+      "end_ms": 9000,
+      "text": "Жаңа қойманың құрылысына бюджетті бекітеміз, біз осыған келісеміз деп шештік, let's lock it."
+    },
+    {
+      "speaker": "Нұрлан",
+      "start_ms": 9000,
+      "end_ms": 18000,
+      "text": "Мен қарсымын, шығын тым жоғары деп есептеймін, осы пікірімді хаттамаға енгізіңіздер."
+    }
+  ],
+  "expected": {
+    "decisions": [
+      {
+        "gist": "Жаңа қойма құрылысына бюджет бекітілді",
+        "cites_segment": 0
+      }
+    ],
+    "action_items": [],
+    "risks": [],
+    "commitments": [],
+    "ledger_notes": []
+  }
+}

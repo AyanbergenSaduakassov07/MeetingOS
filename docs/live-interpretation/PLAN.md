@@ -1,4 +1,4 @@
-# MeetingOS Live — Implementation Plan
+# Saidkeep Live — Implementation Plan
 
 Status: **awaiting approval** · 2026-11-26. Covers the spec's IMPLEMENTATION_PLAN, TASK_DEPENDENCY_GRAPH, CLAUDE/CODEX prompts, TEST_AND_EVALUATION_PLAN, RISK_REGISTER and ACCEPTANCE_CRITERIA. Read with [AUDIT.md](AUDIT.md) and [ARCHITECTURE.md](ARCHITECTURE.md).
 

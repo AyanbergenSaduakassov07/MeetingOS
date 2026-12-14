@@ -27,11 +27,11 @@ def test_list_meetings_returns_only_the_single_orgs_meetings(db):
 
 
 def test_refuses_to_guess_between_organisations(db, monkeypatch):
-    monkeypatch.delenv("MEETINGOS_ORG_ID", raising=False)
+    monkeypatch.delenv("SAIDKEEP_ORG_ID", raising=False)
     _org(db, "a")
     _org(db, "b")
 
-    with pytest.raises(ValueError, match="MEETINGOS_ORG_ID"):
+    with pytest.raises(ValueError, match="SAIDKEEP_ORG_ID"):
         list_meetings_tool()
 
 
@@ -44,7 +44,7 @@ def test_pinned_org_scopes_results(db, monkeypatch):
         ]
     )
     db.commit()
-    monkeypatch.setenv("MEETINGOS_ORG_ID", b.id)
+    monkeypatch.setenv("SAIDKEEP_ORG_ID", b.id)
 
     assert [m["title"] for m in list_meetings_tool()] == ["B sync"]
     assert list_commitments_tool() == []

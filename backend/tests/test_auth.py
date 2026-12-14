@@ -6,7 +6,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import create_app
-from backend.auth import API_KEY_ENV, SESSION_COOKIE, require_safe_bind
+from backend.auth import API_KEY_ENV, LEGACY_SESSION_COOKIE, SESSION_COOKIE, require_safe_bind
 
 KEY = "test-key-0123456789abcdef"
 
@@ -95,8 +95,18 @@ def test_public_bind_with_key_is_allowed(monkeypatch):
 
 def test_privacy_page_reports_real_access_state(monkeypatch, data_dir, keyed):
     notes = keyed.get("/api/privacy", headers={"Authorization": f"Bearer {KEY}"}).json()
-    assert any("Access requires MEETINGOS_API_KEY" in n for n in notes["residency"]["notes"])
+    assert any("Access requires SAIDKEEP_API_KEY" in n for n in notes["residency"]["notes"])
 
     monkeypatch.delenv(API_KEY_ENV)
     notes = keyed.get("/api/privacy").json()
     assert any("No API key is set" in n for n in notes["residency"]["notes"])
+
+
+def test_logout_clears_legacy_session_cookie(keyed):
+    keyed.post("/api/session", json={"api_key": KEY})
+    token = keyed.cookies.get(SESSION_COOKIE)
+    keyed.cookies.clear()
+    keyed.cookies.set(LEGACY_SESSION_COOKIE, token)
+    assert keyed.get("/api/meetings").status_code == 200
+    response = keyed.delete("/api/session")
+    assert LEGACY_SESSION_COOKIE in response.headers.get("set-cookie", "")

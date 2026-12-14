@@ -30,6 +30,7 @@ from ..database import Meeting, MeetingSource, MeetingStatus, Speaker, Transcrip
 from ..database.models import SegmentTranslation
 from ..transcription import TranscriptionProvider, get_transcription_provider
 from ..transcription.base import DiarizationResult, TranscriptionResult, merge_diarization
+from ..transcription.diarization import get_diarizer
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +45,7 @@ _background_tasks: set[asyncio.Task] = set()
 # transcriptions at once: N times the third-party spend in the same instant,
 # and enough event-loop pressure to make the API unresponsive while it happens.
 # Queued meetings still run, just one after another.
-MAX_CONCURRENT_PROCESSING = int(os.environ.get("MEETINGOS_MAX_CONCURRENT_PROCESSING", "2"))
+MAX_CONCURRENT_PROCESSING = int(os.environ.get("SAIDKEEP_MAX_CONCURRENT_PROCESSING", "2"))
 
 _processing_slots: asyncio.Semaphore | None = None
 
@@ -135,7 +136,16 @@ async def process_meeting(
         if diarization is not None:
             merge_diarization(result, diarization)
 
-        _write_transcript(db, meeting, result)
+        local_diarization = False
+        if result.segments and not any(segment.speaker_label for segment in result.segments):
+            try:
+                local = await get_diarizer().diarize(audio_path)
+                merge_diarization(result, local)
+                local_diarization = bool(local.turns)
+            except Exception as exc:
+                logger.warning("Local diarization failed, keeping the transcript (%s)", type(exc).__name__)
+
+        _write_transcript(db, meeting, result, number_speakers=local_diarization)
 
         # The transcript is readable now, but an empty report must not look final while the LLM runs.
         meeting.status = (MeetingStatus.ANALYZING if run_segmentation else MeetingStatus.COMPLETED).value
@@ -169,7 +179,6 @@ async def process_meeting(
 async def _try_diarize(provider: TranscriptionProvider, audio_path: Path) -> DiarizationResult | None:
     """Diarize if the provider can, returning None instead of raising."""
     if not provider.config.supports_diarization:
-        logger.info("Provider %s does not diarize; segments stay unattributed", provider.config.name)
         return None
     try:
         return await provider.diarize(audio_path)
@@ -250,7 +259,9 @@ def _duration_seconds(result: TranscriptionResult) -> float | None:
     return None
 
 
-def _write_transcript(db: Session, meeting: Meeting, result: TranscriptionResult) -> None:
+def _write_transcript(
+    db: Session, meeting: Meeting, result: TranscriptionResult, *, number_speakers: bool = False
+) -> None:
     """Replace the meeting's transcript with ``result``.
 
     Reprocessing is a supported operation (a better model, a fixed diarizer),
@@ -265,7 +276,7 @@ def _write_transcript(db: Session, meeting: Meeting, result: TranscriptionResult
     db.query(Speaker).filter_by(meeting_id=meeting.id).delete(synchronize_session=False)
     db.flush()
 
-    speakers = _create_speakers(db, meeting, result)
+    speakers = _create_speakers(db, meeting, result, number_speakers=number_speakers)
 
     for sequence, segment in enumerate(result.segments):
         speaker = speakers.get(segment.speaker_label) if segment.speaker_label else None
@@ -287,7 +298,9 @@ def _write_transcript(db: Session, meeting: Meeting, result: TranscriptionResult
     db.flush()
 
 
-def _create_speakers(db: Session, meeting: Meeting, result: TranscriptionResult) -> dict[str, Speaker]:
+def _create_speakers(
+    db: Session, meeting: Meeting, result: TranscriptionResult, *, number_speakers: bool
+) -> dict[str, Speaker]:
     """Create one ``Speaker`` per distinct label, with talk time and word counts.
 
     Labels come from the segments rather than the diarization turns: a turn
@@ -295,13 +308,29 @@ def _create_speakers(db: Session, meeting: Meeting, result: TranscriptionResult)
     zero segments is noise in the UI.
     """
     speakers: dict[str, Speaker] = {}
+    labels = list(
+        dict.fromkeys(s.speaker_label for s in sorted(result.segments, key=lambda s: s.start_ms) if s.speaker_label)
+    )
+    attendees = meeting.attendee_names or []
+    # shortcut: only map rosters supplied in speaking order with matching counts, upgrade when identity matching lands
+    if attendees and len(attendees) == len(labels):
+        display_labels = dict(zip(labels, attendees, strict=True))
+    elif number_speakers:
+        display_labels = {label: f"Speaker {index}" for index, label in enumerate(labels, start=1)}
+    else:
+        display_labels = {}
 
     for segment in result.segments:
         label = segment.speaker_label
         if not label:
             continue
         if label not in speakers:
-            speaker = Speaker(meeting_id=meeting.id, display_label=label, talk_time_seconds=0.0, word_count=0)
+            speaker = Speaker(
+                meeting_id=meeting.id,
+                display_label=display_labels.get(label, label),
+                talk_time_seconds=0.0,
+                word_count=0,
+            )
             db.add(speaker)
             speakers[label] = speaker
         speakers[label].talk_time_seconds += max(0, segment.end_ms - segment.start_ms) / 1000

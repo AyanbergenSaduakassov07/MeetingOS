@@ -6,8 +6,11 @@ submodules.
 """
 
 from .models import (
+    NOTE_KINDS,
     ActionItem,
     ActionItemStatus,
+    Approval,
+    ApprovalState,
     Base,
     Commitment,
     CommitmentStatus,
@@ -22,6 +25,8 @@ from .models import (
     EvalTask,
     Evidence,
     EvidenceCitation,
+    LedgerNote,
+    LedgerNoteStatus,
     Meeting,
     MeetingDocument,
     MeetingSource,
@@ -30,6 +35,8 @@ from .models import (
     Organization,
     Priority,
     ProviderCall,
+    RecordEvent,
+    RecordKind,
     Risk,
     RiskSeverity,
     RiskStatus,
@@ -40,6 +47,7 @@ from .models import (
     UserRole,
     VerificationStatus,
     Visibility,
+    chain_hash,
 )
 from .session import ensure_default_org, get_db, init_db, new_session
 
@@ -60,6 +68,8 @@ def __getattr__(name: str):
 
 
 __all__ = [
+    "Approval",
+    "ApprovalState",
     "ensure_default_org",
     "DocumentChunk",
     "Evidence",
@@ -77,6 +87,12 @@ __all__ = [
     "Decision",
     "DecisionEvent",
     "ActionItem",
+    "LedgerNote",
+    "LedgerNoteStatus",
+    "NOTE_KINDS",
+    "RecordEvent",
+    "chain_hash",
+    "RecordKind",
     "Risk",
     "Commitment",
     "MeetingTemplate",

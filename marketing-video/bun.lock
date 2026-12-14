@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "meetingos-launch-film",
+      "name": "saidkeep-launch-film",
       "dependencies": {
         "@remotion/cli": "^4.0.542",
         "@remotion/google-fonts": "^4.0.542",

@@ -42,7 +42,7 @@ export const ProductReveal: React.FC = () => {
               translate: `${interpolate(settle(frame, 14), [0, 1], [-16, 0])}px 0`,
             }}
           >
-            MeetingOS
+            Saidkeep
           </div>
         </div>
         <div

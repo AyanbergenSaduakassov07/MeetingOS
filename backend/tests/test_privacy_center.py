@@ -61,10 +61,12 @@ def _reset_redaction():
 
 
 @pytest.fixture
-def org(db):
+def org(db, monkeypatch):
     organization = Organization(name="KMG", slug="kmg")
     db.add(organization)
     db.commit()
+    # Shared-key mode serves one org; the app also seeds a default one.
+    monkeypatch.setenv("SAIDKEEP_ORG_ID", organization.id)
     return organization
 
 

@@ -1,4 +1,12 @@
-import { AlertTriangle, CheckCircle2, CircleHelp, ListTodo, ShieldAlert } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CircleHelp,
+  Gavel,
+  Handshake,
+  ListTodo,
+  ShieldAlert,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ExtractedItem } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -7,29 +15,15 @@ import { CitationTime } from './CitationTime';
 export type ItemKind = 'decision' | 'action' | 'risk' | 'commitment';
 
 /**
- * Chip colour by kind. Lime (--primary) is deliberately absent: it is the
- * brand signal, and a decision chip painted brand-lime would read as
- * "MeetingOS" rather than "settled".
+ * Kind is a quiet label, not a coloured chip: colour on this card belongs to
+ * the one status a reader must act on, the evidence check.
  */
-const KIND_STYLES: Record<ItemKind, { chip: string; icon: typeof CheckCircle2; labelKey: string }> =
-  {
-    decision: {
-      chip: 'bg-good-tint text-good',
-      icon: CheckCircle2,
-      labelKey: 'intelligence.kindDecision',
-    },
-    action: { chip: 'bg-warn-tint text-warn', icon: ListTodo, labelKey: 'intelligence.kindAction' },
-    risk: {
-      chip: 'bg-destructive/10 text-destructive',
-      icon: ShieldAlert,
-      labelKey: 'intelligence.kindRisk',
-    },
-    commitment: {
-      chip: 'bg-secondary text-secondary-foreground',
-      icon: AlertTriangle,
-      labelKey: 'intelligence.kindCommitment',
-    },
-  };
+const KIND_STYLES: Record<ItemKind, { icon: typeof CheckCircle2; labelKey: string }> = {
+  decision: { icon: Gavel, labelKey: 'intelligence.kindDecision' },
+  action: { icon: ListTodo, labelKey: 'intelligence.kindAction' },
+  risk: { icon: ShieldAlert, labelKey: 'intelligence.kindRisk' },
+  commitment: { icon: Handshake, labelKey: 'intelligence.kindCommitment' },
+};
 
 /**
  * Verification is the load-bearing signal on this card, so it never rides on
@@ -92,61 +86,34 @@ export function ItemCard({
         isSelected && 'bg-accent',
       )}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold',
-            kindStyle.chip,
-          )}
-        >
-          <KindIcon aria-hidden="true" className="size-3.5" />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+          <KindIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
           {t(kindStyle.labelKey)}
         </span>
 
+        {/* The single status on the card. Labelled as the AI check so it is never
+            read as a person's approval, which lives on the decision record. */}
         <span
+          data-testid="verification-status"
           title={t(
             `status.${item.verification_status === 'low_confidence' ? 'lowConfidenceHint' : `${item.verification_status}Hint`}`,
             '',
           )}
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium',
+            'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium',
             verification.badge,
           )}
         >
           <VerificationIcon aria-hidden="true" className="size-3.5" />
+          <span className="sr-only">{t('status.aiCheck')}: </span>
           {verificationLabel}
         </span>
-
-        {confidence !== null && (
-          <span
-            data-testid="confidence-badge"
-            className="rounded-full bg-muted px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-muted-foreground"
-          >
-            {t('status.confidence', { value: `${confidence}%` })}
-          </span>
-        )}
-
-        {/* The verifier's own score, distinct from the extractor's confidence.
-            A model that is 94% sure of a claim the transcript does not support
-            is exactly the case worth showing both numbers for. */}
-        {verificationScore !== null && (
-          <span
-            data-testid="verification-score"
-            data-score={item.verification_score}
-            title={t('status.verificationScoreHint')}
-            className={cn(
-              'rounded-full px-2.5 py-1 font-mono text-xs font-medium tabular-nums',
-              verification.badge,
-            )}
-          >
-            {t('status.verificationScore', { value: `${verificationScore}%` })}
-          </span>
-        )}
 
         {item.supersedes_id && (
           <span
             data-testid="revisited-badge"
-            className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium text-secondary-foreground"
+            className="rounded-md bg-link-tint px-2 py-0.5 text-xs font-medium text-link"
           >
             {t('status.revisited')}
           </span>
@@ -177,7 +144,10 @@ export function ItemCard({
       )}
 
       {/* Meeting content: never translated, so it carries no t() call. */}
-      <h3 className="mt-3 font-display text-base font-bold leading-snug" data-testid="item-title">
+      <h3
+        className="mt-3 font-display text-[15px] font-semibold leading-snug"
+        data-testid="item-title"
+      >
         {onSelect ? (
           <button
             type="button"
@@ -191,19 +161,60 @@ export function ItemCard({
           item.title
         )}
       </h3>
+      {item.owner_name && (
+        <p className="mt-1 text-sm text-muted-foreground">
+          {t('record.ownedBy', { name: item.owner_name })}
+        </p>
+      )}
       {item.description && (
         <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{item.description}</p>
       )}
 
       {item.source_segment_text ? (
-        <blockquote className="mt-3 border-l-2 border-border pl-3 text-sm italic text-muted-foreground">
-          <span className="not-italic font-medium text-foreground/70">
-            {t('intelligence.source')}:{' '}
-          </span>
+        <blockquote className="mt-3 border-l-2 border-sage pl-3 text-sm italic text-muted-foreground">
+          <span className="sr-only">{t('intelligence.source')}: </span>
           <span data-testid="item-quote">{item.source_segment_text}</span>
         </blockquote>
       ) : (
         <p className="mt-3 text-sm text-destructive">{t('intelligence.noSource')}</p>
+      )}
+
+      {(confidence !== null || verificationScore !== null) && (
+        <details className="group mt-3 text-xs text-muted-foreground">
+          <summary
+            data-testid="evidence-details"
+            className="w-fit cursor-pointer rounded-sm select-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            {t('status.evidenceDetails')}
+          </summary>
+          {/* Two numbers on purpose: a model 94% sure of a claim the transcript
+              does not support is exactly the case worth showing both for. */}
+          <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+            {confidence !== null && (
+              <>
+                <dt>{t('status.extractionConfidence')}</dt>
+                <dd
+                  data-testid="confidence-badge"
+                  className="font-mono tabular-nums text-foreground"
+                >
+                  {confidence}%
+                </dd>
+              </>
+            )}
+            {verificationScore !== null && (
+              <>
+                <dt title={t('status.verificationScoreHint')}>{t('status.verifierScore')}</dt>
+                <dd
+                  data-testid="verification-score"
+                  data-score={item.verification_score}
+                  className="font-mono tabular-nums text-foreground"
+                >
+                  {verificationScore}%
+                </dd>
+              </>
+            )}
+          </dl>
+        </details>
       )}
     </article>
   );

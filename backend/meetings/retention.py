@@ -37,11 +37,13 @@ from sqlalchemy.orm import Session
 from .. import config
 from ..database import (
     ActionItem,
+    Approval,
     Commitment,
     Decision,
     DocumentChunk,
     Evidence,
     EvidenceCitation,
+    LedgerNote,
     Meeting,
     MeetingDocument,
     Organization,
@@ -51,6 +53,7 @@ from ..database import (
     TranscriptSegment,
 )
 from ..database.models import LiveJoinToken, LiveSession, SegmentTranslation
+from .ledger import purge_meeting_records
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +67,7 @@ class PurgeReport:
     extracted_items: int = 0
     recordings_deleted: int = 0
     recordings_missing: int = 0
+    held: int = 0
     details: list[str] = field(default_factory=list)
 
 
@@ -93,12 +97,14 @@ def purge_expired(
             continue
 
         expired = db.query(Meeting).filter(Meeting.org_id == org.id, Meeting.created_at < cutoff).all()
+        report.held += sum(1 for meeting in expired if meeting.legal_hold_at is not None)
+        expired = [meeting for meeting in expired if meeting.legal_hold_at is None]
         for meeting in expired:
             segment_count = db.query(TranscriptSegment).filter_by(meeting_id=meeting.id).count()
             speaker_count = db.query(Speaker).filter_by(meeting_id=meeting.id).count()
             item_count = sum(
                 db.query(model).filter_by(meeting_id=meeting.id).count()
-                for model in (Decision, ActionItem, Risk, Commitment)
+                for model in (Decision, ActionItem, Risk, Commitment, LedgerNote)
             )
 
             report.meetings += 1
@@ -166,11 +172,8 @@ def purge_expired(
                         synchronize_session=False
                     )
                 db.query(LiveSession).filter_by(meeting_id=meeting.id).delete(synchronize_session=False)
+                purge_meeting_records(db, meeting.id)
                 for model in (
-                    Decision,
-                    ActionItem,
-                    Risk,
-                    Commitment,
                     Evidence,
                     Topic,
                     Document,
@@ -178,6 +181,10 @@ def purge_expired(
                     Speaker,
                 ):
                     db.query(model).filter_by(meeting_id=meeting.id).delete(synchronize_session=False)
+                # Minutes versions hold the meeting's text; translations point at originals, so they go first.
+                approvals = db.query(Approval).filter_by(artifact_id=meeting.id)
+                approvals.filter(Approval.translation_of_id.is_not(None)).delete(synchronize_session=False)
+                approvals.delete(synchronize_session=False)
                 db.query(Meeting).filter_by(id=meeting.id).delete(synchronize_session=False)
 
     if commit:

@@ -156,6 +156,7 @@ def test_completed_report_and_citation_seek(page) -> None:
     cards = page.locator('#decisions [data-testid="item-card"]')
     expect(cards.first).to_be_visible()
     assert cards.count() >= 1, "expected at least one decision card"
+    cards.first.locator('[data-testid="evidence-details"]').click()
     expect(cards.first.locator('[data-testid="confidence-badge"]')).to_be_visible()
     print(f"  ✓ {cards.count()} decision card(s) with chip + confidence badge")
 
@@ -222,6 +223,37 @@ def test_missing_speaker_labels_are_explained(page) -> None:
         expect(speakers).to_have_text("not separated")
     finally:
         page.unroute("**/api/meetings/*/transcript", remove_speaker_labels)
+
+
+def test_transcript_speaker_can_be_renamed(page) -> None:
+    meeting_id = completed_meeting_id(page)
+    page.goto(f"{BASE}/meetings/{meeting_id}")
+    transcript = page.get_by_test_id("transcript-list")
+    label = transcript.get_by_role("button", name="Rename speaker ").first
+    original = label.inner_text().removesuffix(":")
+    label.click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_role("textbox", name="Speaker name").fill("Updated speaker")
+    try:
+        dialog.get_by_role("button", name="Save", exact=True).click()
+        expect(
+            transcript.get_by_role(
+                "button", name="Rename speaker Updated speaker"
+            ).first
+        ).to_be_visible()
+    finally:
+        renamed = transcript.get_by_role(
+            "button", name="Rename speaker Updated speaker"
+        ).first
+        if renamed.is_visible():
+            renamed.click()
+            dialog.get_by_role("textbox", name="Speaker name").fill(original)
+            dialog.get_by_role("button", name="Save", exact=True).click()
+            expect(
+                transcript.get_by_role(
+                    "button", name=f"Rename speaker {original}", exact=True
+                ).first
+            ).to_be_visible()
 
 
 def test_record_pane_remembers_visibility(page) -> None:
@@ -330,6 +362,7 @@ def main() -> int:
                 test_processing_state_card,
                 test_completed_report_and_citation_seek,
                 test_missing_speaker_labels_are_explained,
+                test_transcript_speaker_can_be_renamed,
                 test_record_pane_remembers_visibility,
                 test_language_toggle_switches_chrome_only,
             ):
