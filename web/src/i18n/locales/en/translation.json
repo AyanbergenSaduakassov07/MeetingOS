@@ -148,7 +148,12 @@
     "analyzingTitle": "Extracting decisions and action items…",
     "analyzingDetail": "The transcript is ready. Decisions, actions and risks appear here when the language model finishes.",
     "extractionIncompleteHint": "The transcript is complete.",
-    "listFailed": "Could not load meetings."
+    "listFailed": "Could not load meetings.",
+    "columns": {
+      "title": "Meeting",
+      "language": "Language",
+      "status": "Status"
+    }
   },
   "record": {
     "sections": "Meeting sections",
@@ -465,7 +470,11 @@
       "condition": "Condition",
       "assumption": "Assumption",
       "open_question": "Open question"
-    }
+    },
+    "ledger": "Records register",
+    "toolbar": "Register filters",
+    "search": "Search records",
+    "clearFilters": "Clear filters"
   },
   "settings": {
     "title": "Settings",
@@ -543,7 +552,15 @@
       "contradicted": "Contradicted",
       "open": "Open",
       "closed": "Closed",
-      "mitigated": "Mitigated"
+      "mitigated": "Mitigated",
+      "pending": "Pending",
+      "in_progress": "In progress",
+      "done": "Done",
+      "kept": "Kept",
+      "broken": "Broken",
+      "withdrawn": "Withdrawn",
+      "overdue": "Overdue",
+      "cancelled": "Cancelled"
     },
     "event": {
       "proposed": "Proposed",
