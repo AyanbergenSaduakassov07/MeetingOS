@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ErrorNotice } from '@/components/ErrorNotice';
 import { ItemCard, type ItemKind } from '@/components/ItemCard';
+import { type RegisterTab, RegisterTabs } from '@/components/RegisterTabs';
 import {
   matchesQuery,
   RegisterToolbar,
@@ -13,6 +14,7 @@ import type { ExtractedItem, LedgerRecord, MeetingIntelligence } from '@/lib/api
 import { formatTimestamp } from '@/lib/playback';
 import { LEDGER_KINDS, useLedgerRegister, useOrgIntelligence } from '@/lib/register';
 import { cn } from '@/lib/utils';
+import { useMine } from './Commitments';
 import { StatusChip } from './DecisionRecord';
 
 export type RegisterKind = 'decisions' | 'risks' | 'quality';
@@ -22,7 +24,6 @@ interface Row {
   kind: ItemKind;
 }
 
-const CLOSED_RISK = new Set(['closed', 'mitigated']);
 const VERIFICATION_STATES = ['verified', 'low_confidence', 'unsupported', 'unverified'] as const;
 
 function allItems(data: MeetingIntelligence): Row[] {
@@ -34,12 +35,7 @@ function allItems(data: MeetingIntelligence): Row[] {
   ];
 }
 
-function selectRows(kind: RegisterKind, data: MeetingIntelligence, params: URLSearchParams): Row[] {
-  if (kind === 'risks') {
-    return data.risks
-      .filter((item) => !CLOSED_RISK.has(item.status ?? 'open'))
-      .map((item) => ({ item, kind: 'risk' }));
-  }
+function selectRows(data: MeetingIntelligence, params: URLSearchParams): Row[] {
   const verification = params.get('verification');
   return allItems(data).filter(
     ({ item }) => !verification || item.verification_status === verification,
@@ -60,10 +56,29 @@ const SEVERITY_STRIPE: Record<string, string> = {
   low: 'border-l-border',
 };
 
-type TableRow = Pick<
-  LedgerRecord,
-  'id' | 'text' | 'status' | 'meeting_id' | 'meeting_title' | 'start_ms' | 'supersedes_id'
-> & { severity?: string | null; record?: LedgerRecord };
+type TableRow = LedgerRecord & { severity?: string | null };
+
+function quarterStart(now = new Date()): number {
+  return new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1).getTime();
+}
+
+/** Saved view predicate; unknown or absent views keep every row. */
+function inView(view: string | null, record: LedgerRecord, mine: string): boolean {
+  switch (view) {
+    case 'overdue':
+      return record.overdue;
+    case 'mine':
+      return mine !== '' && record.owner_id === mine;
+    case 'quarter':
+      return record.created_at !== null && Date.parse(record.created_at) >= quarterStart();
+    case 'closed':
+      return record.status === 'closed';
+    case 'open':
+      return record.status !== 'closed';
+    default:
+      return true;
+  }
+}
 
 function RecordDetails({ record }: { record: LedgerRecord }) {
   const { t } = useTranslation();
@@ -99,9 +114,16 @@ function RecordDetails({ record }: { record: LedgerRecord }) {
   );
 }
 
-function RegisterTable({ rows, kind }: { rows: TableRow[]; kind: KindFilterValue }) {
+function RegisterTable({
+  rows,
+  kind,
+  showSeverity,
+}: {
+  rows: TableRow[];
+  kind: KindFilterValue;
+  showSeverity: boolean;
+}) {
   const { t } = useTranslation();
-  const showSeverity = kind === 'risk' && rows.some((row) => !row.record);
   const th = 'px-3 py-2 text-left text-xs font-medium text-muted-foreground';
   return (
     <div className="mt-6 overflow-x-auto rounded-lg border border-border">
@@ -110,14 +132,15 @@ function RegisterTable({ rows, kind }: { rows: TableRow[]; kind: KindFilterValue
           <tr>
             {showSeverity && <th className={th}>{t('register.severity')}</th>}
             <th className={th}>{t(kind === 'all' ? 'register.kind' : `register.kinds.${kind}`)}</th>
+            <th className={th}>{t('register.owner')}</th>
             <th className={th}>{t('register.status')}</th>
             <th className={th}>{t('register.raisedIn')}</th>
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ record, ...row }) => (
+          {rows.map((row) => (
             <tr
-              key={`${record?.kind ?? kind}-${row.id}`}
+              key={`${row.kind}-${row.id}`}
               data-testid="register-row"
               className="border-t border-border align-top"
             >
@@ -132,12 +155,10 @@ function RegisterTable({ rows, kind }: { rows: TableRow[]; kind: KindFilterValue
                 </td>
               )}
               <td className="px-3 py-2.5">
-                {kind === 'all' && record && (
-                  <p className="text-xs text-muted-foreground">
-                    {t(`register.kinds.${record.kind}`)}
-                  </p>
+                {kind === 'all' && (
+                  <p className="text-xs text-muted-foreground">{t(`register.kinds.${row.kind}`)}</p>
                 )}
-                {record?.kind === 'decision' ? (
+                {row.kind === 'decision' ? (
                   <Link
                     to={`/decisions/${encodeURIComponent(row.id)}`}
                     className="font-medium text-link hover:underline"
@@ -152,7 +173,10 @@ function RegisterTable({ rows, kind }: { rows: TableRow[]; kind: KindFilterValue
                     {t('status.revisited')}
                   </span>
                 )}
-                {record && <RecordDetails record={record} />}
+                <RecordDetails record={row} />
+              </td>
+              <td className="px-3 py-2.5 text-xs" data-testid="register-owner">
+                {row.owner_name ?? <span className="text-muted-foreground">—</span>}
               </td>
               <td className="px-3 py-2.5">
                 <StatusChip value={row.status} />
@@ -200,7 +224,7 @@ function useToolbarFilters(kind: RegisterKind, statuses: string[]): ToolbarFilte
       },
     ];
   }
-  if (kind === 'risks') return [statusFilter];
+  if (kind === 'risks') return [];
   return [
     {
       param: 'kind',
@@ -216,6 +240,23 @@ function useToolbarFilters(kind: RegisterKind, statuses: string[]): ToolbarFilte
   ];
 }
 
+function useViewTabs(kind: RegisterKind, showMine: boolean): RegisterTab[] | null {
+  const { t } = useTranslation();
+  if (kind === 'quality') return null;
+  if (kind === 'risks') {
+    return [
+      { value: 'open', label: t('register.views.open') },
+      { value: 'closed', label: t('register.views.closed') },
+    ];
+  }
+  return [
+    { value: 'all', label: t('register.all') },
+    { value: 'overdue', label: t('register.views.overdue') },
+    ...(showMine ? [{ value: 'mine', label: t('register.views.mine') }] : []),
+    { value: 'quarter', label: t('register.views.quarter') },
+  ];
+}
+
 /** Cross-meeting list behind a dashboard counter. */
 export function Register({ kind }: { kind: RegisterKind }) {
   const { t } = useTranslation();
@@ -224,50 +265,60 @@ export function Register({ kind }: { kind: RegisterKind }) {
   const periodParam = Number(params.get('period_days'));
   const periodDays = Number.isFinite(periodParam) && periodParam > 0 ? periodParam : null;
   const isLedger = kind === 'decisions';
+  const isRisks = kind === 'risks';
   const kindFilter = KIND_OPTIONS.find((value) => value === params.get('kind')) ?? 'decision';
   const wantedStatuses = params.get('status')?.split(',').filter(Boolean) ?? [];
+  const [mine] = useMine();
+  const view = params.get('view') ?? (isRisks ? 'open' : null);
+  // Intelligence feeds quality cards and the risk severity (the ledger carries none).
   const org = useOrgIntelligence(periodDays, !isLedger);
   // Status is filtered here, not on the server, so the status menu lists every status present.
-  const ledger = useLedgerRegister(kindFilter, null, periodDays, isLedger);
-  const result = isLedger ? ledger : org;
+  const ledger = useLedgerRegister(
+    isRisks ? 'risk' : kindFilter,
+    null,
+    periodDays,
+    kind !== 'quality',
+  );
+  const result = isLedger
+    ? ledger
+    : isRisks
+      ? {
+          isLoading: ledger.isLoading || org.isLoading,
+          isError: ledger.isError,
+          retry: ledger.retry,
+        }
+      : org;
 
   const groups = org.intelligence
     .map(({ meeting, data }) => ({
       meeting,
-      rows: selectRows(kind, data, params).filter(({ item }) =>
+      rows: selectRows(data, params).filter(({ item }) =>
         matchesQuery(query, item.title, item.description, meeting.title),
       ),
     }))
     .filter((group) => group.rows.length > 0);
 
-  const riskRows: TableRow[] = groups.flatMap(({ meeting, rows }) =>
-    rows.map(({ item }) => ({
-      id: item.id,
-      text: item.title,
-      status: item.status ?? 'open',
-      meeting_id: meeting.id,
-      meeting_title: meeting.title,
-      start_ms: item.source_start_ms,
-      supersedes_id: item.supersedes_id ?? null,
-      severity: item.severity,
-    })),
+  const severityById = new Map(
+    org.intelligence.flatMap(({ data }) => data.risks.map((risk) => [risk.id, risk.severity])),
   );
   const ledgerRows: TableRow[] = ledger.records
     .filter((record) =>
       matchesQuery(query, record.text, record.meeting_title, record.counterparty, record.quote),
     )
-    .map((record) => ({ ...record, record }));
+    .map((record) => ({ ...record, severity: severityById.get(record.id) }));
 
-  const statusSource = isLedger ? ledgerRows : kind === 'risks' ? riskRows : [];
-  const statuses = uniqueStatuses(statusSource.map((row) => row.status));
+  const statuses = uniqueStatuses(isLedger ? ledgerRows.map((row) => row.status) : []);
   const byStatus = (row: TableRow) =>
     wantedStatuses.length === 0 || wantedStatuses.includes(row.status);
-  const tableRows = (isLedger ? ledgerRows : riskRows).filter(byStatus);
+  const tableRows = ledgerRows
+    .filter((row) => inView(view, row, mine))
+    .filter(isRisks ? () => true : byStatus);
   const total =
     kind === 'quality'
       ? groups.reduce((sum, group) => sum + group.rows.length, 0)
       : tableRows.length;
   const filters = useToolbarFilters(kind, statuses);
+  const tabs = useViewTabs(kind, mine !== '' || view === 'mine');
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6" data-testid={`register-${kind}`}>
@@ -286,6 +337,7 @@ export function Register({ kind }: { kind: RegisterKind }) {
         {periodDays ? t('register.period', { days: periodDays }) : t('register.allTime')}
       </p>
 
+      {tabs && <RegisterTabs tabs={tabs} label={t('register.views.label')} />}
       <RegisterToolbar filters={filters} count={result.isLoading ? 0 : total} />
 
       {result.isError && (
@@ -326,7 +378,11 @@ export function Register({ kind }: { kind: RegisterKind }) {
             </section>
           ))
         ) : (
-          <RegisterTable kind={isLedger ? kindFilter : 'risk'} rows={tableRows} />
+          <RegisterTable
+            kind={isLedger ? kindFilter : 'risk'}
+            rows={tableRows}
+            showSeverity={isRisks}
+          />
         ))
       )}
     </div>

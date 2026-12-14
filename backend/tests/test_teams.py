@@ -239,3 +239,18 @@ def test_only_an_admin_of_the_org_can_place_a_legal_hold(tenants) -> None:
     assert client.put(path, json=body, headers=headers[tenants["teammate"]]).status_code == 403
     assert client.put(path, json=body, headers=headers[tenants["owner"]]).json()["held"] is True
     assert client.delete(path, headers=headers[tenants["teammate"]]).status_code == 403
+
+
+def test_owner_renames_meeting_and_others_cannot(tenants) -> None:
+    client, headers = tenants["client"], tenants["headers"]
+    url = f"/api/meetings/{tenants['shared']}"
+
+    renamed = client.patch(url, json={"title": "  Board sync  "}, headers=headers[tenants["owner"]])
+    assert renamed.status_code == 200
+    assert renamed.json()["title"] == "Board sync"
+
+    assert client.patch(url, json={"title": "   "}, headers=headers[tenants["owner"]]).status_code == 422
+    assert client.patch(url, json={"title": "Taken"}, headers=headers[tenants["colleague"]]).status_code in (403, 404)
+    assert client.patch(url, json={"title": "Taken"}, headers=headers[tenants["outsider"]]).status_code == 404
+    both = client.patch(url, json={"title": "X", "visibility": "org"}, headers=headers[tenants["owner"]])
+    assert both.status_code == 501

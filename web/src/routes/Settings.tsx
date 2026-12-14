@@ -10,6 +10,7 @@ const SECTIONS = [
   { to: 'language', labelKey: 'settings.language' },
   { to: 'privacy', labelKey: 'settings.privacy' },
   { to: 'audit', labelKey: 'settings.audit' },
+  { to: 'integrations', labelKey: 'settings.integrations' },
 ] as const;
 
 /** Settings frame: section tabs above whichever settings page is open. */

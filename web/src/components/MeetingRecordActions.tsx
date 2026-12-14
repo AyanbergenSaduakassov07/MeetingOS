@@ -160,12 +160,9 @@ export function MeetingRecordActions({ meeting }: { meeting: MeetingDetail }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {(['rename', 'link', 'delete'] as const).map((item) => (
-            <DropdownMenuItem
-              key={item}
-              onSelect={() => setAction(item)}
-              className={item === 'delete' ? 'text-destructive' : undefined}
-            >
+          {/* shortcut: Delete is hidden until the API deletes under a retention policy (it returns 501). */}
+          {(['rename', 'link'] as const).map((item) => (
+            <DropdownMenuItem key={item} onSelect={() => setAction(item)}>
               {t(ACTIONS[item])}
             </DropdownMenuItem>
           ))}

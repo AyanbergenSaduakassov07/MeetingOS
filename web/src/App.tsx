@@ -1,9 +1,10 @@
-import { ChevronsRight } from 'lucide-react';
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Menu } from 'lucide-react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import { AuthGate } from './components/AuthGate';
+import { BottomTabs } from './components/BottomTabs';
 import { CommandPalette } from './components/CommandPalette';
 import { Sidebar } from './components/Sidebar';
 import { Toaster } from './components/ui/toaster';
@@ -11,6 +12,7 @@ import { AuditLog } from './routes/AuditLog';
 import { Commitments } from './routes/Commitments';
 import { Dashboard } from './routes/Dashboard';
 import { DecisionRecord } from './routes/DecisionRecord';
+import { IntegrationsSettings } from './routes/IntegrationsSettings';
 import { Library } from './routes/Library';
 import { LiveHost } from './routes/LiveHost';
 import { LiveViewer } from './routes/LiveViewer';
@@ -47,8 +49,26 @@ function readSidebarHidden(): boolean {
   } catch {
     // Storage blocked: fall through to the width default.
   }
-  // No saved choice: phones start with the sidebar hidden so content gets the width.
-  return window.matchMedia('(max-width: 767px)').matches;
+  return false;
+}
+
+type Layout = 'phone' | 'tablet' | 'desktop';
+
+function subscribeToLayout(callback: () => void) {
+  const queries = [
+    window.matchMedia('(max-width: 767px)'),
+    window.matchMedia('(max-width: 1023px)'),
+  ];
+  for (const query of queries) query.addEventListener('change', callback);
+  return () => {
+    for (const query of queries) query.removeEventListener('change', callback);
+  };
+}
+
+/** phone < 768 (bottom tabs, overlay menu), tablet 768-1023 (icon rail), desktop >= 1024. */
+function currentLayout(): Layout {
+  if (window.matchMedia('(max-width: 767px)').matches) return 'phone';
+  return window.matchMedia('(max-width: 1023px)').matches ? 'tablet' : 'desktop';
 }
 
 /** Sidebar visibility, remembered per browser; ⌘\ toggles it, ⌘K opens the palette. */
@@ -95,6 +115,37 @@ function Shell() {
   const { t } = useTranslation();
   const { sidebarHidden, setSidebarHidden, paletteOpen, setPaletteOpen } = useShellShortcuts();
   const online = useSyncExternalStore(subscribeToOnlineStatus, () => navigator.onLine);
+  const layout = useSyncExternalStore(subscribeToLayout, currentLayout);
+  const { pathname } = useLocation();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const inlineSidebar = layout === 'desktop' && !sidebarHidden;
+  const floatingButton = layout === 'phone' || (layout === 'desktop' && sidebarHidden);
+  const overlayOpen = menuOpen && layout !== 'desktop';
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the trigger, not a value read here.
+  useEffect(() => setMenuOpen(false), [pathname, layout]);
+
+  useEffect(() => {
+    if (!overlayOpen) return;
+    const origin = opener.current;
+    overlayRef.current?.querySelector<HTMLElement>('a, button')?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setMenuOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      origin?.focus();
+    };
+  }, [overlayOpen]);
+
+  const openMenu = () => {
+    opener.current = document.activeElement as HTMLElement | null;
+    if (layout === 'desktop') setSidebarHidden(false);
+    else setMenuOpen(true);
+  };
 
   return (
     <AuthGate>
@@ -106,19 +157,49 @@ function Shell() {
           {t('nav.skipToContent')}
         </a>
 
-        {sidebarHidden ? (
+        {inlineSidebar && (
+          <Sidebar onHide={() => setSidebarHidden(true)} onSearch={() => setPaletteOpen(true)} />
+        )}
+        {layout === 'tablet' && (
+          <Sidebar mode="rail" onHide={openMenu} onSearch={() => setPaletteOpen(true)} />
+        )}
+        {floatingButton && (
           <button
             type="button"
-            onClick={() => setSidebarHidden(false)}
-            aria-label={t('nav.showSidebar')}
-            title={t('nav.showSidebar')}
+            onClick={openMenu}
+            aria-label={t('nav.menu')}
             data-testid="show-sidebar"
-            className="fixed left-3 top-3 z-40 flex size-8 items-center justify-center rounded-md border border-border bg-card text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="fixed left-3 top-3 z-40 flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <ChevronsRight aria-hidden="true" className="size-4" />
+            <Menu aria-hidden="true" className="size-4" />
+            {t('nav.menu')}
           </button>
-        ) : (
-          <Sidebar onHide={() => setSidebarHidden(true)} onSearch={() => setPaletteOpen(true)} />
+        )}
+        {overlayOpen && (
+          <div
+            ref={overlayRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('nav.menu')}
+            className="fixed inset-0 z-50 flex"
+            data-testid="sidebar-overlay"
+          >
+            <Sidebar
+              mode="overlay"
+              onHide={() => setMenuOpen(false)}
+              onSearch={() => {
+                setMenuOpen(false);
+                setPaletteOpen(true);
+              }}
+            />
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={t('nav.closeMenu')}
+              onClick={() => setMenuOpen(false)}
+              className="flex-1 bg-foreground/40"
+            />
+          </div>
         )}
 
         <div className="flex min-w-0 flex-1 flex-col">
@@ -129,7 +210,7 @@ function Shell() {
             className={cn(
               !online &&
                 'flex min-h-12 shrink-0 items-center bg-warn-tint px-4 py-3 text-sm text-warn',
-              !online && sidebarHidden && 'pl-14',
+              !online && floatingButton && 'pl-28',
             )}
           >
             {!online && t('offline.message')}
@@ -138,10 +219,12 @@ function Shell() {
           <main
             id="main"
             tabIndex={-1}
+            {...(overlayOpen ? ({ inert: '' } as Record<string, string>) : {})}
             // The offline banner already clears the floating show-sidebar button.
             className={cn(
               'min-h-0 flex-1 overflow-y-auto',
-              sidebarHidden && online && 'max-md:pt-12',
+              floatingButton && online && 'pt-12',
+              layout === 'phone' && 'pb-16',
             )}
           >
             <Routes>
@@ -160,6 +243,7 @@ function Shell() {
                 <Route path="language" element={<LanguageSettings />} />
                 <Route path="privacy" element={<PrivacySettings />} />
                 <Route path="audit" element={<AuditLog />} />
+                <Route path="integrations" element={<IntegrationsSettings />} />
               </Route>
               <Route path="/copilot" element={<OrgCopilot />} />
               <Route path="/brief" element={<PrepareBrief />} />
@@ -168,13 +252,14 @@ function Shell() {
               <Route path="/meetings" element={<MeetingsList />} />
               <Route
                 path="/meetings/:meetingId"
-                element={<MeetingDetail showOutline={!sidebarHidden} />}
+                element={<MeetingDetail showOutline={inlineSidebar} />}
               />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Routes>
           </main>
         </div>
 
+        {layout === 'phone' && <BottomTabs />}
         <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} />
         <Toaster />
       </div>

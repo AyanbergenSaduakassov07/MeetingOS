@@ -173,3 +173,11 @@ def update_visibility(db: Session, actor: OrgUser, meeting_id: str, visibility: 
     meeting.visibility = visibility.value
     db.commit()
     return meeting
+
+
+def rename_meeting(db: Session, actor: OrgUser, meeting_id: str, title: str) -> m.Meeting:
+    meeting = require_record(db, m.Meeting, meeting_id)
+    require_owner(actor, meeting.created_by_id)
+    meeting.title = title
+    db.commit()
+    return meeting

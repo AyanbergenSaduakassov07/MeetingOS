@@ -1,10 +1,10 @@
 import { useMutation } from '@tanstack/react-query';
-import { AlertTriangle, ArrowUp, FileText, Info, Mic, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { AlertTriangle, ArrowUp, FileText, Info, Mic, Play, Sparkles } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { AssistantRow, RichText, Thinking } from '@/components/CopilotPanel';
-import { languageName } from '@/i18n';
+import { languageName, SUPPORTED_LANGUAGES } from '@/i18n';
 import { api, type OrgAskResponse } from '@/lib/api';
 import { formatTimestamp } from '@/lib/playback';
 
@@ -20,6 +20,12 @@ export function OrgCopilot() {
   const { t, i18n } = useTranslation();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
+  const [answerLang, setAnswerLang] = useState(() =>
+    SUPPORTED_LANGUAGES.some((l) => l.code === i18n.language) ? i18n.language : 'en',
+  );
+  const [params, setParams] = useSearchParams();
+  const prefill = params.get('q')?.trim().slice(0, 1000) ?? '';
+  const autoAsked = useRef('');
 
   const patchTurn = (id: string, patch: Partial<Turn>) =>
     setTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, ...patch } : turn)));
@@ -27,20 +33,29 @@ export function OrgCopilot() {
   const ask = useMutation({
     mutationFn: ({ question }: { id: string; question: string }) =>
       // The backend wants a plain English language name, not a code.
-      api.askOrg(question, languageName(i18n.language, 'en')),
+      api.askOrg(question, languageName(answerLang, 'en')),
     onSuccess: (response, { id }) => patchTurn(id, { response }),
     onError: (error, { id }) =>
       patchTurn(id, { error: error instanceof Error ? error.message : t('copilot.error') }),
   });
 
-  const submit = () => {
-    const question = draft.trim();
+  const send = (question: string) => {
     if (!question || ask.isPending) return;
     const id = `turn-${Date.now()}`;
     setTurns((current) => [...current, { id, question }]);
     setDraft('');
     ask.mutate({ id, question });
   };
+  const submit = () => send(draft.trim());
+
+  // ?q= (from the ⌘K palette) asks once, then leaves the URL so a reload or Back does not ask again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs per new prefill, guarded by the ref.
+  useEffect(() => {
+    if (!prefill || autoAsked.current === prefill) return;
+    autoAsked.current = prefill;
+    send(prefill);
+    setParams({}, { replace: true });
+  }, [prefill]);
 
   return (
     <div className="mx-auto flex h-full max-w-3xl flex-col px-6 pb-4" data-testid="org-copilot">
@@ -77,6 +92,22 @@ export function OrgCopilot() {
         )}
       </div>
 
+      <div className="mb-2 flex items-center justify-end gap-2 text-xs text-muted-foreground">
+        <label htmlFor="org-copilot-language">{t('orgCopilot.answerLanguage')}</label>
+        <select
+          id="org-copilot-language"
+          data-testid="org-copilot-language"
+          value={answerLang}
+          onChange={(event) => setAnswerLang(event.target.value)}
+          className="h-7 rounded-md border border-border bg-card px-2 text-xs text-foreground"
+        >
+          {SUPPORTED_LANGUAGES.map(({ code, name }) => (
+            <option key={code} value={code}>
+              {name}
+            </option>
+          ))}
+        </select>
+      </div>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -177,11 +208,23 @@ function OrgAnswer({ response }: { response: OrgAskResponse }) {
                     {citation.source_title ?? t('orgCopilot.untitled')}
                   </span>
                 )}
-                {citation.start_ms !== null && (
-                  <span className="font-mono tabular-nums text-muted-foreground">
-                    {formatTimestamp(citation.start_ms)}
-                  </span>
-                )}
+                {citation.start_ms !== null &&
+                  (citation.source_kind === 'meeting' && citation.source_id ? (
+                    <Link
+                      to={`/meetings/${citation.source_id}#t=${Math.floor(citation.start_ms / 1000)}`}
+                      aria-label={t('orgCopilot.playAt', {
+                        time: formatTimestamp(citation.start_ms),
+                      })}
+                      className="flex items-center gap-1 font-mono tabular-nums text-link hover:underline"
+                    >
+                      <Play aria-hidden="true" className="size-3" />
+                      {formatTimestamp(citation.start_ms)}
+                    </Link>
+                  ) : (
+                    <span className="font-mono tabular-nums text-muted-foreground">
+                      {formatTimestamp(citation.start_ms)}
+                    </span>
+                  ))}
               </div>
               <p className="mt-1 line-clamp-3 text-muted-foreground">{citation.text}</p>
             </li>

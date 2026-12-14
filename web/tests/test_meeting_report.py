@@ -18,6 +18,7 @@ Two flows are covered, deliberately against different meetings:
 
 from __future__ import annotations
 
+import os
 import struct
 import sys
 import wave
@@ -25,7 +26,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-BASE = "http://127.0.0.1:5173"
+BASE = os.environ.get("SAIDKEEP_TEST_URL", "http://127.0.0.1:5173")
 SHOTS = Path(__file__).parent / "screenshots"
 FIXTURE = Path(__file__).parent / "fixtures" / "upload-sample.wav"
 
@@ -105,16 +106,9 @@ def test_upload_returns_processing(page) -> None:
         f"expected 'processing', got {body['status']!r}"
     )
 
-    page.wait_for_url("**/meetings/**", timeout=15_000)
-    print(f"  ✓ upload → 202 {body['status']!r}, redirected to the meeting")
-
-    # Whatever it settles into, the reader must be told — never a blank page.
-    settled = page.locator(
-        '[data-testid="state-processing"], [data-testid="state-failed"]'
-    )
-    expect(settled.first).to_be_visible(timeout=15_000)
-    which = settled.first.get_attribute("data-testid")
-    print(f"  ✓ settled state rendered: {which}")
+    # The list stays put and opens the meeting from a toast; test_meetings_upload covers that flow.
+    expect(page).to_have_url(f"{BASE}/meetings")
+    print(f"  ✓ upload → 202 {body['status']!r}, stayed on the meetings list")
 
 
 def test_processing_state_card(page) -> None:

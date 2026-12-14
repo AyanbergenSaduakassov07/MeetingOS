@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, AlertTriangle, ChevronRight, MessageSquare, PanelRight } from 'lucide-react';
-import { type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { CitationTime } from '@/components/CitationTime';
@@ -92,15 +92,26 @@ const ITEMS = [
   ['risks', 'risk', 'risks'],
 ] as const;
 
+// Backend statuses map onto four steps; there is no "verifying" status to show.
+const PIPELINE_STEPS = ['uploaded', 'transcribing', 'extracting', 'ready'] as const;
+const STEP_FOR_STATUS: Record<string, (typeof PIPELINE_STEPS)[number]> = {
+  queued: 'uploaded',
+  processing: 'transcribing',
+  failed: 'transcribing',
+  analyzing: 'extracting',
+  completed: 'ready',
+};
+
 function PipelineSteps({ status }: { status: string }) {
   const { t } = useTranslation();
-  const active = status === 'failed' ? 'processing' : status;
+  const active = STEP_FOR_STATUS[status] ?? 'uploaded';
 
   return (
     <ol className="flex flex-wrap justify-center gap-2" aria-label={t('record.pipeline')}>
-      {(['queued', 'processing', 'analyzing'] as const).map((step) => (
+      {PIPELINE_STEPS.map((step) => (
         <li
           key={step}
+          data-testid="pipeline-step"
           aria-current={step === active ? 'step' : undefined}
           className={cn(
             'rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground',
@@ -571,6 +582,17 @@ export function MeetingDetail({ showOutline }: { showOutline: boolean }) {
         : false,
     retry: (count, error) => !isNotFound(error) && count < 3,
   });
+  // Deep link: #t=<seconds> or ?t=<seconds> seeks the player; PlayerBar applies it once audio is ready.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when navigating to another meeting.
+  useEffect(() => {
+    const raw =
+      new URLSearchParams(window.location.hash.slice(1)).get('t') ??
+      new URLSearchParams(window.location.search).get('t');
+    const seconds = Number(raw);
+    if (raw && Number.isFinite(seconds) && seconds >= 0)
+      usePlayback.getState().seek(seconds * 1000);
+    else usePlayback.setState({ seekMs: null });
+  }, [meetingId]);
   const status = meeting.data?.status;
   const settled = status === 'completed' || status === 'analyzing';
   const intelligence = useQuery({
