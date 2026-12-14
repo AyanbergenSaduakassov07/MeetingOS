@@ -221,7 +221,20 @@
     "actionUnavailable": "Это действие недоступно на сервере.",
     "actionFailed": "Не удалось выполнить действие. Попробуйте снова.",
     "resolutions": "Постановления",
-    "deferred": "Отложенные вопросы"
+    "deferred": "Отложенные вопросы",
+    "exportMinutes": "Экспорт протокола",
+    "share": "Поделиться",
+    "linkCopied": "Ссылка на встречу скопирована",
+    "linkCopyFailed": "Не удалось скопировать ссылку.",
+    "processed": "Обработано",
+    "status": "Статус",
+    "approval": "Утверждение: {{status}}",
+    "source": "Источник",
+    "searchTranscript": "Поиск по стенограмме",
+    "speakerCount_one": "{{count}} спикер",
+    "speakerCount_few": "{{count}} спикера",
+    "speakerCount_many": "{{count}} спикеров",
+    "speakerCount_other": "{{count}} спикера"
   },
   "intelligence": {
     "decisions": "Решения",

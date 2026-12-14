@@ -256,7 +256,7 @@ def test_record_pane_remembers_visibility(page) -> None:
 
     pane = page.get_by_test_id("record-pane")
     expect(pane).to_be_visible()
-    assert pane.bounding_box()["width"] == 280
+    assert pane.bounding_box()["width"] == 360
 
     page.get_by_test_id("open-ask").click()
     input_box = page.get_by_test_id("copilot-input")

@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { ApiError, api, type MeetingDetail } from '@/lib/api';
+import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
 import {
@@ -14,6 +15,10 @@ import {
 } from './ui/dropdown-menu';
 import { Input } from './ui/input';
 import { toast } from './ui/use-toast';
+
+/** Liquid-glass surface for floating chrome only (bars, menus, capsules), never content. */
+export const GLASS =
+  'border border-white/50 dark:border-white/10 bg-background/70 shadow-sm shadow-foreground/5 ring-1 ring-foreground/5 backdrop-blur-xl backdrop-saturate-150 supports-[not(backdrop-filter:blur(1px))]:bg-background';
 
 const ACTIONS = {
   rename: 'record.rename',
@@ -151,15 +156,15 @@ export function MeetingRecordActions({ meeting }: { meeting: MeetingDetail }) {
           <Button
             ref={trigger}
             type="button"
-            variant="outline"
+            variant="ghost"
             size="icon"
-            className="size-9 rounded-md"
+            className={cn('size-11 hover:bg-background/90', GLASS)}
             aria-label={t('record.more')}
           >
             <MoreHorizontal aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent align="end" className={cn('rounded-2xl p-1.5 shadow-lg', GLASS)}>
           {/* shortcut: Delete is hidden until the API deletes under a retention policy (it returns 501). */}
           {(['rename', 'link'] as const).map((item) => (
             <DropdownMenuItem key={item} onSelect={() => setAction(item)}>

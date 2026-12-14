@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { api, type TranscriptSegment } from '@/lib/api';
@@ -183,40 +183,56 @@ function RecordTranscript({
       className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain p-2"
       data-testid="transcript-list"
     >
-      {segments.map((segment) => (
-        <li
-          key={segment.id}
-          ref={segment.id === activeId ? current : undefined}
-          aria-current={segment.id === activeId ? 'true' : undefined}
-          className={cn(
-            'rounded-md px-2 pb-2 text-sm leading-relaxed',
-            segment.id === activeId ? 'bg-accent' : 'hover:bg-muted',
-          )}
-        >
-          <CitationTime ms={segment.start_ms} className="-ml-2 min-h-9" />
-          <p className="wrap-anywhere">
-            {onRename && segment.speaker_id && segment.speaker_label ? (
-              <button
-                type="button"
-                aria-label={t('record.renameSpeaker', { name: segment.speaker_label })}
-                className="mr-1.5 rounded-sm font-semibold hover:underline focus-visible:outline-2"
-                onClick={() => {
-                  if (segment.speaker_id && segment.speaker_label) {
-                    onRename({ id: segment.speaker_id, label: segment.speaker_label });
-                  }
-                }}
-              >
-                {segment.speaker_label}:
-              </button>
-            ) : (
-              segment.speaker_label && (
-                <span className="mr-1.5 font-semibold">{segment.speaker_label}:</span>
-              )
+      {segments.map((segment) => {
+        const isActive = segment.id === activeId;
+        return (
+          <li
+            key={segment.id}
+            ref={isActive ? current : undefined}
+            aria-current={isActive ? 'true' : undefined}
+            className={cn(
+              'rounded-xl px-3 pb-2.5 text-sm leading-relaxed transition-colors duration-200 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none',
+              isActive ? 'bg-link/10' : 'hover:bg-card/70',
             )}
-            {segment.text}
-          </p>
-        </li>
-      ))}
+          >
+            <div
+              className={cn(
+                'flex items-center text-xs text-muted-foreground',
+                isActive && 'text-link',
+              )}
+            >
+              <CitationTime
+                ms={segment.start_ms}
+                className={cn('-ml-2 min-h-9', isActive && 'text-link')}
+              />
+              {segment.speaker_label && (
+                <>
+                  <span aria-hidden="true" className="pr-1.5">
+                    ·
+                  </span>
+                  {onRename && segment.speaker_id ? (
+                    <button
+                      type="button"
+                      aria-label={t('record.renameSpeaker', { name: segment.speaker_label })}
+                      className="truncate rounded-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                      onClick={() => {
+                        if (segment.speaker_id && segment.speaker_label) {
+                          onRename({ id: segment.speaker_id, label: segment.speaker_label });
+                        }
+                      }}
+                    >
+                      {segment.speaker_label}
+                    </button>
+                  ) : (
+                    <span className="truncate font-medium">{segment.speaker_label}</span>
+                  )}
+                </>
+              )}
+            </div>
+            <p className="wrap-anywhere text-foreground/90">{segment.text}</p>
+          </li>
+        );
+      })}
       {segments.length === 0 && (
         <li className="px-2 py-3 text-sm text-muted-foreground">{t('record.transcriptEmpty')}</li>
       )}
@@ -260,7 +276,7 @@ function PaneResizeHandle({
         event.preventDefault();
         resize(width + (event.key === 'ArrowLeft' ? 16 : -16));
       }}
-      className="absolute inset-y-0 -left-1 hidden w-2 cursor-col-resize touch-none hover:bg-accent focus-visible:bg-accent focus-visible:outline-none lg:block"
+      className="absolute inset-y-0 left-0 z-10 hidden w-1.5 cursor-col-resize touch-none hover:bg-accent focus-visible:bg-accent focus-visible:outline-none lg:block"
     />
   );
 }
@@ -281,7 +297,16 @@ export function MeetingRecordPane({
   onHide: () => void;
 }) {
   const { t } = useTranslation();
-  const [width, setWidth] = useState(280);
+  const [width, setWidth] = useState(360);
+  const [query, setQuery] = useState<string | null>(null);
+  const needle = query?.trim().toLowerCase() ?? '';
+  const shown = needle
+    ? segments.filter(
+        (segment) =>
+          segment.text.toLowerCase().includes(needle) ||
+          segment.speaker_label?.toLowerCase().includes(needle),
+      )
+    : segments;
   const [speaker, setSpeaker] = useState<{ id: string; label: string } | null>(null);
   const showsTranscript = pane.mode === 'transcript';
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -299,13 +324,15 @@ export function MeetingRecordPane({
       aria-label={t('record.pane')}
       style={{ '--record-pane-width': `${width}px` } as CSSProperties}
       className={cn(
-        'absolute inset-y-0 right-0 z-20 w-(--record-pane-width) max-w-full shrink-0 flex-col border-l border-border bg-card lg:relative',
+        'absolute inset-y-0 right-0 z-20 w-(--record-pane-width) max-w-full shrink-0 flex-col border-l border-border bg-card',
+        // Wide screens: a card in the record's right column that stays in view while the record scrolls.
+        'lg:sticky lg:top-36 lg:z-0 lg:h-[calc(100dvh-16rem)] lg:min-h-72 lg:self-start lg:overflow-hidden lg:rounded-[20px] lg:border lg:border-border/70 lg:bg-muted/50',
         !showsTranscript && 'max-lg:w-full max-lg:border-l-0',
         pane.isHidden ? 'hidden' : 'flex',
       )}
     >
       <PaneResizeHandle width={width} onResize={setWidth} />
-      <header className="flex shrink-0 items-center gap-1 border-b border-border p-2">
+      <header className="flex shrink-0 items-center gap-1 border-b border-border/70 px-3 py-2">
         {(['transcript', 'ask'] as const).map((mode) => (
           <Button
             key={mode}
@@ -314,17 +341,32 @@ export function MeetingRecordPane({
             variant="ghost"
             aria-pressed={pane.mode === mode}
             onClick={() => pane.setMode(mode)}
-            className="flex-1 rounded-md aria-pressed:bg-accent aria-pressed:text-accent-foreground"
+            className="rounded-md px-2.5 font-medium text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
           >
             {t(mode === 'transcript' ? 'tabs.transcript' : 'record.ask')}
           </Button>
         ))}
+        <span className="flex-1" />
+        {showsTranscript && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-9 rounded-md text-muted-foreground"
+            aria-label={t('record.searchTranscript')}
+            aria-expanded={query !== null}
+            aria-controls="transcript-search"
+            onClick={() => setQuery((value) => (value === null ? '' : null))}
+          >
+            <Search aria-hidden="true" />
+          </Button>
+        )}
         <Button
           ref={closeButton}
           type="button"
           variant="ghost"
           size="icon"
-          className="size-9 rounded-md"
+          className="size-9 rounded-md text-muted-foreground"
           data-testid="hide-record-pane"
           aria-label={t('record.hidePane')}
           title={`${t('record.hidePane')} (T)`}
@@ -334,9 +376,26 @@ export function MeetingRecordPane({
           <X aria-hidden="true" />
         </Button>
       </header>
+      {showsTranscript && query !== null && (
+        <div className="shrink-0 px-3 pt-3">
+          <Input
+            id="transcript-search"
+            type="search"
+            autoFocus
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setQuery(null);
+            }}
+            placeholder={t('record.searchTranscript')}
+            aria-label={t('record.searchTranscript')}
+            className="h-9 bg-card"
+          />
+        </div>
+      )}
       {showsTranscript && (
         <RecordTranscript
-          segments={segments}
+          segments={shown}
           isVisible={!pane.isHidden}
           onRename={canRename ? setSpeaker : undefined}
         />

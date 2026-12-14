@@ -221,7 +221,18 @@
     "actionUnavailable": "This action is unavailable on this server.",
     "actionFailed": "Could not complete this action. Try again.",
     "resolutions": "Resolutions",
-    "deferred": "Deferred"
+    "deferred": "Deferred",
+    "exportMinutes": "Export minutes",
+    "share": "Share",
+    "linkCopied": "Link to this meeting copied",
+    "linkCopyFailed": "Could not copy the link.",
+    "processed": "Processed",
+    "status": "Status",
+    "approval": "Approval: {{status}}",
+    "source": "Source",
+    "searchTranscript": "Search transcript",
+    "speakerCount_one": "{{count}} speaker",
+    "speakerCount_other": "{{count}} speakers"
   },
   "intelligence": {
     "decisions": "Decisions",
