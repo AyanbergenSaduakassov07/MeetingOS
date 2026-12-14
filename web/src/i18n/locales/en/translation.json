@@ -341,8 +341,10 @@
     "keyLabel": "API key",
     "signIn": "Sign in",
     "signOut": "Sign out",
-    "wrongKey": "That key is not correct.",
-    "unreachable": "Could not reach the server. Try again."
+    "wrongKey": "That key doesn't match this workspace. Ask your administrator for the current key.",
+    "unreachable": "Could not reach the server. Try again.",
+    "showKey": "Show key",
+    "hideKey": "Hide key"
   },
   "consent": {
     "title": "Recording consent",
@@ -490,7 +492,8 @@
     "allLanguages": "All languages",
     "noMatch": "No language matches “{{query}}”.",
     "current": "Current",
-    "audit": "Access log"
+    "audit": "Access log",
+    "integrations": "Integrations"
   },
   "palette": {
     "title": "Go to",
@@ -661,5 +664,15 @@
       "assumption": "Assumption",
       "open_question": "Open question"
     }
+  },
+  "integrations": {
+    "title": "Connect an AI client",
+    "help": "Saidkeep exposes a read-only MCP endpoint. Connected tools can read meetings and commitments and ask questions about them; they cannot change anything.",
+    "endpoint": "MCP endpoint",
+    "config": "Client configuration",
+    "keyNote": "Replace YOUR_API_KEY with your workspace key. The key is not shown here.",
+    "copy": "Copy configuration",
+    "copied": "Configuration copied",
+    "copyFailed": "Could not copy. Select the text and copy it manually."
   }
 }
