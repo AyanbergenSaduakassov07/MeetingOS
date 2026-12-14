@@ -22,8 +22,18 @@ import logging
 import uuid
 
 from sqlalchemy import inspect, text
+from sqlalchemy.orm import Session
 
-from .models import Base, DocumentChunk, Evidence, EvidenceCitation, MeetingDocument, ProviderCall
+from .models import (
+    Base,
+    DocumentChunk,
+    Evidence,
+    EvidenceCitation,
+    MeetingDocument,
+    ProviderCall,
+    RecordEvent,
+    chain_hash,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,6 +71,31 @@ def run_migrations(engine) -> None:
         "owner_speaker_id VARCHAR REFERENCES speakers(id) ON DELETE SET NULL",
     )
     _migrate_legal_hold(engine, inspector, tables)
+    _migrate_record_event_chain(engine, inspector, tables)
+
+
+def _migrate_record_event_chain(engine, inspector, tables: set[str]) -> None:
+    """Add ``seq``/``hash`` to ``record_events`` and chain the rows written before them."""
+    if "record_events" not in tables:
+        return
+    _ensure_column(engine, inspector, tables, "record_events", "seq", "seq INTEGER")
+    _ensure_column(engine, inspector, tables, "record_events", "hash", "hash VARCHAR(64)")
+    with Session(engine) as db:
+        unchained = (
+            db.query(RecordEvent.record_kind, RecordEvent.record_id).filter(RecordEvent.hash.is_(None)).distinct()
+        )
+        for kind, record_id in unchained.all():
+            events = (
+                db.query(RecordEvent)
+                .filter(RecordEvent.record_kind == kind, RecordEvent.record_id == record_id)
+                .order_by(RecordEvent.occurred_at, RecordEvent.id)
+                .all()
+            )
+            prev = None
+            for seq, event in enumerate(events):
+                event.seq = seq
+                event.hash = prev = chain_hash(event, prev)
+        db.commit()
 
 
 def _migrate_legal_hold(engine, inspector, tables: set[str]) -> None:

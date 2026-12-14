@@ -127,6 +127,36 @@ async def record_events(
     return [EventOut.model_validate(event, from_attributes=True) for event in events]
 
 
+class ChainEventOut(EventOut):
+    seq: int | None = None
+    hash: str | None = None
+
+
+class ChainOut(BaseModel):
+    """Evidence certificate for one record: its full history and whether the hash chain holds."""
+
+    record_kind: str
+    record_id: str
+    valid: bool
+    broken_at: int | None = None
+    algorithm: str = "sha256"
+    events: list[ChainEventOut]
+
+
+@router.get("/{kind}/{record_id}/verify", response_model=ChainOut)
+async def verify_record(
+    kind: str, record_id: str, org_id: str | None = Query(None), db: Session = Depends(get_db)
+) -> ChainOut:
+    check = _call(ledger.verify_history, db, _org_id(db, org_id), kind, record_id)
+    return ChainOut(
+        record_kind=kind,
+        record_id=record_id,
+        valid=check.valid,
+        broken_at=check.broken_at,
+        events=[ChainEventOut.model_validate(e, from_attributes=True) for e in check.events],
+    )
+
+
 @router.post("/{kind}/{record_id}/status", response_model=RecordOut)
 async def change_status(
     kind: str, record_id: str, body: StatusIn, org_id: str | None = Query(None), db: Session = Depends(get_db)

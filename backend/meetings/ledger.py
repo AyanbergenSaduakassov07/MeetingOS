@@ -10,6 +10,7 @@ table. Every status change goes through ``update_status`` and leaves a
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -35,6 +36,7 @@ from ..database import (
     RiskStatus,
     TranscriptSegment,
     User,
+    chain_hash,
 )
 
 logger = logging.getLogger(__name__)
@@ -247,7 +249,7 @@ def record_history(db: Session, org_id: str, kind: str, record_id: str) -> list[
     return (
         db.query(RecordEvent)
         .filter(RecordEvent.org_id == org_id, RecordEvent.record_kind == kind, RecordEvent.record_id == record_id)
-        .order_by(RecordEvent.occurred_at)
+        .order_by(RecordEvent.seq, RecordEvent.occurred_at)
         .all()
     )
 
@@ -290,9 +292,46 @@ def purge_meeting_records(db: Session, meeting_id: str) -> int:
 
 
 def _log(db: Session, org_id: str, kind: str, record_id: str, **fields) -> RecordEvent:
-    event = RecordEvent(org_id=org_id, record_kind=kind, record_id=record_id, **fields)
+    """Append an event, chained to the record's previous event by hash."""
+    last = (
+        db.query(RecordEvent)
+        .filter(RecordEvent.record_kind == kind, RecordEvent.record_id == record_id)
+        .order_by(RecordEvent.seq.desc())
+        .first()
+    )
+    fields.setdefault("occurred_at", datetime.now(UTC))
+    event = RecordEvent(
+        id=str(uuid.uuid4()),
+        org_id=org_id,
+        record_kind=kind,
+        record_id=record_id,
+        seq=(last.seq + 1 if last else 0),
+        **fields,
+    )
+    event.hash = chain_hash(event, last.hash if last else None)
     db.add(event)
     return event
+
+
+@dataclass(frozen=True)
+class ChainCheck:
+    valid: bool
+    events: list[RecordEvent]
+    broken_at: int | None = None  # seq of the first event that fails
+
+
+def verify_history(db: Session, org_id: str, kind: str, record_id: str) -> ChainCheck:
+    """Recompute the record's hash chain. An edited, inserted or deleted event breaks it.
+
+    shortcut: deleting the newest events is not detectable without an external anchor; add one with prompt 09 (ЭЦП).
+    """
+    events = sorted(record_history(db, org_id, kind, record_id), key=lambda e: e.seq if e.seq is not None else -1)
+    prev = None
+    for expected_seq, event in enumerate(events):
+        if event.seq != expected_seq or event.hash != chain_hash(event, prev):
+            return ChainCheck(False, events, expected_seq)
+        prev = event.hash
+    return ChainCheck(True, events)
 
 
 def update_status(

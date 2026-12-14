@@ -47,6 +47,7 @@ from .models import (
     UserRole,
     VerificationStatus,
     Visibility,
+    chain_hash,
 )
 from .session import ensure_default_org, get_db, init_db, new_session
 
@@ -90,6 +91,7 @@ __all__ = [
     "LedgerNoteStatus",
     "NOTE_KINDS",
     "RecordEvent",
+    "chain_hash",
     "RecordKind",
     "Risk",
     "Commitment",

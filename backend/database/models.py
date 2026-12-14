@@ -26,6 +26,8 @@ Conventions (carried over from the previous schema)
 from __future__ import annotations
 
 import enum
+import hashlib
+import json
 import uuid
 from datetime import UTC, datetime
 
@@ -826,6 +828,31 @@ class RecordEvent(Base):
     reason = Column(Text, nullable=True)
     segment_id = Column(String, ForeignKey("transcript_segments.id"), nullable=True)
     occurred_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    # Tamper evidence: rows of one record form a hash chain (see ``chain_hash``).
+    seq = Column(Integer, nullable=True)
+    hash = Column(String(64), nullable=True)
+
+
+def chain_hash(event: RecordEvent, prev_hash: str | None) -> str:
+    """SHA-256 over an event's content and the previous event's hash in the same record's history."""
+    occurred = event.occurred_at
+    if occurred.tzinfo is not None:  # SQLite hands back naive UTC; hash the same form either way
+        occurred = occurred.astimezone(UTC).replace(tzinfo=None)
+    content = {
+        "id": event.id,
+        "org_id": event.org_id,
+        "record_kind": event.record_kind,
+        "record_id": event.record_id,
+        "actor_id": event.actor_id,
+        "from_status": event.from_status,
+        "to_status": event.to_status,
+        "reason": event.reason,
+        "segment_id": event.segment_id,
+        "occurred_at": occurred.isoformat(timespec="microseconds"),
+        "seq": event.seq,
+        "prev": prev_hash,
+    }
+    return hashlib.sha256(json.dumps(content, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 # ── Configuration, context, and quality ───────────────────────────────────

@@ -332,3 +332,71 @@ def test_retention_purge_removes_notes_and_history(data_dir, db):
     assert report.meetings == 1
     assert db.query(LedgerNote).count() == 0
     assert db.query(RecordEvent).count() == 0
+
+
+# -- evidence chain (prompt 13) --------------------------------------------
+
+
+def _item_with_history(db, org):
+    item = ActionItem(org_id=org.id, kind="poruchenie", title="Справка")
+    db.add(item)
+    db.commit()
+    for status in ("in_progress", "blocked", "in_progress", "done"):
+        ledger.update_status(db, org.id, "poruchenie", item.id, status)
+    db.commit()
+    return item
+
+
+def test_history_forms_a_valid_hash_chain(db, org):
+    item = _item_with_history(db, org)
+
+    check = ledger.verify_history(db, org.id, "poruchenie", item.id)
+
+    assert check.valid and check.broken_at is None
+    assert [e.seq for e in check.events] == [0, 1, 2, 3]
+    assert len({e.hash for e in check.events}) == 4
+
+
+def test_editing_an_event_breaks_the_chain(db, org):
+    item = _item_with_history(db, org)
+    db.execute(text("UPDATE record_events SET reason = 'backdated' WHERE seq = 1"))
+    db.commit()
+
+    check = ledger.verify_history(db, org.id, "poruchenie", item.id)
+
+    assert (check.valid, check.broken_at) == (False, 1)
+
+
+def test_deleting_an_event_breaks_the_chain(db, org):
+    item = _item_with_history(db, org)
+    db.execute(text("DELETE FROM record_events WHERE seq = 2"))
+    db.commit()
+
+    assert ledger.verify_history(db, org.id, "poruchenie", item.id).broken_at == 2
+
+
+def test_verify_endpoint_returns_the_certificate(data_dir, db, org):
+    from fastapi.testclient import TestClient
+
+    from backend.app import create_app
+
+    item = _item_with_history(db, org)
+    with TestClient(create_app()) as client:
+        cert = client.get(f"/api/ledger/poruchenie/{item.id}/verify").json()
+        missing = client.get("/api/ledger/poruchenie/nope/verify")
+
+    assert cert["valid"] is True and cert["algorithm"] == "sha256"
+    assert [e["to_status"] for e in cert["events"]] == ["in_progress", "blocked", "in_progress", "done"]
+    assert all(len(e["hash"]) == 64 for e in cert["events"])
+    assert missing.status_code == 404
+
+
+def test_migration_chains_events_written_before_hashing(db, org, tmp_path):
+    item = _item_with_history(db, org)
+    db.execute(text("UPDATE record_events SET seq = NULL, hash = NULL"))
+    db.commit()
+
+    run_migrations(db.get_bind())
+    db.expire_all()
+
+    assert ledger.verify_history(db, org.id, "poruchenie", item.id).valid
