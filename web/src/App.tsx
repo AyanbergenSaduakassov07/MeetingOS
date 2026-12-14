@@ -176,7 +176,14 @@ function Shell() {
           </button>
         )}
         {overlayOpen && (
-          <div ref={overlayRef} className="fixed inset-0 z-50 flex" data-testid="sidebar-overlay">
+          <div
+            ref={overlayRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label={t('nav.menu')}
+            className="fixed inset-0 z-50 flex"
+            data-testid="sidebar-overlay"
+          >
             <Sidebar
               mode="overlay"
               onHide={() => setMenuOpen(false)}
@@ -212,6 +219,7 @@ function Shell() {
           <main
             id="main"
             tabIndex={-1}
+            {...(overlayOpen ? ({ inert: '' } as Record<string, string>) : {})}
             // The offline banner already clears the floating show-sidebar button.
             className={cn(
               'min-h-0 flex-1 overflow-y-auto',

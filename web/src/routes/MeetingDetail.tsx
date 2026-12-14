@@ -591,6 +591,7 @@ export function MeetingDetail({ showOutline }: { showOutline: boolean }) {
     const seconds = Number(raw);
     if (raw && Number.isFinite(seconds) && seconds >= 0)
       usePlayback.getState().seek(seconds * 1000);
+    else usePlayback.setState({ seekMs: null });
   }, [meetingId]);
   const status = meeting.data?.status;
   const settled = status === 'completed' || status === 'analyzing';

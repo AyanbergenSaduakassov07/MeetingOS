@@ -27,9 +27,10 @@ def test_palette_ask_item(page: Page) -> None:
     ask = page.get_by_role("option", name="Ask: who owns the venue")
     expect(ask).to_be_visible()
     ask.click()
-    expect(page).to_have_url(f"{BASE}/copilot?q=who+owns+the+venue")
     # Prefill auto-submits: the question shows up as a turn (the answer may fail without an LLM).
     expect(page.get_by_test_id("org-copilot").get_by_text("who owns the venue")).to_be_visible()
+    # ?q= is dropped after asking, so a reload or Back does not send the question again.
+    expect(page).to_have_url(f"{BASE}/copilot")
 
 
 def test_palette_decision_hit_opens_decision(page: Page) -> None:

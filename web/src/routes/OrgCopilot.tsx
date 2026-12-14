@@ -23,9 +23,9 @@ export function OrgCopilot() {
   const [answerLang, setAnswerLang] = useState(() =>
     SUPPORTED_LANGUAGES.some((l) => l.code === i18n.language) ? i18n.language : 'en',
   );
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const prefill = params.get('q')?.trim().slice(0, 1000) ?? '';
-  const autoAsked = useRef(false);
+  const autoAsked = useRef('');
 
   const patchTurn = (id: string, patch: Partial<Turn>) =>
     setTurns((current) => current.map((turn) => (turn.id === id ? { ...turn, ...patch } : turn)));
@@ -48,12 +48,13 @@ export function OrgCopilot() {
   };
   const submit = () => send(draft.trim());
 
-  // ?q= (from the ⌘K palette) asks once on arrival.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per page load, guarded by the ref.
+  // ?q= (from the ⌘K palette) asks once, then leaves the URL so a reload or Back does not ask again.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs per new prefill, guarded by the ref.
   useEffect(() => {
-    if (!prefill || autoAsked.current) return;
-    autoAsked.current = true;
+    if (!prefill || autoAsked.current === prefill) return;
+    autoAsked.current = prefill;
     send(prefill);
+    setParams({}, { replace: true });
   }, [prefill]);
 
   return (

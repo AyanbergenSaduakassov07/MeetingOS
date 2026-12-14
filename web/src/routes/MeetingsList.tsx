@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { ToastAction } from '@/components/ui/toast';
 import { toast } from '@/components/ui/use-toast';
 import { languageName } from '@/i18n';
-import { api, type MeetingListEntry, type MeetingSort } from '@/lib/api';
+import { ApiError, api, type MeetingListEntry, type MeetingSort } from '@/lib/api';
 import { formatTimestamp } from '@/lib/playback';
 import { cn } from '@/lib/utils';
 
@@ -260,10 +260,19 @@ export function MeetingsList() {
   const trackedIds = Object.keys(tracked).join(',');
   useEffect(() => {
     if (!trackedIds) return;
+    let busy = false;
     const timer = setInterval(async () => {
+      if (busy) return;
+      busy = true;
       for (const id of trackedIds.split(',')) {
-        const meeting = await api.getMeeting(id).catch(() => null);
-        if (!meeting || meeting.status in ACTIVE_STEP) continue;
+        const meeting = await api
+          .getMeeting(id)
+          .catch((error: unknown) => (error instanceof Error ? error : new Error(String(error))));
+        if (meeting instanceof ApiError && (meeting.status === 403 || meeting.status === 404)) {
+          setTracked(({ [id]: _gone, ...rest }) => rest);
+          continue;
+        }
+        if (meeting instanceof Error || meeting.status in ACTIVE_STEP) continue;
         setTracked(({ [id]: _done, ...rest }) => rest);
         void queryClient.invalidateQueries({ queryKey: ['meetings'] });
         const failed = meeting.status === 'failed';
@@ -280,6 +289,7 @@ export function MeetingsList() {
           ),
         });
       }
+      busy = false;
     }, POLL_MS);
     return () => clearInterval(timer);
   }, [trackedIds, queryClient, t]);
