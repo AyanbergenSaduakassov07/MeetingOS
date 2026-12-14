@@ -11,8 +11,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..database import Organization, get_db
 from ..meetings import ledger
+from .scoping import request_db as get_db
 
 router = APIRouter(prefix="/api/ledger", tags=["ledger"])
 
@@ -75,15 +75,8 @@ class DissentIn(BaseModel):
 
 
 def _org_id(db: Session, org_id: str | None) -> str:
-    """Explicit org, else the single org. Replaced by caller identity once auth scoping lands (prompt 03)."""
-    if org_id:
-        if db.query(Organization).filter(Organization.id == org_id).first() is None:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
-        return org_id
-    orgs = db.query(Organization).limit(2).all()
-    if len(orgs) != 1:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="org_id is required")
-    return orgs[0].id
+    """The caller's org. ``request_db`` already rejects an ``org_id`` query naming another org."""
+    return db.info["actor"].org_id
 
 
 def _call(fn, *args, **kwargs):

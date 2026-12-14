@@ -101,6 +101,8 @@ def _criteria(actor: OrgUser):
             visible_parent(m.DecisionEvent),
         ),
     }
+    conditions[m.RecordEvent] = m.RecordEvent.org_id == org_id
+    conditions[m.LedgerNote] = and_(m.LedgerNote.org_id == org_id, visible_parent(m.LedgerNote))
     for model in (m.Speaker, m.TranscriptSegment, m.Topic):
         conditions[model] = model.meeting_id.in_(meetings)
     for model in (m.ActionItem, m.Commitment, m.Decision, m.Evidence, m.ProviderCall, m.Risk):

@@ -18,16 +18,19 @@ _PATH_OBJECTS = {
     "document_id": Document,
     "person_id": User,
     "session_id": LiveSession,
+    # Ledger paths: the handler checks these against the caller's org itself.
+    "kind": None,
+    "record_id": None,
 }
 
 
 def request_db(connection: HTTPConnection, actor: OrgUser = Depends(current_org_user)) -> Iterator[Session]:
     with scoped_session(actor) as db:
         for name, value in connection.path_params.items():
-            model = _PATH_OBJECTS.get(name)
-            if model is None:
+            if name not in _PATH_OBJECTS:
                 raise HTTPException(404, "Record not found")
-            require_record(db, model, value)
+            if (model := _PATH_OBJECTS[name]) is not None:
+                require_record(db, model, value)
         query = connection.query_params
         if any(value != actor.org_id for value in query.getlist("org_id")):
             raise HTTPException(404, "Organization not found")
