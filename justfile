@@ -60,6 +60,11 @@ eval *ARGS:
 eval-ci:
     {{ py }} -m backend.eval.run_eval --ci
 
+# ASR quality on FLEURS kk/ru. Fetch audio first: .venv/bin/python scripts/fetch_fleurs.py
+#   just eval-asr --models large-v3-turbo --langs kk ru --limit 25
+eval-asr *ARGS:
+    {{ py }} -m backend.eval.run_asr_eval {{ ARGS }}
+
 # Deterministic fake provider: proves the scorer runs, says nothing about quality
 eval-stub:
     {{ py }} -m backend.eval.run_eval --stub --all
