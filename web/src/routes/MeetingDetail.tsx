@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { AlertCircle, AlertTriangle, ChevronRight, MessageSquare, PanelRight } from 'lucide-react';
-import { type ReactNode, type RefObject, useMemo, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { CitationTime } from '@/components/CitationTime';
@@ -582,6 +582,16 @@ export function MeetingDetail({ showOutline }: { showOutline: boolean }) {
         : false,
     retry: (count, error) => !isNotFound(error) && count < 3,
   });
+  // Deep link: #t=<seconds> or ?t=<seconds> seeks the player; PlayerBar applies it once audio is ready.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when navigating to another meeting.
+  useEffect(() => {
+    const raw =
+      new URLSearchParams(window.location.hash.slice(1)).get('t') ??
+      new URLSearchParams(window.location.search).get('t');
+    const seconds = Number(raw);
+    if (raw && Number.isFinite(seconds) && seconds >= 0)
+      usePlayback.getState().seek(seconds * 1000);
+  }, [meetingId]);
   const status = meeting.data?.status;
   const settled = status === 'completed' || status === 'analyzing';
   const intelligence = useQuery({
