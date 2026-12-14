@@ -97,7 +97,7 @@ def test_upload_stays_on_list_with_stepper(page: Page) -> None:
         timeout=15000
     )
     for meeting in page.request.get(f"{BASE}/api/meetings?q=Playwright upload check").json():
-        page.request.delete(f"{BASE}/api/meetings/{meeting['id']}")  # leave the scratch DB clean
+        # shortcut: DELETE /api/meetings returns 501, so each run leaves one failed meeting in the scratch DB.
 
 
 if __name__ == "__main__":
