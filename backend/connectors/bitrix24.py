@@ -100,7 +100,9 @@ class Bitrix24:
             if response.status_code >= 500:
                 raise ConnectorError(f"Bitrix24 failed {method}: HTTP {response.status_code}", ambiguous=True)
             if response.status_code >= 400:
-                raise ConnectorError(f"Bitrix24 rejected {method}: HTTP {response.status_code}")
+                # shortcut: "not found" is matched on the error text; confirm Bitrix's exact code on a live portal
+                gone = response.status_code in {400, 404} and "NOT_FOUND" in response.text.upper().replace(" ", "_")
+                raise ConnectorError(f"Bitrix24 rejected {method}: HTTP {response.status_code}", gone=gone)
             try:
                 return response.json()
             except ValueError as exc:
@@ -126,8 +128,13 @@ class Bitrix24:
         if (responsible := self._user_id(task.responsible_email)) is not None:
             fields["RESPONSIBLE_ID"] = responsible
         if external_id:
-            self._call("tasks.task.update", {"taskId": external_id, "fields": fields})
-            return external_id
+            try:
+                self._call("tasks.task.update", {"taskId": external_id, "fields": fields})
+                return external_id
+            except ConnectorError as exc:
+                if not exc.gone:
+                    raise
+                log.warning("Bitrix24 task %s was deleted there; creating a new one.", external_id)
         result = self._call("tasks.task.add", {"fields": fields}, idempotent=False).get("result") or {}
         try:
             return str(result["task"]["id"])
