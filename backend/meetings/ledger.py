@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
@@ -245,14 +245,33 @@ def list_records(
         results = [r for r in results if r.overdue is overdue]
     results.sort(key=lambda r: r.created_at or "", reverse=True)
     results.sort(key=lambda r: not r.overdue)  # stable: overdue first, then newest
-    return results[:limit]
+    return _clear_confirmed(db, org_id, results[:limit])
+
+
+VAGUE_CONFIRMED = "vague_confirmed"
+
+
+def _clear_confirmed(db: Session, org_id: str, views: list[RecordView]) -> list[RecordView]:
+    """Drop vague flags the chair has already confirmed (recorded as a history event)."""
+    flagged = [v.id for v in views if v.vague]
+    if not flagged:
+        return views
+    confirmed = {
+        row[0]
+        for row in db.query(RecordEvent.record_id).filter(
+            RecordEvent.org_id == org_id,
+            RecordEvent.reason == VAGUE_CONFIRMED,
+            RecordEvent.record_id.in_(flagged),
+        )
+    }
+    return [replace(v, vague=[]) if v.id in confirmed else v for v in views]
 
 
 def get_record(db: Session, org_id: str, kind: str, record_id: str) -> RecordView:
     row = _get(db, org_id, kind, record_id)
     users = {u.id: u for u in db.query(User).filter(User.org_id == org_id).all()}
     meetings = {m.id: m for m in db.query(Meeting).filter(Meeting.id == row.meeting_id).all()}
-    return _view(row, kind, users, meetings, datetime.now(UTC))
+    return _clear_confirmed(db, org_id, [_view(row, kind, users, meetings, datetime.now(UTC))])[0]
 
 
 def record_history(db: Session, org_id: str, kind: str, record_id: str) -> list[RecordEvent]:
@@ -552,3 +571,22 @@ def add_dissent(
     decision.dissent = [*(decision.dissent or []), {"speaker": speaker, "position": position, "segment_id": segment_id}]
     db.commit()
     return get_record(db, org_id, RecordKind.DECISION.value, decision_id)
+
+
+def confirm_vague(db: Session, org_id: str, kind: str, record_id: str, *, actor_id: str | None = None) -> RecordView:
+    """The chair accepts a flagged record as written; the flags stop showing and the event is chained."""
+    view = get_record(db, org_id, kind, record_id)
+    if not view.vague:
+        raise LedgerError(f"{kind} has nothing to confirm")
+    _log(
+        db,
+        org_id,
+        kind,
+        record_id,
+        actor_id=actor_id,
+        from_status=view.status,
+        to_status=view.status,
+        reason=VAGUE_CONFIRMED,
+    )
+    db.commit()
+    return get_record(db, org_id, kind, record_id)

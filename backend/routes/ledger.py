@@ -181,6 +181,14 @@ async def change_status(
     return RecordOut(**vars(view))
 
 
+@router.post("/{kind}/{record_id}/confirm-vague", response_model=RecordOut)
+async def confirm_vague(
+    kind: str, record_id: str, org_id: str | None = Query(None), db: Session = Depends(get_db)
+) -> RecordOut:
+    view = _call(ledger.confirm_vague, db, _org_id(db, org_id), kind, record_id, actor_id=db.info["actor"].user_id)
+    return RecordOut(**vars(view))
+
+
 @router.post("/decision/{record_id}/supersede", response_model=RecordOut)
 async def supersede_decision(
     record_id: str, body: SupersedeIn, org_id: str | None = Query(None), db: Session = Depends(get_db)

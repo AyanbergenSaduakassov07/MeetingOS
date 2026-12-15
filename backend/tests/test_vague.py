@@ -38,3 +38,20 @@ def test_ledger_view_carries_flags_for_open_commitments_only(db):
     assert ledger.get_record(db, org.id, "action_item", item.id).vague == ["no_owner", "no_deadline", "vague_verb"]
     ledger.update_status(db, org.id, "action_item", item.id, "done", actor_id=None)
     assert ledger.get_record(db, org.id, "action_item", item.id).vague == []
+
+
+def test_chair_confirmation_clears_flags_and_is_chained(db):
+    from backend.database import ActionItem, Organization
+    from backend.meetings import ledger
+
+    org = Organization(name="Acme", slug="acme2")
+    db.add(org)
+    db.flush()
+    item = ActionItem(org_id=org.id, title="Проработать вопрос")
+    db.add(item)
+    db.commit()
+    assert ledger.confirm_vague(db, org.id, "action_item", item.id).vague == []
+    assert ledger.list_records(db, org.id)[0].vague == []
+    assert ledger.record_history(db, org.id, "action_item", item.id)[-1].reason == ledger.VAGUE_CONFIRMED
+    with pytest.raises(ledger.LedgerError):
+        ledger.confirm_vague(db, org.id, "action_item", item.id)
