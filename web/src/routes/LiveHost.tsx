@@ -185,7 +185,9 @@ function Running({
         </div>
         {captureError && (
           <p role="alert" className="mb-4 text-sm text-destructive">
-            {t('live.captureFailed', { error: captureError })}
+            {captureError === 'no-audio-track'
+              ? t('live.noAudioShared')
+              : t('live.captureFailed', { error: captureError })}
           </p>
         )}
         <Card className="max-h-[70dvh] overflow-y-auto p-4 sm:p-6">
@@ -240,6 +242,8 @@ function Running({
           </Button>
           <p className="text-sm text-muted-foreground">
             {t('live.viewers', { count: live.viewers })}
+            {live.delayMs !== null &&
+              ` · ${t('live.captionDelay', { seconds: (live.delayMs / 1000).toFixed(1) })}`}
           </p>
         </Card>
         <Card className="space-y-2 p-4 text-xs text-muted-foreground">

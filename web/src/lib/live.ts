@@ -132,6 +132,7 @@ export function useLiveCaptions(sessionId: string, token: string | null, lang: s
   const [state, setState] = useState<StreamState>('connecting');
   const [error, setError] = useState<string | null>(null);
   const [viewers, setViewers] = useState(0);
+  const [delayMs, setDelayMs] = useState<number | null>(null);
   const [epoch, setEpoch] = useState(0); // bump to reload snapshot + reconnect
   const reload = useCallback(() => setEpoch((n) => n + 1), []);
   const esRef = useRef<EventSource | null>(null);
@@ -175,6 +176,7 @@ export function useLiveCaptions(sessionId: string, token: string | null, lang: s
         on('transcript.final', (d) => {
           setPartial('');
           upsert(d as unknown as Caption);
+          if (typeof d.caption_latency_ms === 'number') setDelayMs(d.caption_latency_ms);
         });
         on('translation.final', (d) =>
           patch(String(d.segment_id), { translation: String(d.text) }),
@@ -206,5 +208,5 @@ export function useLiveCaptions(sessionId: string, token: string | null, lang: s
     };
   }, [sessionId, token, lang, epoch, reload]);
 
-  return { captions, partial, title, state, error, viewers };
+  return { captions, partial, title, state, error, viewers, delayMs };
 }

@@ -102,6 +102,21 @@ def test_audio_becomes_stored_captions_and_translations(live, db):
     assert client.get(f"/api/live/view/{sid}/events").status_code == 410
 
 
+def test_events_carry_end_to_end_latency(live):
+    client, _ = live
+    sid = _start(client, source_language="en").json()["session_id"]
+    runtime = live_session.get_runtime(sid)
+    runtime.join("ru")
+    with client.websocket_connect(f"/api/live/sessions/{sid}/audio") as ws:
+        for _ in range(4):
+            ws.send_bytes(SECOND)
+    _wait(lambda: [e for e in runtime.log._ring if e.type == "translation.final"] or None)
+    final = next(e for e in runtime.log._ring if e.type == "transcript.final")
+    translated = next(e for e in runtime.log._ring if e.type == "translation.final")
+    assert isinstance(final.data["caption_latency_ms"], int) and final.data["caption_latency_ms"] >= 0
+    assert translated.data["total_latency_ms"] >= translated.data["latency_ms"]
+
+
 def test_failed_translation_keeps_the_source_caption(monkeypatch, live):
     client, _ = live
     monkeypatch.setattr(live_routes, "get_translator", lambda: FailingTranslator())

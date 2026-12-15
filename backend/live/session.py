@@ -76,6 +76,7 @@ class LiveRuntime:
         self._wav: wave.Wave_write | None = None
         self._tasks: list[asyncio.Task] = []
         self._last_audio = time.monotonic()
+        self._first_audio_wall: float | None = None
         self.ending = False
 
     # -- lifecycle ---------------------------------------------------------
@@ -97,6 +98,8 @@ class LiveRuntime:
         self._wav.writeframes(pcm16)
         self._audio_ms += len(pcm16) // 32
         self._last_audio = time.monotonic()
+        if self._first_audio_wall is None:
+            self._first_audio_wall = self._last_audio
         await self.asr.send(pcm16)
 
     async def end(self, state: str = "ended") -> None:
@@ -199,8 +202,15 @@ class LiveRuntime:
             except Exception:  # a failed write loses one line, not the rest of the meeting
                 logger.exception("live %s: could not store a caption", self.session_id)
 
+    def _caption_lag_ms(self, audio_end_ms: int) -> int:
+        """Wall time since the speech ended; assumes audio arrives in real time."""
+        if self._first_audio_wall is None:
+            return 0
+        return max(0, int((time.monotonic() - self._first_audio_wall) * 1000) - audio_end_ms)
+
     async def _commit(self, sentence: Sentence) -> None:
         language = self._segmenter.language or self.source_language
+        caption_lag = self._caption_lag_ms(sentence.t_audio_end_ms)
         self._sequence += 1
         segment_id = _store_segment(self.meeting_id, self._sequence, sentence, language)
         self.log.publish(
@@ -213,20 +223,25 @@ class LiveRuntime:
                 "start_ms": sentence.t_audio_start_ms,
                 "end_ms": sentence.t_audio_end_ms,
                 "paragraph_break": sentence.paragraph_break,
+                "caption_latency_ms": caption_lag,
             },
         )
         targets = sorted(self.active_languages() - {language}) if self.translator is not None else []
         if targets:
-            self._spawn_translation(segment_id, sentence.text, language, targets, list(self._context))
+            self._spawn_translation(segment_id, sentence.text, language, targets, list(self._context), caption_lag)
         self._recent.append((segment_id, sentence.text, language, set(targets)))
         self._context.append(sentence.text)
 
-    def _spawn_translation(self, segment_id: str, text: str, source: str | None, targets: list[str], context) -> None:
-        task = asyncio.create_task(self._translate(segment_id, text, source, targets, context))
+    def _spawn_translation(
+        self, segment_id: str, text: str, source: str | None, targets: list[str], context, caption_lag: int = 0
+    ) -> None:
+        task = asyncio.create_task(self._translate(segment_id, text, source, targets, context, caption_lag))
         self._translations.add(task)
         task.add_done_callback(self._translations.discard)
 
-    async def _translate(self, segment_id: str, text: str, source: str | None, targets: list[str], context) -> None:
+    async def _translate(
+        self, segment_id: str, text: str, source: str | None, targets: list[str], context, caption_lag: int = 0
+    ) -> None:
         async with self._sem:
             started = time.monotonic()
             try:
@@ -245,7 +260,14 @@ class LiveRuntime:
         for lang, translated in out.items():
             self.log.publish(
                 "translation.final",
-                {"segment_id": segment_id, "lang": lang, "revision": 0, "text": translated, "latency_ms": latency_ms},
+                {
+                    "segment_id": segment_id,
+                    "lang": lang,
+                    "revision": 0,
+                    "text": translated,
+                    "latency_ms": latency_ms,
+                    "total_latency_ms": caption_lag + latency_ms,
+                },
             )
 
 

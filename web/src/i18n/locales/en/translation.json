@@ -488,6 +488,8 @@
     "viewers_other": "{{count}} viewers",
     "engine": "Speech: {{asr}} · Translation: {{translator}}",
     "captureFailed": "Could not capture audio: {{error}}",
+    "captionDelay": "Caption delay: about {{seconds}} s",
+    "noAudioShared": "No audio was shared. Choose the Zoom, Meet or Teams browser tab and tick \"Share tab audio\". The desktop Zoom/Teams app cannot be captured this way; use the meeting-bot link or a loopback device.",
     "linkInvalid": "This link is invalid, expired or revoked.",
     "endedTitle": "Session ended",
     "endedBody": "The transcript is saved. Decisions and action items are being extracted now.",
