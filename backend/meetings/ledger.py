@@ -40,6 +40,7 @@ from ..database import (
     chain_hash,
 )
 from . import approvals
+from .vague import VAGUE_KINDS, vague_flags
 
 logger = logging.getLogger(__name__)
 
@@ -102,6 +103,7 @@ class RecordView:
     supersedes_id: str | None = None
     dissent: list[dict[str, Any]] = field(default_factory=list)
     created_at: str | None = None
+    vague: list[str] = field(default_factory=list)
 
 
 # ── kind → table mapping ──────────────────────────────────────────────────
@@ -165,10 +167,16 @@ def _view(row, kind: str, users: dict[str, User], meetings: dict[str, Meeting], 
     meeting = meetings.get(row.meeting_id) if row.meeting_id else None
     evidence = row.evidence
     due = getattr(row, "due_date", None)
+    text = getattr(row, "text", None) or getattr(row, "title", None) or ""
+    vague = (
+        vague_flags(text, has_owner=bool(owner_id or getattr(row, "owner_name", None)), has_due=due is not None)
+        if kind in VAGUE_KINDS and row.status in OPEN_STATUSES[kind]
+        else []
+    )
     return RecordView(
         id=row.id,
         kind=kind,
-        text=(getattr(row, "text", None) or getattr(row, "title", None) or ""),
+        text=text,
         status=row.status,
         priority=getattr(row, "priority", None),
         owner_id=owner_id,
@@ -187,6 +195,7 @@ def _view(row, kind: str, users: dict[str, User], meetings: dict[str, Meeting], 
         supersedes_id=getattr(row, "supersedes_id", None),
         dissent=list(getattr(row, "dissent", None) or []),
         created_at=_iso(row.created_at),
+        vague=vague,
     )
 
 
