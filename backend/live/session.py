@@ -76,7 +76,6 @@ class LiveRuntime:
         self._wav: wave.Wave_write | None = None
         self._tasks: list[asyncio.Task] = []
         self._last_audio = time.monotonic()
-        self._first_audio_wall: float | None = None
         self.ending = False
 
     # -- lifecycle ---------------------------------------------------------
@@ -98,8 +97,6 @@ class LiveRuntime:
         self._wav.writeframes(pcm16)
         self._audio_ms += len(pcm16) // 32
         self._last_audio = time.monotonic()
-        if self._first_audio_wall is None:
-            self._first_audio_wall = self._last_audio
         await self.asr.send(pcm16)
 
     async def end(self, state: str = "ended") -> None:
@@ -203,10 +200,9 @@ class LiveRuntime:
                 logger.exception("live %s: could not store a caption", self.session_id)
 
     def _caption_lag_ms(self, audio_end_ms: int) -> int:
-        """Wall time since the speech ended; assumes audio arrives in real time."""
-        if self._first_audio_wall is None:
-            return 0
-        return max(0, int((time.monotonic() - self._first_audio_wall) * 1000) - audio_end_ms)
+        """Wall time since the speech ended, anchored on the latest chunk so stream gaps do not count."""
+        behind_ms = self._audio_ms - audio_end_ms  # audio already received after this sentence ended
+        return max(0, int((time.monotonic() - self._last_audio) * 1000) + behind_ms)
 
     async def _commit(self, sentence: Sentence) -> None:
         language = self._segmenter.language or self.source_language
@@ -242,8 +238,8 @@ class LiveRuntime:
     async def _translate(
         self, segment_id: str, text: str, source: str | None, targets: list[str], context, caption_lag: int = 0
     ) -> None:
+        started = time.monotonic()  # includes time queued behind the concurrency limit
         async with self._sem:
-            started = time.monotonic()
             try:
                 out = await asyncio.wait_for(
                     self.translator.translate(text, source=source, targets=targets, context=context),

@@ -363,3 +363,12 @@ def test_guest_viewer_is_read_only_not_admin(keyed):
     actor = guest_org(started["session_id"], started["viewer_token"])
     assert actor.role != UserRole.ADMIN.value
     assert not actor.can_write
+
+
+def test_caption_lag_ignores_gaps_in_the_audio_stream(live, monkeypatch):
+    client, _ = live
+    runtime = live_session.get_runtime(_start(client).json()["session_id"])
+    runtime._audio_ms, runtime._last_audio = 10_000, 100.0
+    monkeypatch.setattr(live_session.time, "monotonic", lambda: 100.5)
+    assert runtime._caption_lag_ms(9_000) == 1_500  # 0.5 s since the last chunk + 1 s received after the sentence
+    assert runtime._caption_lag_ms(12_000) == 0  # never negative
