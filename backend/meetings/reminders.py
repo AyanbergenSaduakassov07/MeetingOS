@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 
 from ..database import new_session
 from ..database.models import ActionItem, ReminderSent, TelegramLink, User
-from . import ledger
+from . import agent_runs, ledger
 from .scope import scoped_session
 from .telegram_bot import MY_KINDS, TelegramAPI, _chat_actor, _line
 
@@ -82,6 +82,15 @@ def send_reminders(api: TelegramAPI, now: datetime | None = None) -> int:
                 )
                 row.stage, row.sent_at = stage, now
                 db.add(row)
+                agent_runs.record_run(
+                    db,
+                    actor.org_id,
+                    "chaser",
+                    LABEL[stage],
+                    trigger_kind=record.kind,
+                    trigger_id=record.id,
+                    target_user_id=actor.user_id,
+                )
                 db.commit()
                 sent += 1
     return sent
@@ -132,6 +141,15 @@ def send_escalations(api: TelegramAPI, now: datetime | None = None) -> int:
                 row = db.get(ReminderSent, (user_id, item.id)) or ReminderSent(user_id=user_id, record_id=item.id)
                 row.stage, row.sent_at = stage, now
                 db.add(row)
+                agent_runs.record_run(
+                    db,
+                    item.org_id,
+                    "chaser",
+                    "escalation",
+                    trigger_kind=item.kind,
+                    trigger_id=item.id,
+                    target_user_id=user_id,
+                )
                 db.commit()
                 done[(user_id, item.id)] = stage
                 sent += 1
