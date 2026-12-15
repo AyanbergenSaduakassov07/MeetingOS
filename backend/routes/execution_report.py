@@ -3,7 +3,7 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy.orm import Session
@@ -18,7 +18,8 @@ DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 def _day(value: str) -> datetime:
     try:
-        return datetime.fromisoformat(value).replace(tzinfo=UTC)
+        parsed = datetime.fromisoformat(value)
+        return parsed.astimezone(UTC) if parsed.tzinfo else parsed.replace(tzinfo=UTC)
     except ValueError as exc:
         raise HTTPException(422, f"{value!r} is not an ISO date") from exc
 
@@ -33,7 +34,9 @@ async def execution(
     db: Session = Depends(get_db),
 ) -> Response:
     try:
-        built = report.build_report(db, db.info["actor"].org_id, _day(start), _day(end), meeting_id=meeting_id)
+        built = report.build_report(
+            db, db.info["actor"].org_id, _day(start), _day(end) + timedelta(days=1), meeting_id=meeting_id
+        )
     except LedgerError as exc:
         raise HTTPException(422, str(exc)) from exc
     if fmt == "docx":

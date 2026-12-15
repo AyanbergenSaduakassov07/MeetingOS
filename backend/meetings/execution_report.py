@@ -8,9 +8,10 @@ office dependency is needed. The report carries the AI-draft label until a perso
 from __future__ import annotations
 
 import io
+import re
 import zipfile
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from xml.sax.saxutils import escape
 
 from sqlalchemy.orm import Session
@@ -51,7 +52,6 @@ class ExecutionReport:
     start: datetime
     end: datetime
     rows: tuple[ledger.RecordView, ...]
-    approved: bool
 
     @property
     def done(self) -> int:
@@ -67,6 +67,7 @@ class ExecutionReport:
 
     @property
     def rate(self) -> int:
+        # done / everything issued or due in the period, as of now (not at period end)
         return round(100 * self.done / len(self.rows)) if self.rows else 0
 
 
@@ -81,25 +82,23 @@ def _in_period(value: str | None, start: datetime, end: datetime) -> bool:
 def build_report(
     db: Session, org_id: str, start: datetime, end: datetime, *, meeting_id: str | None = None
 ) -> ExecutionReport:
-    """Поручения created or falling due in [start, end); ``approved`` when the report's minutes are approved."""
+    """Поручения created or falling due in [start, end). Always an AI draft: no report approval flow exists yet."""
     if end <= start:
         raise ledger.LedgerError("The report period must end after it starts")
     records = ledger.list_records(db, org_id, kinds=(KIND,), meeting_id=meeting_id, limit=ledger.MAX_LIMIT)
+    if len(records) >= ledger.MAX_LIMIT:
+        raise ledger.LedgerError("Too many records to report on reliably; narrow the report to one meeting")
     rows = tuple(r for r in records if _in_period(r.created_at, start, end) or _in_period(r.due_date, start, end))
     ordered = tuple(sorted(rows, key=lambda r: (r.due_date or "9999", r.created_at or "")))
-    approved = bool(meeting_id) and (
-        (a := approvals.latest(db, meeting_id, artifact_type="execution_report")) is not None
-        and a.state in ("approved", "signed")
-    )
-    return ExecutionReport(start, end, ordered, approved)
+    return ExecutionReport(start, end, ordered)
 
 
 def _lines(report: ExecutionReport, language: str) -> tuple[list[str], list[tuple[str, ...]]]:
     t = TEXT[language]
     head = [
         t["title"],
-        "" if report.approved else approvals.DRAFT_LABEL,
-        f"{t['period']}: {report.start.date().isoformat()} – {(report.end.date()).isoformat()}",
+        approvals.DRAFT_LABEL,
+        f"{t['period']}: {report.start.date().isoformat()} – {(report.end - timedelta(days=1)).date().isoformat()}",
         t["summary"].format(
             total=len(report.rows),
             done=report.done,
@@ -119,12 +118,15 @@ def render_markdown(report: ExecutionReport, language: str = "en") -> str:
     out = [f"# {head[0]}", "", *[f"{h}\n" for h in head[1:]]]
     out.append("| " + " | ".join(table[0]) + " |")
     out.append("|" + "---|" * len(table[0]))
-    out.extend("| " + " | ".join(c.replace("|", "\\|") for c in row) + " |" for row in table[1:])
+    out.extend("| " + " | ".join(c.replace("|", "\\|").replace("\n", " ") for c in row) + " |" for row in table[1:])
     return "\n".join(out) + "\n"
 
 
+_XML_BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
 def _para(text: str, bold: bool = False) -> str:
-    run = f'<w:r>{"<w:rPr><w:b/></w:rPr>" if bold else ""}<w:t xml:space="preserve">{escape(text)}</w:t></w:r>'
+    run = f'<w:r>{"<w:rPr><w:b/></w:rPr>" if bold else ""}<w:t xml:space="preserve">{escape(_XML_BAD.sub(" ", text))}</w:t></w:r>'
     return f"<w:p>{run}</w:p>"
 
 
@@ -139,6 +141,7 @@ def render_docx(report: ExecutionReport, language: str = "en") -> bytes:
         f'<w:{s} w:val="single" w:sz="4"/>' for s in ("top", "left", "bottom", "right", "insideH", "insideV")
     )
     body += f"<w:tbl><w:tblPr><w:tblBorders>{borders}</w:tblBorders></w:tblPr>"
+    body += "<w:tblGrid>" + '<w:gridCol w:w="1800"/>' * len(table[0]) + "</w:tblGrid>"
     body += _row(table[0], True) + "".join(_row(r) for r in table[1:]) + "</w:tbl>"
     ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
     document = (

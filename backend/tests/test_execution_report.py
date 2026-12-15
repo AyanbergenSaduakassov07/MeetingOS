@@ -73,3 +73,15 @@ def test_route_returns_markdown_and_docx(data_dir):
         assert docx.content[:2] == b"PK"
         assert client.get("/api/reports/execution?start=x&end=2026-12-31").status_code == 422
         assert client.get(f"/api/reports/execution{q}&language=de").status_code == 422
+
+
+def test_docx_is_well_formed_with_control_characters_and_period_is_inclusive(db):
+    from xml.etree import ElementTree
+
+    org = _org(db, "ctl")
+    _item(db, org, "Prepare\x0breport", due=NOW + timedelta(days=1))
+    report = er.build_report(db, org.id, NOW - timedelta(days=1), NOW + timedelta(days=5))
+    with zipfile.ZipFile(io.BytesIO(er.render_docx(report, "ru"))) as z:
+        ElementTree.fromstring(z.read("word/document.xml"))
+    last_day = (NOW + timedelta(days=4)).date().isoformat()
+    assert last_day in er.render_markdown(report, "en")
