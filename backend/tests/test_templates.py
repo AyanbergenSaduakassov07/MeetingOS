@@ -69,3 +69,19 @@ def test_templates_route_seeds_three_templates(db: Session) -> None:
     assert len(templates) == 3
     assert {template["name"] for template in templates} == {"Заседание правления", "Совещание", "Заседание комитета"}
     assert all(set(template) == {"id", "name", "agenda"} for template in templates)
+
+
+def test_localized_board_template_turns_on_board_mode(db):
+    from backend.database import Meeting, MeetingTemplate, Organization
+    from backend.meetings import board
+
+    org = Organization(name="o", slug="o-board")
+    db.add(org)
+    db.flush()
+    template = MeetingTemplate(org_id=org.id, name="Заседание правления", agenda=[])
+    db.add(template)
+    db.flush()
+    meeting = Meeting(org_id=org.id, title="m", template_id=template.id)
+    db.add(meeting)
+    db.commit()
+    assert board.is_board_meeting(db, meeting)

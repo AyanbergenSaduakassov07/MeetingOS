@@ -43,6 +43,8 @@ from .speakers import owner_display_name
 logger = logging.getLogger(__name__)
 
 BOARD_TEMPLATE_NAME = "Board meeting"
+# seeded by meetings/templates.py; same board behaviour, localized name
+BOARD_TEMPLATE_NAMES = (BOARD_TEMPLATE_NAME, "Заседание правления")
 # Room for the hidden reasoning free models do before answering.
 POLISH_MAX_TOKENS = 3000
 
@@ -159,7 +161,7 @@ def is_board_meeting(db: Session, meeting: Meeting) -> bool:
     if not meeting.template_id:
         return False
     template = db.query(MeetingTemplate).filter_by(id=meeting.template_id).first()
-    return template is not None and template.name == BOARD_TEMPLATE_NAME
+    return template is not None and template.name in BOARD_TEMPLATE_NAMES
 
 
 # ── Minutes ──────────────────────────────────────────────────────────────
