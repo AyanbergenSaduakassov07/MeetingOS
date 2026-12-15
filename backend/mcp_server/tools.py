@@ -109,7 +109,7 @@ def list_records_tool(
 
 
 def get_record_tool(kind: str, record_id: str, *, actor=None) -> dict[str, Any]:
-    """One record with its status history, evidence and approval trail."""
+    """One record with its status history (evidence appears as quotes on the record)."""
     actor = actor or _direct_actor()
     with scoped_session(actor) as db:
         record = _ledger_call(ledger.get_record, db, actor.org_id, kind, record_id)
@@ -140,7 +140,6 @@ def update_record_status_tool(
         view = _ledger_call(
             ledger.update_status, db, actor.org_id, kind, record_id, status, actor_id=actor.user_id, reason=reason
         )
-        db.commit()
         return vars(view)
 
 
@@ -193,7 +192,9 @@ def register_tools(mcp: FastMCP) -> None:
     @mcp.tool
     async def update_record_status(kind: str, record_id: str, status: str, reason: str | None = None) -> dict[str, Any]:
         """Change a record's status (needs write role). The change and reason are kept in its history."""
-        return update_record_status_tool(kind, record_id, status, reason, actor=await actor_for("records"))
+        return update_record_status_tool(
+            kind, record_id, status, reason, actor=await actor_for("records.update_status")
+        )
 
     @mcp.tool
     async def counterparty_history(counterparty: str, limit: int = 50) -> list[dict[str, Any]]:
