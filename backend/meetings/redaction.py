@@ -21,11 +21,10 @@ This is pattern-based redaction — emails, phone numbers, long digit strings
 numbers, postcodes, and URLs. Those are the identifiers that appear verbatim in
 speech-to-text output and that carry the most direct re-identification risk.
 
-Person names are handled separately, and on by default: names of the org's
-own users become reversible ``[person:N]`` placeholders before any cloud call
-(see ``redact_names`` / ``restore_names``). Only *known* names are matched
-(KK/RU/EN, with up to three trailing letters for case endings); an unknown
-name in free speech passes through, as a regex cannot find it.
+Person names have helpers (``redact_names`` / ``restore_names``) that give
+reversible per-call placeholders for the org's known users (KK/RU/EN, capitalised,
+case-sensitive). They are NOT wired into the egress path: nothing restores names
+in model replies yet, so wiring them would leave placeholders in saved output.
 
 That means REDACT_TRANSCRIPTS is a mitigation, not anonymisation. It lowers the
 identifier surface; it does not make a transcript safe to send anywhere. A
@@ -45,6 +44,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import secrets
 import time
 from dataclasses import dataclass, field
 
@@ -112,8 +112,6 @@ def reset_org_configs() -> None:
     global _names_cache
     _org_configs.clear()
     _names_cache = None
-    _name_placeholders.clear()
-    _name_originals.clear()
 
 
 def _strictest(configs: list[RedactionConfig]) -> RedactionConfig:
@@ -176,8 +174,6 @@ def redact(text: str, *, config: RedactionConfig | None = None) -> RedactionResu
 _NAMES_TTL = 30.0
 _NAME_MIN_LEN = 3
 _names_cache: tuple[float, re.Pattern[str] | None] | None = None
-_name_placeholders: dict[str, str] = {}  # casefolded surface form -> [person:N]
-_name_originals: dict[str, str] = {}  # [person:N] -> first surface form seen
 
 
 def _name_pattern() -> re.Pattern[str] | None:
@@ -193,34 +189,47 @@ def _name_pattern() -> re.Pattern[str] | None:
             full_names = [name for (name,) in db.query(User.full_name).all()]
         finally:
             db.close()
-        tokens = {t for name in full_names for t in re.split(r"[\s,.]+", name or "") if len(t) >= _NAME_MIN_LEN}
+        # Capitalised tokens only, matched case-sensitively: "Will" is a name, "will" is a verb.
+        tokens = {
+            t
+            for name in full_names
+            for t in re.split(r"[\s,.]+", name or "")
+            if len(t) >= _NAME_MIN_LEN and t[0].isupper()
+        }
         if tokens:
             alternation = "|".join(re.escape(t) for t in sorted(tokens, key=len, reverse=True))
-            pattern = re.compile(rf"(?<!\w)(?:{alternation})\w{{0,3}}(?!\w)", re.IGNORECASE)
+            pattern = re.compile(rf"(?<!\w)(?:{alternation})\w{{0,3}}(?!\w)")
     except Exception as exc:  # the database may not be initialised yet
         logger.warning("Could not load person names for redaction: %s", exc)
     _names_cache = (time.monotonic(), pattern)
     return pattern
 
 
-def _person_placeholder(match: re.Match[str]) -> str:
-    surface = match.group(0)
-    key = surface.casefold()
-    if key not in _name_placeholders:
-        _name_placeholders[key] = f"[person:{len(_name_placeholders) + 1}]"
-        _name_originals[_name_placeholders[key]] = surface
-    return _name_placeholders[key]
+def redact_names(text: str) -> tuple[str, dict[str, str]]:
+    """Replace known person names with reversible placeholders; returns (text, placeholder -> name).
 
-
-def redact_names(text: str) -> str:
-    """Replace known person names with stable, reversible ``[person:N]`` placeholders."""
+    Not wired into ``redact_for_egress``: nothing yet calls ``restore_names`` on model replies, so
+    wiring it would leave placeholders in saved output. The per-call nonce keeps a literal
+    ``[person:N]`` in the input from being mistaken for one of ours.
+    """
     pattern = _name_pattern()
-    return pattern.sub(_person_placeholder, text) if pattern and text else text
+    if not (pattern and text):
+        return text, {}
+    nonce, mapping, by_surface = secrets.token_hex(3), {}, {}
+
+    def _sub(match: re.Match[str]) -> str:
+        surface = match.group(0)
+        if surface not in by_surface:
+            by_surface[surface] = f"[person:{nonce}:{len(by_surface) + 1}]"
+            mapping[by_surface[surface]] = surface
+        return by_surface[surface]
+
+    return pattern.sub(_sub, text), mapping
 
 
-def restore_names(text: str) -> str:
-    """Put the original names back into a model reply."""
-    return re.sub(r"\[person:\d+\]", lambda m: _name_originals.get(m.group(0), m.group(0)), text or "")
+def restore_names(text: str, mapping: dict[str, str]) -> str:
+    """Put the original names back using the map ``redact_names`` returned."""
+    return re.sub(r"\[person:[0-9a-f]{6}:\d+\]", lambda m: mapping.get(m.group(0), m.group(0)), text or "")
 
 
 def redact_many_for_egress(texts: list[str]) -> list[str]:
@@ -244,7 +253,7 @@ def redact_for_egress(text: str, *, force: bool = False) -> str:
     contract has already answered it for that file.
     """
     if not (force or is_enabled()):
-        return redact_names(text)
+        return text
     result = redact(text)
     if result.changed:
         logger.info(
@@ -252,4 +261,4 @@ def redact_for_egress(text: str, *, force: bool = False) -> str:
             result.total,
             ", ".join(f"{name}x{count}" for name, count in sorted(result.counts.items())),
         )
-    return redact_names(result.text)
+    return result.text

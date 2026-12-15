@@ -69,12 +69,45 @@ def test_names_round_trip_kk_ru_en(db, org):
     for name in ("Айгерим Сәрсенбаева", "Иван Петров", "Alice Johnson"):
         db.add(User(org_id=org.id, email=f"{name[:3]}@x.kz", full_name=name))
     db.commit()
-    text = "Әлия сказала: Иван Петрову передаст Alice и Сәрсенбаеваға хабарлайды."
-    out = redaction.redact_for_egress(text)
+    text = "Әлия сказала: Иван Петрову передаст Alice и Сәрсенбаеваға хабарлайды. Literal [person:abcdef:1]."
+    out, mapping = redaction.redact_names(text)
     for name in ("Иван", "Петров", "Alice", "Сәрсенбаева"):
         assert name not in out
     assert "Әлия" in out  # unknown name passes: only the org's known names are matched
-    assert redaction.restore_names(out) == text
+    assert redaction.restore_names(out, mapping) == text  # literal placeholder text survives too
+
+
+def test_common_words_are_not_names(db, org):
+    for name in ("Mark Will", "Ali Bill"):
+        db.add(User(org_id=org.id, email=f"{name[:3]}@x.kz", full_name=name))
+    db.commit()
+    text = "we will visit the market for billing, said the clerk"
+    assert redaction.redact_names(text) == (text, {})
+    assert redaction.redact_names("Will met Bill")[0].count("[person:") == 2
+    assert redaction.redact_for_egress("Will met Bill") == "Will met Bill"  # not wired into egress
+
+
+@pytest.mark.parametrize("host", [None, "", "api.example.com"])
+def test_unknown_host_counts_as_cloud(host):
+    assert router._is_cloud(host)
+    assert not router._is_cloud("localhost")
+
+
+@pytest.mark.asyncio
+async def test_final_asr_and_stream_blocked_through_real_providers(db, org, tmp_path):
+    from backend.transcription.base import TranscriptionConfig
+    from backend.transcription.providers.whisper_cloud_provider import WhisperCloudProvider
+
+    router.set_policy(db, org.id, "final_asr", router.LOCAL_ONLY)
+    router.set_policy(db, org.id, "answer", router.LOCAL_ONLY)
+    whisper = WhisperCloudProvider(TranscriptionConfig(name="whisper_cloud", model="w", api_key_env="X"))
+    audio = tmp_path / "a.wav"
+    audio.write_bytes(b"x")
+    with pytest.raises(router.PolicyError):
+        await whisper.transcribe(audio)
+    with pytest.raises(router.PolicyError):
+        async for _ in CLOUD[1].generate_stream("hi"):
+            pass
 
 
 def test_only_admins_manage_policy(data_dir):

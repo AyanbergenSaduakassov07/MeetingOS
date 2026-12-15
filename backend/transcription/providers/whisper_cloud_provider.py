@@ -172,6 +172,20 @@ class WhisperCloudProvider(TranscriptionProvider):
         language: str | None = None,
         prompt: str | None = None,
     ) -> TranscriptionResult:
+        from ...meetings.egress_log import host_of, logged_call
+
+        with logged_call(
+            self.config.name,
+            "transcribe",
+            model=self.config.model,
+            endpoint_host=host_of(self.config.base_url, default="api.openai.com"),
+            task="final_asr",
+        ):
+            return await self._transcribe(audio_path, language=language, prompt=prompt)
+
+    async def _transcribe(
+        self, audio_path: Path, *, language: str | None = None, prompt: str | None = None
+    ) -> TranscriptionResult:
         self.check_upload_size(audio_path)
         client = self._get_client()
 

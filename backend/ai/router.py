@@ -17,7 +17,8 @@ from ..database import ModelPolicy, new_session
 
 logger = logging.getLogger(__name__)
 
-TASKS = ("live_asr", "final_asr", "diarize", "extract", "verify", "answer", "translate", "tts", "embed")
+# Only tasks with an enforced call site; add diarize/verify/tts when one exists.
+TASKS = ("live_asr", "final_asr", "extract", "answer", "translate", "embed")
 LOCAL_ONLY, CLOUD_ALLOWED, CLOUD_PREFERRED = "local_only", "cloud_allowed", "cloud_preferred"
 POLICIES = (LOCAL_ONLY, CLOUD_ALLOWED, CLOUD_PREFERRED)
 
@@ -35,7 +36,7 @@ class Resolution:
 def _is_cloud(endpoint_host: str | None) -> bool:
     from ..meetings.egress_log import LOCAL_HOSTS
 
-    return (endpoint_host or "") not in LOCAL_HOSTS
+    return not (endpoint_host and endpoint_host in LOCAL_HOSTS)  # unknown host counts as cloud
 
 
 def _block(task: str, endpoint_host: str | None) -> PolicyError:
