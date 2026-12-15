@@ -68,6 +68,7 @@ from ..database import (
     User,
     VerificationStatus,
 )
+from . import consent
 from .ledger import purge_meeting_records
 from .redaction import redact_for_egress
 
@@ -611,6 +612,8 @@ async def extract_meeting_intelligence(
             batches = [
                 db.query(TranscriptSegment).filter_by(meeting_id=meeting_id).order_by(TranscriptSegment.sequence).all()
             ]
+
+        batches = [consent.drop_gapped(db, meeting_id, batch) for batch in batches]  # off-the-record gaps
 
         # Board meetings extract three extra kinds; the template decides, not
         # anything read from the transcript.

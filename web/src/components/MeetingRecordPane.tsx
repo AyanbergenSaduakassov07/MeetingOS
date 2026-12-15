@@ -163,7 +163,10 @@ function RecordTranscript({
   const current = useRef<HTMLLIElement>(null);
   const activeId = usePlayback(
     ({ positionMs }) =>
-      segments.find((segment) => segment.start_ms <= positionMs && positionMs < segment.end_ms)?.id,
+      segments.find(
+        (segment) =>
+          segment.kind !== 'gap' && segment.start_ms <= positionMs && positionMs < segment.end_ms,
+      )?.id,
   );
   const seekToken = usePlayback((state) => state.seekToken);
 
@@ -184,6 +187,17 @@ function RecordTranscript({
       data-testid="transcript-list"
     >
       {segments.map((segment) => {
+        if (segment.kind === 'gap') {
+          return (
+            <li
+              key={segment.id}
+              className="flex items-center gap-2 px-3 py-1.5 text-xs italic text-muted-foreground"
+            >
+              <CitationTime ms={segment.start_ms} className="-ml-2 min-h-9" />
+              <span>{t('record.offTheRecord')}</span>
+            </li>
+          );
+        }
         const isActive = segment.id === activeId;
         return (
           <li
@@ -229,7 +243,9 @@ function RecordTranscript({
                 </>
               )}
             </div>
-            <p className="wrap-anywhere text-foreground/90">{segment.text}</p>
+            <p className="wrap-anywhere text-foreground/90">
+              {segment.redacted ? t('record.offTheRecord') : segment.text}
+            </p>
           </li>
         );
       })}

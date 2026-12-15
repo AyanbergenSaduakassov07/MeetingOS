@@ -939,6 +939,38 @@ class ModelPolicy(Base):
     model = Column(String, nullable=True)
 
 
+class ConsentRecord(Base):
+    """One participant's answer to the recording notice they were shown."""
+
+    __tablename__ = "consent_records"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    meeting_id = Column(String, ForeignKey("meetings.id"), nullable=False, index=True)
+    recorded_by = Column(String, nullable=True)  # who logged it: the signed-in user
+    user_id = Column(String, ForeignKey("users.id"), nullable=True)  # set only when the participant is that user
+    participant_name = Column(String, nullable=True)
+    participant_email = Column(String, nullable=True)
+    notice_version = Column(String, nullable=False)
+    granted = Column(Boolean, nullable=False)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class OffRecordGap(Base):
+    """A stretch of the meeting that is off the record: its transcript is not extracted from."""
+
+    __tablename__ = "off_record_gaps"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    meeting_id = Column(String, ForeignKey("meetings.id"), nullable=False, index=True)
+    start_s = Column(Float, nullable=False)
+    end_s = Column(Float, nullable=False)
+    reason = Column(String, nullable=True)
+    created_by = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
 class MeetingTemplate(Base):
     """Per-meeting-type configuration: agenda, extraction schema, prompt tweaks.
 

@@ -206,6 +206,7 @@
     "ask": "Ask",
     "hidePane": "Hide pane",
     "resizePane": "Resize pane",
+    "offTheRecord": "Off the record",
     "transcriptEmpty": "No transcript segments.",
     "renameSpeaker": "Rename speaker {{name}}",
     "renameSpeakerDetail": "The new name will appear in the transcript and records attributed to this speaker.",
