@@ -14,9 +14,8 @@ from .base import ConnectorError, TaskPayload
 log = logging.getLogger(__name__)
 logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logs full request URLs, which hold the webhook secret
 
-WEBHOOK_ENV = (
-    "BITRIX24_WEBHOOK_URL"  # shortcut: one webhook per deployment, per-org config comes with the settings page
-)
+WEBHOOK_ENV = "BITRIX24_WEBHOOK_URL"  # deployment-wide fallback when an org has set no webhook of its own
+ORG_SETTING = "bitrix24_webhook_url"
 BACKOFF_S = (1.0, 4.0)
 RETRY_STATUS = {429, 500, 502, 503, 504}
 
@@ -34,6 +33,12 @@ class Bitrix24:
         self._base = webhook_url.rstrip("/") + "/"
         self._client = httpx.Client(transport=transport, timeout=httpx.Timeout(10.0, connect=3.0))
         self._sleep = sleep
+
+    @classmethod
+    def for_org(cls, org_settings: dict | None) -> Bitrix24:
+        """The org's own webhook wins; the deployment-wide env var is the fallback."""
+        url = ((org_settings or {}).get(ORG_SETTING) or "").strip()
+        return cls(url) if url else cls.from_env()
 
     @classmethod
     def from_env(cls) -> Bitrix24:
