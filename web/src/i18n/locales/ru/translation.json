@@ -257,7 +257,6 @@
   },
   "dashboard": {
     "title": "Командный центр",
-    "period": "Последние {{days}} дн. · {{meetings}} встреч",
     "decisionsHeading": "Решения и обязательства",
     "topRisks": "Основные открытые риски",
     "noRisks": "Открытых рисков за период нет.",
@@ -267,11 +266,24 @@
     "decisionsShort": "реш",
     "commitmentsShort": "обяз",
     "loadFailed": "Не удалось загрузить панель.",
-    "statApproved": "Решения одобрены",
-    "statPending": "Решения на рассмотрении",
-    "statReversed": "Решения отменены",
-    "statOverdue": "Просроченные обязательства",
-    "statRisks": "Открытые риски"
+    "statApproved": "Утверждённые решения",
+    "executiveTitle": "Обзор для руководства",
+    "periodShort": "Последние {{days}} дн.",
+    "newMeeting": "Новая встреча",
+    "statMeetings": "Записи встреч",
+    "thisWeek": "{{count}} на этой неделе",
+    "awaiting": "{{count}} ждут утверждения",
+    "reversed": "{{count}} отменено",
+    "statOpen": "Открытые обязательства",
+    "overdue": "{{count}} просрочено",
+    "statEvidence": "Проверка доказательств",
+    "requiresVerification": "Требует проверки",
+    "activity": "Активность встреч",
+    "last7": "Последние 7 дней",
+    "activityLabel": "Встреч по дням за последние 7 дней: {{days}}",
+    "viewAll": "Показать все ({{count}})",
+    "showFewer": "Свернуть",
+    "openRisks": "Открыто: {{count}}"
   },
   "quality": {
     "title": "Проверка доказательств",
@@ -636,8 +648,6 @@
     "evidence": "Подтверждение"
   },
   "home": {
-    "title": "Обзор",
-    "updated": "Обновлено в {{time}}",
     "register": "Реестр",
     "needsAttention": "Требует внимания",
     "allClear": "Сейчас ничего не требует внимания.",
