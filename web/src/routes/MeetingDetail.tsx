@@ -20,13 +20,14 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { CitationTime } from '@/components/CitationTime';
 import { ItemCard, type ItemKind } from '@/components/ItemCard';
 import { GLASS, MeetingRecordActions } from '@/components/MeetingRecordActions';
 import { MeetingRecordPane, useRecordPane } from '@/components/MeetingRecordPane';
 import { PlayerBar } from '@/components/PlayerBar';
+import { RecordInspector } from '@/components/RecordInspector';
 import { MINUTES_LANGUAGES, MinutesDialog, SummaryPanel } from '@/components/SummaryPanel';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -78,11 +79,13 @@ function ItemList({
   kind,
   selectedId,
   onSelect,
+  onSeek,
 }: {
   items: ExtractedItem[];
   kind: ItemKind;
   selectedId: string | null;
-  onSelect: (item: ExtractedItem) => void;
+  onSelect: (item: ExtractedItem, kind: ItemKind, trigger: HTMLButtonElement) => void;
+  onSeek: (ms: number) => void;
 }) {
   const { t } = useTranslation();
   if (!items.length) {
@@ -96,7 +99,8 @@ function ItemList({
           item={item}
           kind={kind}
           isSelected={selectedId === item.id}
-          onSelect={item.source_start_ms == null ? undefined : () => onSelect(item)}
+          onSelect={(event) => onSelect(item, kind, event.currentTarget)}
+          onSeek={onSeek}
         />
       ))}
     </div>
@@ -434,7 +438,7 @@ function useRecordSections({
   intel: MeetingIntelligence | undefined;
   isBoard: boolean;
   language: string;
-  listProps: Pick<Parameters<typeof ItemList>[0], 'selectedId' | 'onSelect'>;
+  listProps: Pick<Parameters<typeof ItemList>[0], 'selectedId' | 'onSelect' | 'onSeek'>;
 }): RecordSection[] {
   const { t } = useTranslation();
   const sections: RecordSection[] = [
@@ -513,10 +517,28 @@ function MeetingRecord({
   const locale = chosenLanguage ?? i18n.language.split('-')[0];
   const language = MINUTES_LANGUAGES.has(locale) ? locale : 'en';
   const [isMinutesOpen, setMinutesOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{
+    item: ExtractedItem;
+    kind: ItemKind;
+    trigger: HTMLButtonElement;
+  } | null>(null);
   const pane = useRecordPane();
+  const location = useLocation();
   const transcriptButton = useRef<HTMLButtonElement>(null);
   const askButton = useRef<HTMLButtonElement>(null);
+  const seekToEvidence = (ms: number) => {
+    usePlayback.getState().seek(ms);
+    pane.setMode('transcript');
+  };
+
+  useEffect(() => {
+    if (!intel || !location.hash.startsWith('#item-action-')) return;
+    const card = document.getElementById(location.hash.slice(1));
+    card?.scrollIntoView({ block: 'center' });
+    card?.querySelector<HTMLButtonElement>('[data-testid="item-inspect"]')?.focus({
+      preventScroll: true,
+    });
+  }, [intel, location]);
 
   const minutes = useQuery({
     queryKey: ['minutes', data.id],
@@ -530,13 +552,9 @@ function MeetingRecord({
     isBoard: Boolean(minutes.data?.is_board_meeting),
     language,
     listProps: {
-      selectedId,
-      onSelect: (item) => {
-        if (item.source_start_ms === null) return;
-        setSelectedId(item.id);
-        usePlayback.getState().seek(item.source_start_ms);
-        pane.setMode('transcript');
-      },
+      selectedId: selection?.item.id ?? null,
+      onSelect: (item, kind, trigger) => setSelection({ item, kind, trigger }),
+      onSeek: seekToEvidence,
     },
   });
 
@@ -755,6 +773,16 @@ function MeetingRecord({
         citations={citations}
         fallbackDurationMs={(data.audio_duration_seconds ?? 0) * 1000}
       />
+      {selection && (
+        <RecordInspector
+          {...selection}
+          onClose={() => setSelection(null)}
+          onSeek={(ms) => {
+            seekToEvidence(ms);
+            setSelection(null);
+          }}
+        />
+      )}
     </div>
   );
 }

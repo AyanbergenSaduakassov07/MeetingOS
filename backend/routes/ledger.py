@@ -127,6 +127,11 @@ async def record_events(
     return [EventOut.model_validate(event, from_attributes=True) for event in events]
 
 
+@router.get("/{kind}/{record_id}/details", response_model=ledger.RecordDetails)
+async def record_details(kind: str, record_id: str, db: Session = Depends(get_db)) -> ledger.RecordDetails:
+    return _call(ledger.record_details, db, _org_id(db, None), kind, record_id)
+
+
 class ChainEventOut(EventOut):
     seq: int | None = None
     hash: str | None = None

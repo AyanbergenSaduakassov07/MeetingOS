@@ -22,11 +22,17 @@ def test_evidence_details_show_span_and_verdict(page: Page) -> None:
     page.goto(f"{BASE}/meetings/{first_meeting_id(page)}")
     card = page.get_by_test_id("item-card").first
     expect(card).to_be_visible()
-    card.get_by_test_id("evidence-details").click()
-    span = card.get_by_test_id("evidence-span")
+    card.get_by_test_id("item-inspect").click()
+    inspector = page.get_by_test_id("record-inspector")
+    inspector.get_by_test_id("evidence-details").click()
+    span = inspector.get_by_test_id("evidence-span")
     expect(span).to_be_visible()
-    expect(span.get_by_test_id("citation-time").first).to_have_text(re.compile(r".*\d+:\d\d.*"))
-    expect(card.get_by_test_id("evidence-verdict")).to_have_text(re.compile(r".{15,}"))
+    expect(span.get_by_test_id("citation-time").first).to_have_text(
+        re.compile(r".*\d+:\d\d.*")
+    )
+    expect(inspector.get_by_test_id("evidence-verdict")).to_have_text(
+        re.compile(r".{15,}")
+    )
 
 
 def test_transcript_times_are_time_elements(page: Page) -> None:

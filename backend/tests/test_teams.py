@@ -232,6 +232,26 @@ def test_minutes_approval_is_scoped_and_audited(tenants) -> None:
     assert [event["user_id"] for event in events] == [tenants["owner"]]
 
 
+def test_record_details_respect_linked_meeting_visibility(db, tenants) -> None:
+    decision = Decision(
+        org_id=tenants["org_id"],
+        meeting_id=tenants["shared"],
+        title="Public decision",
+        supersedes_id=tenants["decision_id"],
+    )
+    db.add(decision)
+    db.commit()
+    client, headers = tenants["client"], tenants["headers"]
+    path = f"/api/ledger/decision/{decision.id}/details"
+    owner = client.get(path, headers=headers[tenants["owner"]])
+    teammate = client.get(path, headers=headers[tenants["teammate"]])
+    private = client.get(f"/api/ledger/decision/{tenants['decision_id']}/details", headers=headers[tenants["teammate"]])
+
+    assert (owner.status_code, teammate.status_code, private.status_code) == (200, 200, 404)
+    assert [record["id"] for record in owner.json()["linked_records"]] == [tenants["decision_id"]]
+    assert teammate.json()["linked_records"] == []
+
+
 def test_only_an_admin_of_the_org_can_place_a_legal_hold(tenants) -> None:
     client, headers = tenants["client"], tenants["headers"]
     path, body = f"/api/meetings/{tenants['shared']}/legal-hold", {"reason": "Audit", "placed_by": "Owner"}

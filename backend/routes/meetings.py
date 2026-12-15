@@ -135,6 +135,7 @@ class ExtractedItem(BaseModel):
     id: str
     title: str
     description: str | None = None
+    kind: str | None = None
     status: str | None = None
     severity: str | None = None
     priority: str | None = None
@@ -440,6 +441,7 @@ async def get_meeting_intelligence(meeting_id: str, db: Session = Depends(get_db
                     id=row.id,
                     title=getattr(row, title_attr),
                     description=getattr(row, "description", None),
+                    kind=row.kind if isinstance(row, ActionItem) else None,
                     status=getattr(row, "status", None),
                     severity=getattr(row, "severity", None),
                     priority=getattr(row, "priority", None),

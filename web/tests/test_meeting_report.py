@@ -150,8 +150,12 @@ def test_completed_report_and_citation_seek(page) -> None:
     cards = page.locator('#decisions [data-testid="item-card"]')
     expect(cards.first).to_be_visible()
     assert cards.count() >= 1, "expected at least one decision card"
-    cards.first.locator('[data-testid="evidence-details"]').click()
-    expect(cards.first.locator('[data-testid="confidence-badge"]')).to_be_visible()
+    cards.first.get_by_test_id("item-inspect").click()
+    inspector = page.get_by_test_id("record-inspector")
+    expect(cards.first).to_have_attribute("data-selected", "true")
+    inspector.get_by_test_id("evidence-details").click()
+    expect(inspector.get_by_test_id("confidence-badge")).to_be_visible()
+    page.keyboard.press("Escape")
     print(f"  ✓ {cards.count()} decision card(s) with chip + confidence badge")
 
     # The waveform must have decoded before a seek can land.
@@ -180,7 +184,6 @@ def test_completed_report_and_citation_seek(page) -> None:
         page.locator('[data-testid="player-bar"]').get_attribute("data-position-ms")
     )
     print(f"  ✓ citation click seeked audio to {position}ms (asked for {target_ms}ms)")
-    expect(page.locator('#decisions [data-selected="true"]')).to_have_count(1)
     expect(
         page.locator('[data-testid="transcript-list"] [aria-current="true"]')
     ).to_have_count(1)
@@ -282,11 +285,14 @@ def test_language_toggle_switches_chrome_only(page) -> None:
 
     tab = page.locator('[data-testid="tab-decisions"] span').first
     title = page.locator('#decisions [data-testid="item-title"]').first
-    quote = page.locator('#decisions [data-testid="item-quote"]').first
+    trigger = title.get_by_test_id("item-inspect")
+    quote = page.get_by_test_id("record-inspector").get_by_test_id("item-quote")
 
     en_tab = tab.inner_text().strip()
     en_title = title.inner_text().strip()
+    trigger.click()
     en_quote = quote.inner_text().strip()
+    page.keyboard.press("Escape")
 
     switch_language(page, "Русский")
     page.wait_for_function(
@@ -299,7 +305,9 @@ def test_language_toggle_switches_chrome_only(page) -> None:
 
     ru_tab = tab.inner_text().strip()
     ru_title = title.inner_text().strip()
+    trigger.click()
     ru_quote = quote.inner_text().strip()
+    page.keyboard.press("Escape")
 
     assert ru_tab != en_tab, f"chrome did not switch: {en_tab!r} stayed {ru_tab!r}"
     assert ru_tab == "Решения", f"expected 'Решения', got {ru_tab!r}"

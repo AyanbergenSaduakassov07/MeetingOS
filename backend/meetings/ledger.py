@@ -21,6 +21,7 @@ from ..database import (
     NOTE_KINDS,
     ActionItem,
     ActionItemStatus,
+    ApprovalState,
     Commitment,
     CommitmentStatus,
     Decision,
@@ -38,6 +39,7 @@ from ..database import (
     User,
     chain_hash,
 )
+from . import approvals
 
 logger = logging.getLogger(__name__)
 
@@ -252,6 +254,99 @@ def record_history(db: Session, org_id: str, kind: str, record_id: str) -> list[
         .order_by(RecordEvent.seq, RecordEvent.occurred_at)
         .all()
     )
+
+
+@dataclass(frozen=True)
+class ApprovalEntry:
+    id: str
+    name: str
+    occurred_at: datetime
+    version: int | None
+    language: str | None = None
+
+
+@dataclass(frozen=True)
+class RecordLink:
+    id: str
+    kind: str
+    title: str
+    meeting_id: str | None
+
+
+@dataclass(frozen=True)
+class DecisionAttribution:
+    name: str
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class RecordDetails:
+    approvals: list[ApprovalEntry]
+    linked_records: list[RecordLink]
+    decision_attribution: DecisionAttribution | None
+
+
+def _approval_history(db: Session, org_id: str, kind: str, record_id: str) -> list[ApprovalEntry]:
+    trail = [
+        ApprovalEntry(row.id, row.approver_name, _as_utc(row.approved_at), row.version, row.language)
+        for row in approvals.versions(db, record_id, artifact_type=kind)
+        if row.org_id == org_id
+        and row.state in (ApprovalState.APPROVED.value, ApprovalState.SIGNED.value)
+        and row.approver_name
+        and row.approved_at
+        and approvals.verify(row)
+    ]
+    if kind == RecordKind.DECISION.value:
+        events = [
+            event
+            for event in record_history(db, org_id, kind, record_id)
+            if event.to_status == DecisionStatus.AGREED.value and event.actor_id
+        ]
+        names = (
+            dict(
+                db.query(User.id, User.full_name)
+                .filter(User.org_id == org_id, User.id.in_({event.actor_id for event in events}))
+                .all()
+            )
+            if events
+            else {}
+        )
+        trail.extend(
+            ApprovalEntry(event.id, names[event.actor_id], _as_utc(event.occurred_at), None)
+            for event in events
+            if names.get(event.actor_id)
+        )
+    return sorted(trail, key=lambda entry: entry.occurred_at, reverse=True)
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def _linked_records(db: Session, org_id: str, row) -> list[RecordLink]:
+    decisions = db.query(Decision).filter(Decision.org_id == org_id)
+    if isinstance(row, ActionItem) and row.decision_id:
+        linked = decisions.filter(Decision.id == row.decision_id).all()
+    elif isinstance(row, Decision):
+        linked = decisions.filter((Decision.id == row.supersedes_id) | (Decision.supersedes_id == row.id)).all()
+    else:
+        return []
+    links = [RecordLink(item.id, RecordKind.DECISION.value, item.title, item.meeting_id) for item in linked]
+    if isinstance(row, Decision):
+        actions = db.query(ActionItem).filter(ActionItem.org_id == org_id, ActionItem.decision_id == row.id)
+        links.extend(RecordLink(item.id, item.kind, item.title, item.meeting_id) for item in actions.all())
+    return links
+
+
+def record_details(db: Session, org_id: str, kind: str, record_id: str) -> RecordDetails:
+    row = _get(db, org_id, kind, record_id)
+    trail = _approval_history(db, org_id, kind, record_id)
+    attribution = None
+    if not trail and isinstance(row, Decision) and row.decided_at and row.decision_maker_id:
+        name = db.query(User.full_name).filter(User.org_id == org_id, User.id == row.decision_maker_id).scalar()
+        if name:
+            attribution = DecisionAttribution(name, _as_utc(row.decided_at))
+    return RecordDetails(trail, _linked_records(db, org_id, row), attribution)
 
 
 # ── writes ────────────────────────────────────────────────────────────────

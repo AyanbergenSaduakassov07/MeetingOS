@@ -18,7 +18,7 @@ from backend.database import (
     User,
 )
 from backend.database.migrations import run_migrations
-from backend.meetings import ledger
+from backend.meetings import approvals, ledger
 
 
 @pytest.fixture
@@ -235,6 +235,54 @@ def test_migration_upgrades_a_pre_ledger_database(tmp_path):
 
 
 # -- endpoints -------------------------------------------------------------
+
+
+def test_record_details_show_approved_versions_agreement_and_links(data_dir, db, org):
+    from fastapi.testclient import TestClient
+
+    from backend.app import create_app
+
+    meeting = _meeting(db, org)
+    actor = User(org_id=org.id, email="reviewer@acme.kz", full_name="Dana")
+    old = Decision(org_id=org.id, meeting_id=meeting.id, title="Earlier decision")
+    decision = Decision(org_id=org.id, meeting_id=meeting.id, title="Updated decision")
+    db.add_all([actor, old, decision])
+    db.commit()
+    when = datetime(2026, 12, 15, 9, tzinfo=UTC)
+    old.decision_maker_id = actor.id
+    old.decided_at = when
+    action = ActionItem(
+        org_id=org.id, meeting_id=meeting.id, decision_id=decision.id, title="Follow up", kind="poruchenie"
+    )
+    db.add(action)
+    db.commit()
+    ledger.supersede(db, org.id, old.id, decision.id)
+    ledger.update_status(db, org.id, "decision", decision.id, "agreed", actor_id=actor.id, now=when)
+    approved = approvals.save_draft(db, org.id, decision.id, "Frozen text", artifact_type="decision")
+    approvals.submit_for_review(db, approved.id, ["Aida"])
+    approvals.sign(db, approvals.approve(db, approved.id, approver_name="Aida").id)
+    approvals.save_draft(db, org.id, decision.id, "Unapproved text", artifact_type="decision")
+    minutes = approvals.save_draft(db, org.id, meeting.id, "Minutes")
+    approvals.submit_for_review(db, minutes.id, ["Minutes reviewer"])
+    approvals.approve(db, minutes.id, approver_name="Minutes reviewer")
+
+    with TestClient(create_app()) as client:
+        response = client.get(f"/api/ledger/decision/{decision.id}/details")
+        legacy = client.get(f"/api/ledger/decision/{old.id}/details").json()
+        action_details = client.get(f"/api/ledger/poruchenie/{action.id}/details").json()
+        missing = client.get("/api/ledger/decision/missing/details")
+
+    assert response.status_code == 200
+    details = response.json()
+    trail = {entry["name"]: entry for entry in details["approvals"]}
+    assert {name: entry["version"] for name, entry in trail.items()} == {"Aida": 1, "Dana": None}
+    assert trail["Dana"]["occurred_at"] == "2026-12-15T09:00:00Z"
+    assert legacy["approvals"] == []
+    assert legacy["decision_attribution"] == {"name": "Dana", "occurred_at": "2026-12-15T09:00:00Z"}
+    assert {r["id"] for r in details["linked_records"]} == {old.id, action.id}
+    assert action_details["approvals"] == []
+    assert [r["id"] for r in action_details["linked_records"]] == [decision.id]
+    assert missing.status_code == 404
 
 
 def test_ledger_endpoints_list_change_status_and_history(data_dir, db, org):
