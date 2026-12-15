@@ -8,6 +8,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Renamed MeetingOS to **Saidkeep**: new logo, Evergreen & Porcelain design system, `SAIDKEEP_*` env vars, `saidkeep.db`, MCP server `saidkeep`, repository `Saidkeep`. Old `MEETINGOS_*` vars, `meetingos.db`, browser settings and session cookies keep working.
 
 ### Added
+- Consent engine and off-the-record gaps; per-task model policy (`local_only`); counterparty entities, dossier and brief; glossary in live ASR and Kazakh punctuation; CER in the ASR eval.
 - Handover pack and one-action reassign for a leaving person; org glossary with aliases used by ASR, extraction and search.
 - ЭЦП signing of approved minutes through NCALayer with server-side CMS verification.
 - Secretariat loop: templates, vague-commitment gate, chaser with escalation, agenda, справка об исполнении, weekly digest, pilot metrics, `agent_runs`.

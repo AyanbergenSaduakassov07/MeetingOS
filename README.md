@@ -60,6 +60,9 @@
 - **Secretariat agents.** Protocol templates, a vague-commitment gate that the chair must confirm, a chaser that escalates to the issuer and then the manager, next-meeting agenda, справка об исполнении (Markdown/DOCX), weekly digest, pilot metrics and an `agent_runs` audit table.
 - **Handover pack.** An admin sees everything a leaving person still owns and hands it to someone else in one action; each move is a hash-chained event.
 - **Org glossary.** Terms and aliases feed the ASR prompt, the extraction prompt and search.
+- **Consent and off-the-record.** Per-jurisdiction notices (en/ru/kk), a participant consent log, and off-the-record gaps that extraction, copilot and the transcript skip.
+- **Model policy.** Per-task `local_only` / `cloud_allowed` policy, enforced for LLM, embedding, translation and ASR calls.
+- **Counterparties.** Entities with KK/RU/EN aliases, merge, dossier and a pre-negotiation brief.
 - **Live captions.** Guest links, QR code, presenter view, latency metrics; Recall.ai meeting-bot connector (needs a key).
 
 **December 2026: P1 "Ledger core" integrated** (PR #11, plus follow-ups)
@@ -531,7 +534,7 @@ All tools are read-only and scoped to the token's org. MCP v2 (`list_records`, `
 
 | What | Result |
 |---|---|
-| Backend tests | **619** pytest tests (`just check`) |
+| Backend tests | **697** pytest tests (`just check`) |
 | Browser tests | 6 Playwright suites against a seeded dataset, in CI |
 | Frozen AI eval | **47 cases**: 14 extraction, 9 comparator, 10 copilot, 6 cross-lingual, 8 fusion |
 | Kazakh ASR (FLEURS, n=25) | large-v3-turbo WER **0.286** · large-v3 0.355 |
@@ -612,7 +615,7 @@ Strategy, feature IDs and architecture: [docs/strategy/PRODUCT-STRATEGY-2027.md]
 | **P4 Verticals + agents** | Sep–Dec 2027 | IC memory, negotiation coach, field/HSE, AR/UZ/TR/ZH | ⚪ Planned |
 | **P5 Decision OS** | 2028 | Promise vs reality across SAP/CLM/CRM | ⚪ Planned |
 
-**Next up:** prompts 11 (negotiation room), 12 (on-prem router and redaction), 14 (Kazakh ASR), 15 (mobile capture and consent), then P3 capture connectors. Waiting on the owner: Recall.ai key, Google Cloud credentials for Chirp 3, Kazakh TTS provider, a real-call latency test.
+**Next up:** finish prompts 11 (negotiation mode, guest confirm), 12 (Postgres, queue, on-prem profile, name redaction), 14 (model comparison), 15 (mobile capture, chair mode), then P3 capture connectors. Waiting on the owner: Recall.ai key, Google Cloud credentials for Chirp 3, Kazakh TTS provider, a real-call latency test.
 
 **Honest limits today:** with free OpenRouter models, the copilot often fails when question and meeting languages differ. Extraction sometimes picks up small talk. Kazakh WER near 0.3 means Kazakh minutes need human review, which the approval flow enforces. Screenshots predate P2.
 

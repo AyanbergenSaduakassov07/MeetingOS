@@ -21,10 +21,10 @@ Prompts 01-09 and 13 are built and merged; their text lives in git history. Orde
 |---|---|---|---|---|---|
 | 06 | [live-voice-kk](06-live-voice-kk.md) | C2 C3 C4 U3 | P1 | — | partly built: bilingual live captions, read-aloud. Open: Kazakh server TTS (provider decision) |
 | 10 | [secretariat-loop](10-secretariat-loop.md) | A1 G2 G3 G4 I5 I7 G8 | P2 | 04 05 08 | partly built: protocol templates, vague gate, chaser (Telegram only), agenda, execution report, weekly digest, agent_runs. Open: email/Bitrix chaser channels, semi-annual PDF |
-| 11 | [negotiation-room](11-negotiation-room.md) | A4 M4 M5 I3 G1 | P2 | 02 06 | not started |
-| 12 | [onprem-router-redaction](12-onprem-router-redaction.md) | P3 P4 P7 P8 P11 | P2 | 03 | not started |
-| 14 | [kk-asr-eval](14-kk-asr-eval.md) | C5 C6 | P2 | — | not started |
-| 15 | [mobile-consent](15-mobile-consent.md) | C10 C12 C16 U2 | P2 | 02 | not started |
+| 11 | [negotiation-room](11-negotiation-room.md) | A4 M4 M5 I3 G1 | P2 | 02 06 | partly built: entities, aliases, merge, dossier, brief. Open: negotiation mode in LiveHost, guest confirm, follow-up agent, UI |
+| 12 | [onprem-router-redaction](12-onprem-router-redaction.md) | P3 P4 P7 P8 P11 | P2 | 03 | partly built: model policy router (local_only enforced), Whisper guard. Open: default name redaction (helpers unwired), Postgres, queue, onprem compose, admin console |
+| 14 | [kk-asr-eval](14-kk-asr-eval.md) | C5 C6 | P2 | — | partly built: glossary in live ASR, KK postprocess, CER. Open: model comparison (needs downloads) |
+| 15 | [mobile-consent](15-mobile-consent.md) | C10 C12 C16 U2 | P2 | 02 | partly built: consent notices + log, off-the-record gaps. Open: PWA, OCR, chair mode, live voice command |
 | 16 | [global-capture](16-global-capture.md) | C7 C8 C9 C13 X10 | P3 | 08 | not started |
 | 17 | [documentolog-1c](17-documentolog-1c.md) | X4 X5 | P3 | 08 09 | parked: public Documentolog API differs from the prompt; see [../integrations-documentolog-1c.md](../integrations-documentolog-1c.md) |
 | 18 | [enterprise-security](18-enterprise-security.md) | X16 P5 P9 P10 P13 M12 | P3 | 03 12 | not started |
