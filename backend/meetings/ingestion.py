@@ -131,7 +131,11 @@ async def process_meeting(
         meeting.processing_error = None
         db.commit()
 
-        result = await provider.transcribe(audio_path, language=meeting.language)
+        from . import glossary
+
+        result = await provider.transcribe(
+            audio_path, language=meeting.language, prompt=glossary.asr_prompt(db, meeting.org_id)
+        )
         diarization = await _try_diarize(provider, audio_path)
         if diarization is not None:
             merge_diarization(result, diarization)
