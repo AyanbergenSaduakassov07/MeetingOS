@@ -47,9 +47,20 @@
 | **Who it is for** | Corporate secretaries, boards and правления, banks, state holdings, EPC and construction firms, negotiation teams. Kazakhstan first, then sovereign and on-prem buyers worldwide. |
 | **Languages** | Kazakh, Russian and English across the interface, extraction and Q&A. Quotes stay in the language they were spoken in. |
 | **Where it runs** | Your laptop, your server, or a fully air-gapped box with local models. Cloud models are optional and every outbound call is logged. |
-| **Status** | `0.3 alpha`. P1 "Ledger core" of the [2027 roadmap](#-roadmap-2027) is integrated. Not yet production-hardened. |
+| **Status** | `0.3 alpha`. P1 "Ledger core" is integrated and most of P2 "Secretariat loop" is built (Bitrix24, ЭЦП signing, chaser, справка, handover, glossary). Pilot-ready, not production-hardened. |
 
 ## 🆕 What's new
+
+**December 2026: P2 "Secretariat loop" mostly built**
+
+- **Telegram bot and MCP v2.** Reminders, account linking and ledger tools for agents.
+- **My work and search.** A personal home (what I owe, what is owed to me, approvals) and global search that understands your glossary aliases.
+- **Connector SDK and Bitrix24.** Push a ledger record to Bitrix24 as a task, audited and idempotent.
+- **ЭЦП signing.** Approved minutes are signed in the browser through NCALayer; the server verifies the CMS signature (no chain or OCSP check yet) and stores it for download.
+- **Secretariat agents.** Protocol templates, a vague-commitment gate that the chair must confirm, a chaser that escalates to the issuer and then the manager, next-meeting agenda, справка об исполнении (Markdown/DOCX), weekly digest, pilot metrics and an `agent_runs` audit table.
+- **Handover pack.** An admin sees everything a leaving person still owns and hands it to someone else in one action; each move is a hash-chained event.
+- **Org glossary.** Terms and aliases feed the ASR prompt, the extraction prompt and search.
+- **Live captions.** Guest links, QR code, presenter view, latency metrics; Recall.ai meeting-bot connector (needs a key).
 
 **December 2026: P1 "Ledger core" integrated** (PR #11, plus follow-ups)
 
@@ -62,7 +73,7 @@
 - **Kazakh ASR measured.** On FLEURS, Whisper large-v3-turbo scores WER 0.286 on Kazakh and 0.064 on Russian. Turbo stays the default ([report](docs/research/asr-eval-2026-12-13.md)).
 - **Whisper silence filter.** Drops known hallucinated phrases such as "Продолжение следует" and "Thanks for watching", but only over silence.
 - **Read-aloud captions.** Live guests can have translated captions spoken by their browser.
-- **2027 strategy.** Product strategy, a feature catalogue with stable IDs, a phased roadmap and 25 build prompts ([docs/strategy](docs/strategy/PRODUCT-STRATEGY-2027.md)).
+- **2027 strategy.** Product strategy, a feature catalogue with stable IDs, a phased roadmap and build prompts ([docs/strategy](docs/strategy/PRODUCT-STRATEGY-2027.md)).
 
 Full list: [CHANGELOG.md](CHANGELOG.md).
 
@@ -520,7 +531,7 @@ All tools are read-only and scoped to the token's org. MCP v2 (`list_records`, `
 
 | What | Result |
 |---|---|
-| Backend tests | **485** pytest tests (`just check`) |
+| Backend tests | **619** pytest tests (`just check`) |
 | Browser tests | 6 Playwright suites against a seeded dataset, in CI |
 | Frozen AI eval | **47 cases**: 14 extraction, 9 comparator, 10 copilot, 6 cross-lingual, 8 fusion |
 | Kazakh ASR (FLEURS, n=25) | large-v3-turbo WER **0.286** · large-v3 0.355 |
@@ -581,7 +592,9 @@ web/               React + Vite + Tailwind (IBM Plex), en/ru/kk locales; Playwri
 docs/
   strategy/        PRODUCT-STRATEGY-2027.md: positioning, feature catalogue, architecture
   ROADMAP.md       phases P1–P5 with exit criteria
-  prompts/         25 build prompts, one per worktree/PR
+  prompts/         open build prompts (10-12, 14-25, plus the open part of 06), one per worktree/PR
+  integrations-documentolog-1c.md   why the Documentolog/1C connectors are not built yet
+  ecp-signing.md   NCALayer signing flow and limits
   research/        enterprise and competitor research, ASR eval
   live-interpretation/  live captions architecture and runbook
   security/        privacy and LLM security reviews
@@ -593,15 +606,15 @@ Strategy, feature IDs and architecture: [docs/strategy/PRODUCT-STRATEGY-2027.md]
 
 | Phase | When | Goal | Status |
 |---|---|---|---|
-| **P1 Ledger core** | Jan–Feb 2027 | Typed ledger, diarization, teams, approvals | 🟢 Mostly done: ledger, teams, diarization, approvals, silence filter. Open: Telegram + MCP v2, "My work" home, Kazakh TTS |
-| **P2 Secretariat loop** | Mar–May 2027 | Протокол → поручения → chaser → справка; Bitrix24, ЭЦП, on-prem | 🟡 Started: legal hold, hash-chained history, KK ASR eval |
+| **P1 Ledger core** | Jan–Feb 2027 | Typed ledger, diarization, teams, approvals | 🟢 Done: ledger, teams, diarization, approvals, silence filter, Telegram + MCP v2, "My work". Open: Kazakh server TTS |
+| **P2 Secretariat loop** | Mar–May 2027 | Протокол → поручения → chaser → справка; Bitrix24, ЭЦП, on-prem | 🟡 Mostly built: Bitrix24, ЭЦП, chaser, справка, templates, handover, glossary, legal hold. Open: on-prem appliance, negotiation room, Kazakh ASR fine-tune, mobile capture, Documentolog/1C (parked) |
 | **P3 Enterprise + global capture** | Jun–Aug 2027 | Zoom/Teams/Meet, Documentolog, 1C, SSO, residency | ⚪ Planned |
 | **P4 Verticals + agents** | Sep–Dec 2027 | IC memory, negotiation coach, field/HSE, AR/UZ/TR/ZH | ⚪ Planned |
 | **P5 Decision OS** | 2028 | Promise vs reality across SAP/CLM/CRM | ⚪ Planned |
 
-**Next up:** prompt 07 ("My work" home + global search), prompt 05 (Telegram bot + MCP v2), the rest of prompt 13 (audio/document hashes, record-level legal hold, handover pack), then P2's connector SDK and Bitrix24.
+**Next up:** prompts 11 (negotiation room), 12 (on-prem router and redaction), 14 (Kazakh ASR), 15 (mobile capture and consent), then P3 capture connectors. Waiting on the owner: Recall.ai key, Google Cloud credentials for Chirp 3, Kazakh TTS provider, a real-call latency test.
 
-**Honest limits today:** with free OpenRouter models, the copilot often fails when question and meeting languages differ. Extraction sometimes picks up small talk. Kazakh WER near 0.3 means Kazakh minutes need human review, which the approval flow enforces. Screenshots predate P1.
+**Honest limits today:** with free OpenRouter models, the copilot often fails when question and meeting languages differ. Extraction sometimes picks up small talk. Kazakh WER near 0.3 means Kazakh minutes need human review, which the approval flow enforces. Screenshots predate P2.
 
 ## 🧑‍💻 How we build
 

@@ -8,6 +8,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 - Renamed MeetingOS to **Saidkeep**: new logo, Evergreen & Porcelain design system, `SAIDKEEP_*` env vars, `saidkeep.db`, MCP server `saidkeep`, repository `Saidkeep`. Old `MEETINGOS_*` vars, `meetingos.db`, browser settings and session cookies keep working.
 
 ### Added
+- Handover pack and one-action reassign for a leaving person; org glossary with aliases used by ASR, extraction and search.
+- ЭЦП signing of approved minutes through NCALayer with server-side CMS verification.
+- Secretariat loop: templates, vague-commitment gate, chaser with escalation, agenda, справка об исполнении, weekly digest, pilot metrics, `agent_runs`.
+- Telegram bot, MCP v2 ledger tools, My work home and global search, Bitrix24 connector SDK.
 - Typed ledger: nine record kinds (decision, поручение, action item, commitment, risk, concession, condition, assumption, open question) with status history, supersession, dissent and counterparties.
 - Teams mode (`SAIDKEEP_TEAMS=1`): magic-link accounts, roles, per-user API tokens, org scoping on every route, audit log page.
 - Minutes approval workflow (draft → in review → approved → signed) with SHA-256-frozen approved text and an AI-drafted label until approval.

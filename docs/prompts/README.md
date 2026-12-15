@@ -1,8 +1,8 @@
-# Build prompts (2027 roadmap)
+# Build prompts (open work only)
 
 One prompt = one worktree = one PR. Paste a prompt into Claude Code or Codex as-is.
 Feature IDs (C1, M1, A1…) refer to [../strategy/PRODUCT-STRATEGY-2027.md](../strategy/PRODUCT-STRATEGY-2027.md) §3.
-Order and dependencies: [../ROADMAP.md](../ROADMAP.md) § "2027 roadmap".
+Prompts 01-09 and 13 are built and merged; their text lives in git history. Order and dependencies: [../ROADMAP.md](../ROADMAP.md) § "2027 roadmap".
 
 ## Rules every prompt inherits
 
@@ -17,30 +17,21 @@ Order and dependencies: [../ROADMAP.md](../ROADMAP.md) § "2027 roadmap".
 
 ## Index
 
-| # | Prompt | Features | Phase | Depends on |
-|---|---|---|---|---|
-| 01 | [diarization-default](01-diarization-default.md) | C1 | P1 | — |
-| 02 | [ledger-core](02-ledger-core.md) | M1 M2 M3 M9 | P1 | — |
-| 03 | [teams-scoping-audit](03-teams-scoping-audit.md) | P1 P2 M6 | P1 | — |
-| 04 | [ai-label-approvals](04-ai-label-approvals.md) | P6 U5 G5 | P1 | 02 |
-| 05 | [telegram-bot-mcp-v2](05-telegram-bot-mcp-v2.md) | X2 X14 | P1 | 02 03 |
-| 06 | [live-voice-kk](06-live-voice-kk.md) | C2 C3 C4 U3 | P1 | — |
-| 07 | [my-work-home](07-my-work-home.md) | U1 U4 | P1 | 02 03 |
-| 08 | [connector-sdk-bitrix](08-connector-sdk-bitrix.md) | X13 X1 X15 | P2 | 02 |
-| 09 | [ncalayer-signing](09-ncalayer-signing.md) | X3 | P2 | 04 |
-| 10 | [secretariat-loop](10-secretariat-loop.md) | A1 G2 G3 G4 I5 I7 G8 | P2 | 04 05 08 |
-| 11 | [negotiation-room](11-negotiation-room.md) | A4 M4 M5 I3 G1 | P2 | 02 06 |
-| 12 | [onprem-router-redaction](12-onprem-router-redaction.md) | P3 P4 P7 P8 P11 | P2 | 03 |
-| 13 | [evidence-retention-handover](13-evidence-retention-handover.md) | M7 M8 M10 M11 | P2 | 02 |
-| 14 | [kk-asr-eval](14-kk-asr-eval.md) | C5 C6 | P2 | — |
-| 15 | [mobile-consent](15-mobile-consent.md) | C10 C12 C16 U2 | P2 | 02 |
-| 16 | [global-capture](16-global-capture.md) | C7 C8 C9 C13 X10 | P3 | 08 |
-| 17 | [documentolog-1c](17-documentolog-1c.md) | X4 X5 | P3 | 08 09 |
-| 18 | [enterprise-security](18-enterprise-security.md) | X16 P5 P9 P10 P13 M12 | P3 | 03 12 |
-| 19 | [board-bank-modules](19-board-bank-modules.md) | A2 A3 A8 G7 I13 | P3 | 10 13 |
-| 20 | [claims-contradictions](20-claims-contradictions.md) | A5 I2 I4 I6 | P3 | 11 13 |
-| 21 | [ic-memory](21-ic-memory.md) | A6 A9 A10 | P4 | 11 20 |
-| 22 | [negotiation-coach](22-negotiation-coach.md) | I10 U7 | P4 | 11 |
-| 23 | [field-hse](23-field-hse.md) | C14 A7 | P4 | 15 |
-| 24 | [language-packs](24-language-packs.md) | C15 | P4 | 14 |
-| 25 | [decision-os-reconciliation](25-decision-os-reconciliation.md) | I11 I12 X9 X11 A11 | P5 | 17 |
+| # | Prompt | Features | Phase | Depends on | Status |
+|---|---|---|---|---|---|
+| 06 | [live-voice-kk](06-live-voice-kk.md) | C2 C3 C4 U3 | P1 | — | partly built: bilingual live captions, read-aloud. Open: Kazakh server TTS (provider decision) |
+| 10 | [secretariat-loop](10-secretariat-loop.md) | A1 G2 G3 G4 I5 I7 G8 | P2 | 04 05 08 | partly built: protocol templates, vague gate, chaser (Telegram only), agenda, execution report, weekly digest, agent_runs. Open: email/Bitrix chaser channels, semi-annual PDF |
+| 11 | [negotiation-room](11-negotiation-room.md) | A4 M4 M5 I3 G1 | P2 | 02 06 | not started |
+| 12 | [onprem-router-redaction](12-onprem-router-redaction.md) | P3 P4 P7 P8 P11 | P2 | 03 | not started |
+| 14 | [kk-asr-eval](14-kk-asr-eval.md) | C5 C6 | P2 | — | not started |
+| 15 | [mobile-consent](15-mobile-consent.md) | C10 C12 C16 U2 | P2 | 02 | not started |
+| 16 | [global-capture](16-global-capture.md) | C7 C8 C9 C13 X10 | P3 | 08 | not started |
+| 17 | [documentolog-1c](17-documentolog-1c.md) | X4 X5 | P3 | 08 09 | parked: public Documentolog API differs from the prompt; see [../integrations-documentolog-1c.md](../integrations-documentolog-1c.md) |
+| 18 | [enterprise-security](18-enterprise-security.md) | X16 P5 P9 P10 P13 M12 | P3 | 03 12 | not started |
+| 19 | [board-bank-modules](19-board-bank-modules.md) | A2 A3 A8 G7 I13 | P3 | 10 13 | not started |
+| 20 | [claims-contradictions](20-claims-contradictions.md) | A5 I2 I4 I6 | P3 | 11 13 | not started |
+| 21 | [ic-memory](21-ic-memory.md) | A6 A9 A10 | P4 | 11 20 | not started |
+| 22 | [negotiation-coach](22-negotiation-coach.md) | I10 U7 | P4 | 11 | not started |
+| 23 | [field-hse](23-field-hse.md) | C14 A7 | P4 | 15 | not started |
+| 24 | [language-packs](24-language-packs.md) | C15 | P4 | 14 | not started |
+| 25 | [decision-os-reconciliation](25-decision-os-reconciliation.md) | I11 I12 X9 X11 A11 | P5 | 17 | not started |
