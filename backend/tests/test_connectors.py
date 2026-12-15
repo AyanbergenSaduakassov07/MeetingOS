@@ -105,5 +105,5 @@ def test_route_requires_webhook_config(monkeypatch, data_dir):
 
     monkeypatch.delenv("BITRIX24_WEBHOOK_URL", raising=False)
     with TestClient(create_app()) as client:
-        response = client.post("/api/records/action_item/x/push")
+        response = client.post("/api/ledger/action_item/x/push")
     assert response.status_code == 503 and "BITRIX24_WEBHOOK_URL" in response.text

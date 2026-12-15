@@ -12,7 +12,7 @@ from ..connectors.service import push_record
 from ..meetings import ledger
 from .scoping import request_db as get_db
 
-router = APIRouter(prefix="/api/records", tags=["connectors"])
+router = APIRouter(prefix="/api/ledger", tags=["connectors"])
 
 
 class PushOut(BaseModel):
