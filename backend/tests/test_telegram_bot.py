@@ -117,3 +117,20 @@ def test_reminders_fire_once_per_stage_and_skip_backlog(db):
     db.add(old)
     db.commit()
     assert send_reminders(api, now + timedelta(days=9)) == 0  # backlog without a due date stays quiet
+
+
+def test_unlink_command_and_web_unlink_stop_access(db):
+    from backend.meetings.telegram_bot import unlink_user
+
+    actor, _ = _setup(db)
+    api = FakeAPI()
+    _say(api, 7, f"/start {new_link_code(actor)}")
+    _say(api, 7, "/unlink")
+    assert api.sent[-1][1].startswith("Unlinked")
+    _say(api, 7, "/my")
+    assert "not linked" in api.sent[-1][1]
+
+    _say(api, 8, f"/start {new_link_code(actor)}")
+    assert unlink_user(actor.user_id) == 1
+    _say(api, 8, "/my")
+    assert "not linked" in api.sent[-1][1]

@@ -153,13 +153,18 @@ def handle_update(api: TelegramAPI, update: dict) -> None:
             )
             return
         actor = _chat_actor(db, chat_id)
+        if command == "/unlink" and actor is not None:
+            db.query(TelegramLink).filter_by(chat_id=chat_id).delete()
+            db.commit()
+            api.send_message(chat_id, "Unlinked. This chat no longer receives reminders.")
+            return
     if actor is None:
         api.send_message(chat_id, "This chat is not linked. Generate a code in Saidkeep, then send /start <code>.")
     elif command == "/my":
         body, buttons = _my(actor)
         api.send_message(chat_id, body, buttons or None)
     else:
-        api.send_message(chat_id, "Commands: /my")
+        api.send_message(chat_id, "Commands: /my, /unlink")
 
 
 def run_polling(token: str | None = None) -> None:  # pragma: no cover - needs the real Telegram API
@@ -189,6 +194,14 @@ def run_polling(token: str | None = None) -> None:  # pragma: no cover - needs t
                 handle_update(api, update)
             except Exception:
                 logger.exception("telegram: update %s failed", update.get("update_id"))
+
+
+def unlink_user(user_id: str) -> int:
+    """Remove every chat linked to a user (the web-side unlink). Returns how many were removed."""
+    with new_session() as db:
+        count = db.query(TelegramLink).filter_by(user_id=user_id).delete()
+        db.commit()
+    return count
 
 
 if __name__ == "__main__":  # pragma: no cover
