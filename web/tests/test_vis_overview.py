@@ -67,7 +67,8 @@ def test_large_title_collapses_into_glass_bar(page: Page) -> None:
         page.get_by_role("heading", name="Executive overview", level=1)
     ).to_be_visible()
     expect(page.get_by_test_id("overview-navbar")).to_have_count(0)
-    page.get_by_test_id("needs-attention").scroll_into_view_if_needed()
+    # Scroll the app's own scroller: scroll_into_view is a no-op when the section already fits.
+    page.locator("main").evaluate("m => m.scrollTo(0, m.scrollHeight)")
     expect(page.get_by_test_id("overview-navbar")).to_be_visible()
 
 
