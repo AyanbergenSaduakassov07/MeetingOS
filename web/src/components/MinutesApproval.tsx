@@ -1,8 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BadgeCheck, Pencil, ShieldAlert } from 'lucide-react';
+import { BadgeCheck, Pencil, PenLine, ShieldAlert } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type Approval, api, type Minutes } from '@/lib/api';
+import { NcaError, signWithNcaLayer } from '@/lib/ncalayer';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Textarea } from './ui/textarea';
@@ -57,6 +58,18 @@ export function MinutesApproval({ minutes }: { minutes: Minutes }) {
       return queryClient.invalidateQueries({ queryKey: ['minutes', minutes.meeting_id] });
     },
   });
+
+  const sign = useMutation({
+    mutationFn: async () => {
+      if (!approval) throw new Error('no draft');
+      return api.signMinutes(approval.id, await signWithNcaLayer(approval.text));
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['minutes', minutes.meeting_id] }),
+  });
+  const signError =
+    sign.error instanceof NcaError && sign.error.code !== 'failed'
+      ? `approval.sign_${sign.error.code}`
+      : 'approval.sign_failed';
 
   return (
     <div className="space-y-2" data-testid="minutes-approval">
@@ -113,7 +126,31 @@ export function MinutesApproval({ minutes }: { minutes: Minutes }) {
               </Button>
             </>
           )}
+          {approval?.state === 'approved' && (
+            <Button
+              type="button"
+              size="sm"
+              disabled={sign.isPending}
+              onClick={() => sign.mutate()}
+            >
+              <PenLine aria-hidden="true" />
+              {t('approval.sign')}
+            </Button>
+          )}
+          {approval?.state === 'signed' && (
+            <a
+              className="text-sm underline"
+              href={`/api/approvals/${encodeURIComponent(approval.id)}/signature.cms`}
+            >
+              {t('approval.downloadSignature')}
+            </a>
+          )}
         </div>
+      )}
+      {sign.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {t(signError)}
+        </p>
       )}
       {act.isError && (
         <p role="alert" className="text-sm text-destructive">

@@ -724,6 +724,11 @@
     "emptyHint": "Change the action or object filter above."
   },
   "approval": {
+    "sign": "Sign with ЭЦП",
+    "downloadSignature": "Download signature (.cms)",
+    "sign_not_running": "NCALayer is not running. Start NCALayer and try again.",
+    "sign_cancelled": "Signing was cancelled.",
+    "sign_failed": "Signing failed. Check the key and that the minutes were not changed.",
     "draftLabel": "AI-drafted, not approved. Review before relying on it.",
     "approvedLabel": "AI-assisted, approved by {{name}} on {{date}}.",
     "edit": "Edit minutes",
