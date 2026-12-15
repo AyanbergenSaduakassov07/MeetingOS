@@ -18,6 +18,7 @@ python-multipart>=0.0.6
 # Database
 sqlalchemy>=2.0.0
 cryptography>=45.0.0
+asn1crypto>=1.5.1  # reads CMS/CAdES signatures (meetings/signing.py)
 
 # AI providers (backend/ai)
 anthropic>=0.40.0

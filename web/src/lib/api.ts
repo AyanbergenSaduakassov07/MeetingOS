@@ -729,6 +729,10 @@ export const api = {
     sendJson<Approval>('POST', `/api/approvals/${encodeURIComponent(approvalId)}/approve`, {
       approver_name: approverName,
     }),
+  signMinutes: (approvalId: string, cmsBase64: string) =>
+    sendJson<Approval>('POST', `/api/approvals/${encodeURIComponent(approvalId)}/sign`, {
+      cms_base64: cmsBase64,
+    }),
   ask: (id: string, question: string) =>
     sendJson<AskResponse>('POST', `/api/meetings/${id}/ask`, { question }),
   askStream,

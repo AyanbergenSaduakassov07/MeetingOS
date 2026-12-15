@@ -10,6 +10,7 @@ from .models import (
     ActionItem,
     ActionItemStatus,
     Approval,
+    ApprovalSignature,
     ApprovalState,
     Base,
     Commitment,
@@ -69,6 +70,7 @@ def __getattr__(name: str):
 
 __all__ = [
     "Approval",
+    "ApprovalSignature",
     "ApprovalState",
     "ensure_default_org",
     "DocumentChunk",

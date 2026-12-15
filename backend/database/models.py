@@ -894,6 +894,24 @@ class Approval(Base):
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 
+class ApprovalSignature(Base):
+    """The ЭЦП (CMS) over one approved text. One signature per approval; the text it covers is frozen by the approval hash."""
+
+    __tablename__ = "approval_signatures"
+
+    approval_id = Column(String, ForeignKey("approvals.id"), primary_key=True)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    cms = Column(Text, nullable=False)  # base64 DER, as received from NCALayer
+    content_sha256 = Column(String, nullable=False)
+    signer_iin = Column(String, nullable=True)
+    signer_bin = Column(String, nullable=True)
+    signer_name = Column(String, nullable=False, default="")
+    cert_serial = Column(String, nullable=False)
+    cert_not_after = Column(DateTime(timezone=True), nullable=False)
+    signed_by_user_id = Column(String, nullable=True)
+    signed_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
 class MeetingTemplate(Base):
     """Per-meeting-type configuration: agenda, extraction schema, prompt tweaks.
 

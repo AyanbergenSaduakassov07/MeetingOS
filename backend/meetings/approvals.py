@@ -13,7 +13,8 @@ from datetime import UTC, datetime
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from ..database import Approval, ApprovalState
+from ..database import Approval, ApprovalSignature, ApprovalState, Organization
+from . import signing
 
 MINUTES = "minutes"
 ORIGINAL = "original"
@@ -55,6 +56,14 @@ def get(db: Session, approval_id: str) -> Approval:
     if row is None:
         raise ApprovalNotFoundError(f"Approval {approval_id} not found")
     return row
+
+
+def signature_of(db: Session, approval_id: str) -> ApprovalSignature:
+    row = get(db, approval_id)
+    sig = db.get(ApprovalSignature, row.id)
+    if sig is None:
+        raise ApprovalNotFoundError(f"Approval {approval_id} has no signature")
+    return sig
 
 
 def save_draft(
@@ -150,9 +159,45 @@ def approve(
     return row
 
 
-def sign(db: Session, approval_id: str) -> Approval:
-    # shortcut: marks the state only, the ЭЦП signature itself arrives with prompt 09 (NCALayer).
-    row = _move(db, approval_id, ApprovalState.APPROVED, ApprovalState.SIGNED)
+def sign(
+    db: Session,
+    approval_id: str,
+    *,
+    cms_base64: str | None = None,
+    signed_by: str | None = None,
+    verifier: signing.Verifier = signing.verify_cms,
+) -> Approval:
+    """Mark approved text signed. An org with ЭЦП switched on must supply a CMS that verifies over the frozen text."""
+    row = get(db, approval_id)
+    org = db.get(Organization, row.org_id)
+    if signing.required(org.settings if org else None) and not cms_base64:
+        raise ApprovalError("This organisation signs with ЭЦП: send the signature from NCALayer.")
+    if cms_base64:
+        if row.state == ApprovalState.APPROVED.value and not verify(row):
+            raise ApprovalError("The approved text changed after approval; it cannot be signed.")
+        content = row.text.encode("utf-8")
+        try:
+            der = signing.decode_cms(cms_base64)
+            who = verifier(content, der, datetime.now(UTC))
+        except signing.SignatureError as exc:
+            raise ApprovalError(str(exc)) from exc
+        row = _move(db, approval_id, ApprovalState.APPROVED, ApprovalState.SIGNED)
+        db.add(
+            ApprovalSignature(
+                approval_id=row.id,
+                org_id=row.org_id,
+                cms=cms_base64,
+                content_sha256=hashlib.sha256(content).hexdigest(),
+                signer_iin=who.iin,
+                signer_bin=who.bin,
+                signer_name=who.name,
+                cert_serial=who.cert_serial,
+                cert_not_after=who.not_after,
+                signed_by_user_id=signed_by,
+            )
+        )
+    else:
+        row = _move(db, approval_id, ApprovalState.APPROVED, ApprovalState.SIGNED)
     db.commit()
     return row
 

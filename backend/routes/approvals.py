@@ -5,9 +5,10 @@ Routes only translate HTTP to ``backend.meetings.approvals`` calls.
 
 from __future__ import annotations
 
+import base64
 from datetime import datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
@@ -117,9 +118,47 @@ async def approve(approval_id: str, body: ApproveIn, request: Request, db: Sessi
     return ApprovalOut.of(row)
 
 
+class SignIn(BaseModel):
+    cms_base64: str | None = Field(default=None, max_length=200_000)  # CAdES from NCALayer
+
+
 @router.post("/api/approvals/{approval_id}/sign", response_model=ApprovalOut)
-async def sign(approval_id: str, request: Request, db: Session = Depends(get_db)) -> ApprovalOut:
+async def sign(
+    approval_id: str, request: Request, body: SignIn | None = None, db: Session = Depends(get_db)
+) -> ApprovalOut:
     require_admin(db, "Only an administrator can sign minutes")
-    row = _call(approvals.sign, db, approval_id)
+    row = _call(
+        approvals.sign,
+        db,
+        approval_id,
+        cms_base64=body.cms_base64 if body else None,
+        signed_by=db.info["actor"].user_id,
+    )
     request.state.access_event = AccessEvent("sign", "approval", approval_id)
     return ApprovalOut.of(row)
+
+
+@router.get("/api/approvals/{approval_id}/signature")
+async def signature_info(approval_id: str, request: Request, db: Session = Depends(get_db)) -> dict:
+    sig = _call(approvals.signature_of, db, approval_id)
+    request.state.access_event = AccessEvent("export", "approval", approval_id)
+    return {
+        "signer_name": sig.signer_name,
+        "signer_iin": sig.signer_iin,
+        "signer_bin": sig.signer_bin,
+        "cert_serial": sig.cert_serial,
+        "cert_not_after": sig.cert_not_after,
+        "signed_at": sig.signed_at,
+        "content_sha256": sig.content_sha256,
+    }
+
+
+@router.get("/api/approvals/{approval_id}/signature.cms")
+async def signature_file(approval_id: str, request: Request, db: Session = Depends(get_db)) -> Response:
+    sig = _call(approvals.signature_of, db, approval_id)
+    request.state.access_event = AccessEvent("export", "approval", approval_id)
+    return Response(
+        base64.b64decode(sig.cms),
+        media_type="application/pkcs7-signature",
+        headers={"Content-Disposition": f'attachment; filename="minutes-{approval_id[:8]}.cms"'},
+    )
