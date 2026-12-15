@@ -154,3 +154,93 @@ def test_route_requires_webhook_config(monkeypatch, data_dir):
     with TestClient(create_app()) as client:
         response = client.post("/api/ledger/action_item/x/push")
     assert response.status_code == 503 and "BITRIX24_WEBHOOK_URL" in response.text
+
+
+def test_org_webhook_wins_over_env(monkeypatch):
+    monkeypatch.setenv("BITRIX24_WEBHOOK_URL", "https://env.example/rest/1/aaa/")
+    assert Bitrix24.for_org({"bitrix24_webhook_url": "https://org.example/rest/1/bbb/"})._base.startswith("https://org")
+    assert Bitrix24.for_org({})._base.startswith("https://env")
+    assert Bitrix24.for_org(None)._base.startswith("https://env")
+
+
+def test_webhook_settings_never_return_the_secret_and_push_is_audited(monkeypatch, data_dir):
+    from fastapi.testclient import TestClient
+
+    from backend.app import create_app
+    from backend.database import new_session
+    from backend.database.models import AuditLog
+
+    monkeypatch.delenv("BITRIX24_WEBHOOK_URL", raising=False)
+    with TestClient(create_app()) as client:
+        assert client.get("/api/integrations/bitrix24").json() == {"configured": False, "source": "env"}
+        put = client.put("/api/integrations/bitrix24", json={"webhook_url": "https://b24.example/rest/1/SECRET/"})
+        assert put.json() == {"configured": True, "source": "org"} and "SECRET" not in put.text
+        assert client.put("/api/integrations/bitrix24", json={"webhook_url": "not a url"}).status_code == 422
+        assert client.post("/api/ledger/action_item/missing/push").status_code == 404  # org connector built, no record
+        assert client.delete("/api/integrations/bitrix24").json()["source"] == "env"
+    with new_session() as s:
+        assert s.query(AuditLog).filter_by(action="push").count() == 0  # failed pushes are not audited
+        assert s.query(AuditLog).filter_by(action="configure").count() == 2  # set and clear
+
+
+def test_successful_push_writes_an_audit_event(monkeypatch, data_dir):
+    from fastapi.testclient import TestClient
+
+    from backend.app import create_app
+    from backend.database import Organization, new_session
+    from backend.database.models import AuditLog
+    from backend.routes.connectors import get_connector
+
+    app = create_app()
+    with TestClient(app) as client:
+        with new_session() as s:
+            org_id = s.query(Organization).first().id
+            item = ActionItem(org_id=org_id, title="Send the report")
+            s.add(item)
+            s.commit()
+            item_id = item.id
+        app.dependency_overrides[get_connector] = lambda: _client([ADDED], [])
+        response = client.post(f"/api/ledger/action_item/{item_id}/push")
+    assert response.status_code == 200, response.text
+    with new_session() as s:
+        event = s.query(AuditLog).filter_by(action="push").one()
+        assert (event.object_type, event.object_id) == ("action_item", item_id)
+
+
+@pytest.mark.parametrize(
+    ("role", "expected"),
+    [("employee", 403), ("auditor", 403), ("admin", 200)],
+)
+def test_only_admins_manage_the_webhook(monkeypatch, data_dir, role, expected):
+    from fastapi.testclient import TestClient
+
+    from backend import auth
+    from backend.app import create_app
+    from backend.database import new_session
+    from backend.meetings.accounts import OrgUser
+
+    monkeypatch.delenv("BITRIX24_WEBHOOK_URL", raising=False)
+    app = create_app()
+    with TestClient(app) as client:
+        with new_session() as s:
+            org_id = s.query(Organization).first().id
+        actor = OrgUser(org_id, user_id="u1", role=role)
+        app.dependency_overrides[auth.current_org_user] = lambda: actor
+        body = {"webhook_url": "https://b24.example/rest/1/x/"}
+        assert client.get("/api/integrations/bitrix24").status_code == (200 if role == "admin" else 403)
+        assert client.put("/api/integrations/bitrix24", json=body).status_code == expected
+        assert client.delete("/api/integrations/bitrix24").status_code == expected
+
+
+def test_teams_mode_rejects_private_and_plain_http_hosts(monkeypatch):
+    from backend.connectors.bitrix24 import check_webhook_host
+
+    monkeypatch.setenv("SAIDKEEP_TEAMS", "1")
+    monkeypatch.delenv("BITRIX24_ALLOWED_HOSTS", raising=False)
+    for url in ("http://203.0.113.9/rest/", "https://127.0.0.1/rest/", "https://10.0.0.5/rest/"):
+        with pytest.raises(ConnectorError):
+            check_webhook_host(url)
+    monkeypatch.setenv("BITRIX24_ALLOWED_HOSTS", "10.0.0.5")
+    check_webhook_host("https://10.0.0.5/rest/")  # operator allowlisted LAN portal
+    monkeypatch.delenv("SAIDKEEP_TEAMS")
+    check_webhook_host("http://127.0.0.1/rest/")  # single-tenant stays permissive
