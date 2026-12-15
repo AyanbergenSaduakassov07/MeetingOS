@@ -1167,6 +1167,26 @@ class ReminderSent(Base):
     sent_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class AgentRun(Base):
+    """One automated action (chaser, agenda, report...) and the record that triggered it.
+
+    ``approver_id`` is the human who approved the output, or None while it is still a draft or
+    the action needs no approval (a reminder). Append-only: nothing updates or deletes rows.
+    """
+
+    __tablename__ = "agent_runs"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    agent = Column(String, nullable=False, index=True)
+    action = Column(String, nullable=False)
+    trigger_kind = Column(String, nullable=True)
+    trigger_id = Column(String, nullable=True, index=True)
+    target_user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    approver_id = Column(String, ForeignKey("users.id"), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
 class ExternalLink(Base):
     """A ledger record mirrored into an external system, so a retry updates instead of duplicating."""
 

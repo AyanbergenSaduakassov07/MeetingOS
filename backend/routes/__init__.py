@@ -28,6 +28,7 @@ def register_routers(app: FastAPI) -> None:
     """Include all domain routers on the application."""
     from .accounts import router as accounts_router
     from .agenda import router as agenda_router
+    from .agent_runs import router as agent_runs_router
     from .approvals import router as approvals_router
     from .commitments import router as commitments_router
     from .connectors import router as connectors_router
@@ -35,12 +36,14 @@ def register_routers(app: FastAPI) -> None:
     from .dashboard import router as dashboard_router
     from .decisions import router as decisions_router
     from .documents import router as documents_router
+    from .execution_report import router as execution_report_router
     from .health import router as health_router
     from .ledger import router as ledger_router
     from .legal_hold import router as legal_hold_router
     from .live import router as live_router
     from .meetings import router as meetings_router
     from .my_work import router as my_work_router
+    from .pilot_metrics import router as pilot_metrics_router
     from .privacy import router as privacy_router
 
     app.include_router(health_router)
@@ -58,4 +61,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(legal_hold_router)
     app.include_router(my_work_router)
     app.include_router(agenda_router)
+    app.include_router(execution_report_router)
+    app.include_router(pilot_metrics_router)
+    app.include_router(agent_runs_router)
     app.include_router(connectors_router)
