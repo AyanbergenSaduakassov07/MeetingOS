@@ -26,6 +26,7 @@ logger = logging.getLogger(__name__)
 MY_KINDS = ("action_item", "poruchenie", "commitment")
 DONE = {"commitment": "kept"}  # every other kind uses "done"
 MAX_LIST = 10
+REMINDER_EVERY_S = 900
 
 
 class TelegramAPI(Protocol):
@@ -166,8 +167,16 @@ def run_polling(token: str | None = None) -> None:  # pragma: no cover - needs t
     if not token:
         raise RuntimeError("SAIDKEEP_TELEGRAM_TOKEN is required")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs contain the bot token
-    api, offset = BotAPI(token), None
+    from .reminders import send_reminders
+
+    api, offset, next_reminders = BotAPI(token), None, 0.0
     while True:
+        if time.monotonic() >= next_reminders:
+            next_reminders = time.monotonic() + REMINDER_EVERY_S
+            try:
+                send_reminders(api)
+            except Exception:
+                logger.exception("telegram: reminders failed")
         try:
             updates = api.get_updates(offset)
         except httpx.HTTPError:
