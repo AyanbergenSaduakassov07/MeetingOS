@@ -89,3 +89,17 @@ def test_only_admins_use_the_handover_api(data_dir, role, expected):
         assert posted.status_code == expected
         if role == "admin":
             assert posted.json() == {"moved": 1}
+
+
+def test_old_open_record_is_not_hidden_by_many_closed_ones(db, team):
+    from datetime import UTC, datetime, timedelta
+
+    org, leaving, taking, open_task, *_ = team
+    open_task.created_at = datetime.now(UTC) - timedelta(days=400)
+    db.add_all(
+        ActionItem(org_id=org.id, title=f"done {i}", assignee_id=leaving.id, status="done")
+        for i in range(ledger.MAX_LIMIT + 5)
+    )
+    db.commit()
+    assert open_task.id in {r.id for r in handover.build_pack(db, org.id, leaving.id).open_records}
+    assert handover.reassign(db, org.id, leaving.id, taking.id) == 2

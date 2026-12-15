@@ -34,8 +34,19 @@ def _person(db: Session, org_id: str, user_id: str) -> User:
 
 
 def _open_records(db: Session, org_id: str, user_id: str) -> list[ledger.RecordView]:
-    views = ledger.list_records(db, org_id, owner_id=user_id, limit=ledger.MAX_LIMIT)
-    return [v for v in views if v.status in ledger.OPEN_STATUSES[v.kind]]
+    """Filter on status inside the query: the ledger cap applies after filtering, so closed records cannot hide open ones."""
+    found: list[ledger.RecordView] = []
+    for kind in ledger.ALL_KINDS:
+        for status in sorted(ledger.OPEN_STATUSES[kind]):
+            views = ledger.list_records(
+                db, org_id, kinds=(kind,), status=status, owner_id=user_id, limit=ledger.MAX_LIMIT
+            )
+            if (
+                len(views) >= ledger.MAX_LIMIT
+            ):  # shortcut: refuse rather than move part of a huge pack; page in SQL if it happens
+                raise HandoverError(f"More than {ledger.MAX_LIMIT} open {kind} records: split the handover")
+            found.extend(views)
+    return found
 
 
 def build_pack(db: Session, org_id: str, user_id: str) -> HandoverPack:
@@ -54,7 +65,7 @@ def reassign(db: Session, org_id: str, from_user_id: str, to_user_id: str, *, ac
     if not target.is_active:
         raise HandoverError("The new owner's account is not active")
     records = _open_records(db, org_id, from_user_id)
-    reason = f"handover: {source.full_name or source.email} -> {target.full_name or target.email}"
+    reason = f"handover {source.id} -> {target.id} ({source.full_name or source.email} -> {target.full_name or target.email})"
     try:
         for record in records:
             ledger.set_owner(
