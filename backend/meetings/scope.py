@@ -108,7 +108,7 @@ def _criteria(actor: OrgUser):
         m.Approval.org_id == org_id, or_(m.Approval.artifact_type != "minutes", m.Approval.artifact_id.in_(meetings))
     )
     conditions[m.LedgerNote] = and_(m.LedgerNote.org_id == org_id, visible_parent(m.LedgerNote))
-    for model in (m.Speaker, m.TranscriptSegment, m.Topic):
+    for model in (m.Speaker, m.TranscriptSegment, m.Topic, m.ConsentRecord, m.OffRecordGap):
         conditions[model] = model.meeting_id.in_(meetings)
     for model in (m.ActionItem, m.Commitment, m.Decision, m.Evidence, m.ProviderCall, m.Risk):
         org = model.org_id == org_id

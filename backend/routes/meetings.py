@@ -16,7 +16,7 @@ import mimetypes
 import os
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse, StreamingResponse
@@ -37,7 +37,7 @@ from ..database import (
     User,
 )
 from ..database.models import Visibility
-from ..meetings import approvals
+from ..meetings import approvals, consent
 from ..meetings.board import ensure_board_template, is_board_meeting, polish_minutes, render_minutes, to_markdown
 from ..meetings.catalog import MeetingSort, browse_meetings, meeting_gist
 from ..meetings.copilot import CopilotAnswer, CopilotError, answer_question, stream_answer
@@ -192,6 +192,8 @@ class TranscriptSegmentOut(BaseModel):
     speaker_id: str | None = None
     speaker_label: str | None = None
     text: str
+    kind: Literal["segment", "gap"] = "segment"
+    reason: str | None = None
 
 
 MeetingTitle = Annotated[
@@ -493,7 +495,7 @@ async def get_meeting_transcript(meeting_id: str, db: Session = Depends(get_db))
     if segments is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Meeting {meeting_id} not found")
 
-    return [
+    items = [
         TranscriptSegmentOut(
             id=segment.id,
             sequence=segment.sequence,
@@ -505,6 +507,20 @@ async def get_meeting_transcript(meeting_id: str, db: Session = Depends(get_db))
         )
         for segment in segments
     ]
+    # Off-the-record gaps show as marker items; their segments are dropped from extraction, not hidden here.
+    gaps = [
+        TranscriptSegmentOut(
+            id=g.id,
+            sequence=-1,
+            start_ms=int(g.start_s * 1000),
+            end_ms=int(g.end_s * 1000),
+            text="",
+            kind="gap",
+            reason=g.reason,
+        )
+        for g in consent.list_gaps(db, meeting_id, db.info["actor"].org_id)
+    ]
+    return sorted([*items, *gaps], key=lambda i: (i.start_ms, i.kind == "segment")) if gaps else items
 
 
 @router.patch("/{meeting_id}/speakers/{speaker_id}", response_model=SpeakerRename)
