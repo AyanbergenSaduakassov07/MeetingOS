@@ -1167,6 +1167,25 @@ class ReminderSent(Base):
     sent_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class ExternalLink(Base):
+    """A ledger record mirrored into an external system, so a retry updates instead of duplicating."""
+
+    __tablename__ = "external_links"
+    __table_args__ = (
+        UniqueConstraint("org_id", "system", "record_kind", "record_id", name="uq_external_links_record"),
+    )
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    system = Column(String, nullable=False)
+    record_kind = Column(String, nullable=False)
+    record_id = Column(String, nullable=False)
+    external_id = Column(String, nullable=False)
+    direction = Column(String, nullable=False, default="push")
+    last_sync = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+    error = Column(String, nullable=True)
+
+
 class TelegramLink(Base):
     """A Telegram chat linked to one Saidkeep user by a one-time code."""
 
