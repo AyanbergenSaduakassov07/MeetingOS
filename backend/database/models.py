@@ -1180,7 +1180,7 @@ class ExternalLink(Base):
     system = Column(String, nullable=False)
     record_kind = Column(String, nullable=False)
     record_id = Column(String, nullable=False)
-    external_id = Column(String, nullable=False)
+    external_id = Column(String, nullable=True)  # None while a push is reserved but not confirmed
     direction = Column(String, nullable=False, default="push")
     last_sync = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
     error = Column(String, nullable=True)

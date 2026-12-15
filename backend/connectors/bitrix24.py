@@ -12,6 +12,7 @@ import httpx
 from .base import ConnectorError, TaskPayload
 
 log = logging.getLogger(__name__)
+logging.getLogger("httpx").setLevel(logging.WARNING)  # httpx logs full request URLs, which hold the webhook secret
 
 WEBHOOK_ENV = (
     "BITRIX24_WEBHOOK_URL"  # shortcut: one webhook per deployment, per-org config comes with the settings page
@@ -31,7 +32,7 @@ class Bitrix24:
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
         self._base = webhook_url.rstrip("/") + "/"
-        self._client = httpx.Client(transport=transport, timeout=15.0)
+        self._client = httpx.Client(transport=transport, timeout=httpx.Timeout(10.0, connect=3.0))
         self._sleep = sleep
 
     @classmethod
@@ -41,30 +42,50 @@ class Bitrix24:
             raise ConnectorError(f"{WEBHOOK_ENV} is not set.")
         return cls(url)
 
-    def _call(self, method: str, payload: dict) -> dict:
-        """POST with retry on 429/5xx/timeouts. The webhook URL carries a secret, so it is never logged."""
+    def _call(self, method: str, payload: dict, *, idempotent: bool = True) -> dict:
+        """POST with retry. The webhook URL carries a secret, so it is never logged or put in errors.
+
+        A create (``idempotent=False``) is retried only when the request provably never reached Bitrix: connect
+        failures and rate limits. Anything else may have created the task, so it raises as ambiguous.
+        """
         last = "no attempt"
         for delay in (0.0, *BACKOFF_S):
             if delay:
                 self._sleep(delay)
             try:
                 response = self._client.post(f"{self._base}{method}.json", json=payload)
-            except httpx.TransportError as exc:
+            except (httpx.ConnectError, httpx.ConnectTimeout) as exc:
                 last = type(exc).__name__
                 continue
-            if response.status_code in RETRY_STATUS:
+            except httpx.TransportError as exc:
+                last = type(exc).__name__
+                if idempotent:
+                    continue
+                raise ConnectorError(f"Bitrix24 did not answer ({last}).", ambiguous=True) from exc
+            limited = response.status_code == 429 or (response.status_code == 503 and "QUERY_LIMIT" in response.text)
+            if limited or (idempotent and response.status_code in RETRY_STATUS):
                 last = f"HTTP {response.status_code}"
                 continue
+            if response.status_code >= 500:
+                raise ConnectorError(f"Bitrix24 failed {method}: HTTP {response.status_code}", ambiguous=True)
             if response.status_code >= 400:
                 raise ConnectorError(f"Bitrix24 rejected {method}: HTTP {response.status_code}")
-            return response.json()
+            try:
+                return response.json()
+            except ValueError as exc:
+                raise ConnectorError("Bitrix24 returned a non-JSON response.", ambiguous=not idempotent) from exc
         log.warning("Bitrix24 %s failed after retries: %s", method, last)
         raise ConnectorError(f"Bitrix24 is unavailable ({last}).")
 
     def _user_id(self, email: str | None) -> str | None:
+        """Mapping the responsible user is optional: a webhook without the user scope must not block the push."""
         if not email:
             return None
-        found = self._call("user.get", {"FILTER": {"EMAIL": email}}).get("result") or []
+        try:
+            found = self._call("user.get", {"FILTER": {"EMAIL": email}}).get("result") or []
+        except ConnectorError:
+            log.warning("Bitrix24 user lookup failed; pushing without a responsible user.")
+            return None
         return str(found[0]["ID"]) if found else None
 
     def push_task(self, task: TaskPayload, external_id: str | None = None) -> str:
@@ -76,11 +97,14 @@ class Bitrix24:
         if external_id:
             self._call("tasks.task.update", {"taskId": external_id, "fields": fields})
             return external_id
-        result = self._call("tasks.task.add", {"fields": fields}).get("result") or {}
+        result = self._call("tasks.task.add", {"fields": fields}, idempotent=False).get("result") or {}
         try:
             return str(result["task"]["id"])
         except (KeyError, TypeError) as exc:
             raise ConnectorError("Bitrix24 did not return a task id.") from exc
+
+    def close(self) -> None:
+        self._client.close()
 
     def health(self) -> bool:
         try:

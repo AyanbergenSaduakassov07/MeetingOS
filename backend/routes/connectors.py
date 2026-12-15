@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ..connectors.base import ConnectorError
+from ..connectors.base import ConnectorError, PushInProgressError
 from ..connectors.bitrix24 import Bitrix24
 from ..connectors.service import push_record
 from ..meetings import ledger
@@ -20,11 +22,15 @@ class PushOut(BaseModel):
     external_id: str
 
 
-def get_connector() -> Bitrix24:
+def get_connector() -> Iterator[Bitrix24]:
     try:
-        return Bitrix24.from_env()
+        connector = Bitrix24.from_env()
     except ConnectorError as exc:
         raise HTTPException(503, str(exc)) from exc
+    try:
+        yield connector
+    finally:
+        connector.close()
 
 
 @router.post("/{kind}/{record_id}/push", response_model=PushOut)
@@ -40,6 +46,8 @@ def push(
         raise HTTPException(404, str(exc)) from exc
     except ledger.LedgerError as exc:
         raise HTTPException(422, str(exc)) from exc
+    except PushInProgressError as exc:
+        raise HTTPException(409, str(exc)) from exc
     except ConnectorError as exc:
         raise HTTPException(502, str(exc)) from exc
     return PushOut(system=link.system, external_id=link.external_id)

@@ -7,7 +7,18 @@ from typing import Protocol
 
 
 class ConnectorError(RuntimeError):
-    """The external system refused or could not be reached; safe to show to the host."""
+    """The external system refused or could not be reached; safe to show to the host.
+
+    ``ambiguous`` means the request may have been applied (timeout, 5xx on a create), so a blind retry could duplicate.
+    """
+
+    def __init__(self, message: str, *, ambiguous: bool = False) -> None:
+        super().__init__(message)
+        self.ambiguous = ambiguous
+
+
+class PushInProgressError(ConnectorError):
+    """Another push for the same record is running or may have half-finished."""
 
 
 @dataclass(frozen=True)

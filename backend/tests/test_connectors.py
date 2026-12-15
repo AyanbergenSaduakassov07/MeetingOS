@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import UTC, datetime
 
 import httpx
 import pytest
 
-from backend.connectors.base import ConnectorError
+from backend.connectors.base import ConnectorError, PushInProgressError, TaskPayload
 from backend.connectors.bitrix24 import Bitrix24
 from backend.connectors.service import push_record
 from backend.database import ActionItem, Organization, User
@@ -66,20 +67,66 @@ def test_push_creates_task_once_then_updates(db, record):
     assert db.query(ExternalLink).count() == 1
 
 
-def test_retry_then_success(db, record):
+def test_rate_limit_is_retried_for_a_create(db, record):
     org_id, item_id = record
+    limited = httpx.Response(503, json={"error": "QUERY_LIMIT_EXCEEDED"})
     calls: list = []
-    connector = _client([USER, httpx.Response(503), httpx.Response(429), ADDED], calls)
+    connector = _client([USER, limited, httpx.Response(429), ADDED], calls)
     assert push_record(db, org_id, "action_item", item_id, connector).external_id == "77"
     assert [name for name, _ in calls].count("tasks.task.add") == 3
 
 
-def test_persistent_5xx_raises_and_leaves_no_link(db, record):
+def test_ambiguous_create_failure_keeps_a_reservation_and_blocks_a_duplicate(db, record):
     org_id, item_id = record
-    connector = _client([USER, *[httpx.Response(500)] * 3], [])
+    calls: list = []
+    connector = _client([USER, httpx.Response(502)], calls)
+    with pytest.raises(ConnectorError) as failed:
+        push_record(db, org_id, "action_item", item_id, connector)
+    assert failed.value.ambiguous and [n for n, _ in calls].count("tasks.task.add") == 1
+    with pytest.raises(PushInProgressError):
+        push_record(db, org_id, "action_item", item_id, _client([], []))
+
+
+def test_refused_create_frees_the_reservation(db, record):
+    org_id, item_id = record
+    connector = _client([USER, httpx.Response(401)], [])
     with pytest.raises(ConnectorError):
         push_record(db, org_id, "action_item", item_id, connector)
     assert db.query(ExternalLink).count() == 0
+
+
+def test_idempotent_calls_retry_5xx(db, record):
+    org_id, item_id = record
+    connector = _client([httpx.Response(500), USER, ADDED], [])
+    assert push_record(db, org_id, "action_item", item_id, connector).external_id == "77"
+
+
+def test_forbidden_user_lookup_does_not_block_the_push(db, record):
+    org_id, item_id = record
+    calls: list = []
+    connector = _client([httpx.Response(403), ADDED], calls)
+    push_record(db, org_id, "action_item", item_id, connector)
+    assert "RESPONSIBLE_ID" not in calls[1][1]["fields"]
+
+
+def test_non_json_answer_is_a_connector_error():
+    connector = _client([httpx.Response(200, text="<html>login</html>")], [])
+    with pytest.raises(ConnectorError, match="non-JSON"):
+        connector.push_task(TaskPayload("t", "d"))
+
+
+def test_webhook_secret_never_reaches_the_logs(db, record, caplog):
+    org_id, item_id = record
+    caplog.set_level(logging.DEBUG)
+    push_record(db, org_id, "action_item", item_id, _client([USER, ADDED], []))
+    assert "secret" not in caplog.text
+
+
+def test_deadline_carries_an_explicit_offset(db, record):
+    org_id, item_id = record
+    calls: list = []
+    push_record(db, org_id, "action_item", item_id, _client([USER, ADDED], calls))
+    assert calls[1][1]["fields"]["DEADLINE"].endswith("+00:00")
 
 
 def test_unmapped_user_still_pushes_without_responsible(db, record):
@@ -94,7 +141,7 @@ def test_client_error_is_not_retried():
     calls: list = []
     connector = _client([httpx.Response(401)], calls)
     with pytest.raises(ConnectorError, match="401"):
-        connector.push_task(__import__("backend.connectors.base", fromlist=["TaskPayload"]).TaskPayload("t", "d"))
+        connector.push_task(TaskPayload("t", "d"))
     assert len(calls) == 1
 
 
