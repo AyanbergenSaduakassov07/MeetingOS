@@ -290,7 +290,9 @@ def _render_segments(segments: list[TranscriptSegment]) -> str:
     return "\n".join(lines)
 
 
-def _build_prompt(kind_description: str, segments: list[TranscriptSegment], *, owner_field: str | None = None) -> str:
+def _build_prompt(
+    kind_description: str, segments: list[TranscriptSegment], *, owner_field: str | None = None, glossary_hint: str = ""
+) -> str:
     """Build the user message. Only the fixed frame plus rendered segments."""
     ownership = (
         f" For a first-person undertaking, use the exact speaker label as {owner_field}, "
@@ -307,6 +309,7 @@ def _build_prompt(kind_description: str, segments: list[TranscriptSegment], *, o
         "Return only items supported by the excerpt above, each citing one of "
         "its segment ids. List each item once."
         f"{ownership}"
+        f"{glossary_hint}"
         f"{_language_instruction(segments)}"
     )
 
@@ -347,6 +350,7 @@ async def _extract_one(
     kind: str,
     segments: list[TranscriptSegment],
     extractors: dict[str, tuple[type[BaseModel], str]] | None = None,
+    glossary_hint: str = "",
 ) -> list[BaseModel]:
     """Run one ``extract`` call and return its items, or [] on failure.
 
@@ -356,7 +360,7 @@ async def _extract_one(
     schema, description = (extractors or _EXTRACTORS)[kind]
     owner_field = {"action_item": "assignee_name", "commitment": "committer_name"}.get(kind)
     result = await provider.extract(
-        _build_prompt(description, segments, owner_field=owner_field),
+        _build_prompt(description, segments, owner_field=owner_field, glossary_hint=glossary_hint),
         schema,
         system=_SYSTEM_PROMPT,
     )
@@ -626,13 +630,16 @@ async def extract_meeting_intelligence(
             for segments in batches
             for start in range(0, len(segments), MAX_SEGMENTS_PER_CALL)
         ]
+        from . import glossary
+
+        glossary_hint = glossary.extraction_hint(db, meeting.org_id)
         for segments in windows:
             valid_ids = {segment.id for segment in segments}
             report.topics_processed += 1
 
             for kind in extractors:
                 try:
-                    items = await _extract_one(provider, kind, segments, extractors)
+                    items = await _extract_one(provider, kind, segments, extractors, glossary_hint)
                 except Exception as exc:
                     message = f"{kind} extraction failed: {exc}"
                     logger.warning("Meeting %s: %s", meeting_id, message)

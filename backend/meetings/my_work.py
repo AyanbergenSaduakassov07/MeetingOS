@@ -23,7 +23,7 @@ from ..database import (
     RecordKind,
     User,
 )
-from . import ledger
+from . import glossary, ledger
 
 # Kinds a person can owe: tasks, поручения, promises and the open notes.
 OWED_KINDS: tuple[str, ...] = (
@@ -188,8 +188,10 @@ def search(db: Session, org_id: str, query: str, *, limit: int = SEARCH_LIMIT) -
     if len(needle) < MIN_QUERY:
         return []
 
+    needles = glossary.expand_query(db, org_id, query)
+
     def hit(text: str | None) -> bool:
-        return bool(text) and needle in text.casefold()
+        return bool(text) and any(n in text.casefold() for n in needles)
 
     meetings = db.query(Meeting).filter(Meeting.org_id == org_id).order_by(Meeting.created_at.desc()).all()
     users = db.query(User).filter(User.org_id == org_id).order_by(User.full_name).all()

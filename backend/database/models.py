@@ -912,6 +912,20 @@ class ApprovalSignature(Base):
     signed_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class GlossaryTerm(Base):
+    """An org's own vocabulary: a canonical term and the other ways people say or misspell it."""
+
+    __tablename__ = "glossary_terms"
+    __table_args__ = (UniqueConstraint("org_id", "term_key", name="uq_glossary_org_term"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    term = Column(String, nullable=False)
+    term_key = Column(String, nullable=False)  # casefolded term, for the uniqueness rule
+    aliases = Column(JSON, nullable=False, default=list)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
 class MeetingTemplate(Base):
     """Per-meeting-type configuration: agenda, extraction schema, prompt tweaks.
 

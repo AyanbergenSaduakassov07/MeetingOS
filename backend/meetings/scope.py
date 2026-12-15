@@ -73,6 +73,7 @@ def _criteria(actor: OrgUser):
 
     conditions = {
         m.Organization: m.Organization.id == org_id,
+        m.GlossaryTerm: m.GlossaryTerm.org_id == org_id,
         m.User: m.User.org_id == org_id,
         m.MeetingTemplate: m.MeetingTemplate.org_id == org_id,
         m.Meeting: m.Meeting.id.in_(meetings),
