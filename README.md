@@ -160,7 +160,7 @@ Saidkeep is built on six principles that settle every product trade-off:
 <td width="50%"><img src="docs/assets/screens/dashboard.webp" alt="Home briefing: items needing attention, extraction quality, register counters, risks and people" /><p align="center"><sub><b>Home briefing</b>: what needs a human look today</sub></p></td>
 </tr>
 <tr>
-<td><img src="docs/assets/screens/meeting-kk.webp" alt="A Russian-language meeting shown with the interface in Kazakh" /><p align="center"><sub><b>Kazakh interface</b>, Russian meeting, quotes untouched</sub></p></td>
+<td><img src="docs/assets/screens/meeting-kk.webp" alt="An English-language meeting shown with the interface in Kazakh" /><p align="center"><sub><b>Kazakh interface</b>, original-language quotes untouched</sub></p></td>
 <td><img src="docs/assets/screens/follow-ups.webp" alt="Follow-ups register with overdue promises, assignees and due dates" /><p align="center"><sub><b>Follow-ups</b>: promises with owners, due dates, overdue flags</sub></p></td>
 </tr>
 <tr>
