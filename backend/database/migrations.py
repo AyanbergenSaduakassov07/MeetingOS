@@ -292,6 +292,7 @@ def _migrate_documents(engine, inspector, tables: set[str]) -> None:
     _ensure_column(engine, inspector, tables, "documents", "updated_at", "updated_at DATETIME")
     _ensure_column(engine, inspector, tables, "meetings", "consent_confirmed_at", "consent_confirmed_at DATETIME")
     _ensure_column(engine, inspector, tables, "meetings", "consent_note", "consent_note VARCHAR")
+    _ensure_column(engine, inspector, tables, "consent_records", "recorded_by", "recorded_by VARCHAR")
     # transcript_segments.language already exists in the model; this covers
     # databases created before it was declared.
     _ensure_column(engine, inspector, tables, "transcript_segments", "language", "language VARCHAR")

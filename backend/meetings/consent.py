@@ -3,13 +3,24 @@
 
 from __future__ import annotations
 
+import math
+import re
+
 from sqlalchemy.orm import Session
 
-from ..database import ConsentRecord, OffRecordGap, TranscriptSegment
+from ..database import (
+    ConsentRecord,
+    Evidence,
+    EvidenceCitation,
+    OffRecordGap,
+    RecordEvent,
+    TranscriptSegment,
+)
 
 JURISDICTIONS = ("KZ", "RU", "EU", "US", "default")
 LANGS = ("en", "ru", "kk")
 NOTICE_VERSION = "v1"
+MAX_COMMAND_WORDS = 6  # a command is a short utterance; a long sentence that mentions it is not one
 
 _NOTICES: dict[str, dict[str, str]] = {
     "KZ": {
@@ -39,6 +50,8 @@ _NOTICES: dict[str, dict[str, str]] = {
     },
 }
 
+_VERSIONS = frozenset(f"{NOTICE_VERSION}-{j}" for j in JURISDICTIONS)
+
 _OFF_RECORD = {
     "en": ("off the record", "stop recording", "don't record"),
     "ru": ("не записывать", "не записывай", "без записи", "стоп запись"),
@@ -64,14 +77,18 @@ def record_consent(
     meeting_id: str,
     notice_version: str,
     granted: bool,
+    recorded_by: str | None = None,
     user_id: str | None = None,
     participant_name: str | None = None,
     participant_email: str | None = None,
 ) -> ConsentRecord:
     if not (user_id or (participant_name or "").strip() or (participant_email or "").strip()):
         raise ConsentError("Name, email or user is required to record consent")
+    if notice_version not in _VERSIONS:
+        raise ConsentError("Unknown notice version")
     row = ConsentRecord(
         org_id=org_id,
+        recorded_by=recorded_by,
         meeting_id=meeting_id,
         user_id=user_id,
         participant_name=(participant_name or "").strip() or None,
@@ -100,12 +117,14 @@ def add_gap(
     reason: str | None,
     created_by: str | None,
 ) -> OffRecordGap:
-    if start_s < 0 or end_s <= start_s:
+    if not (math.isfinite(start_s) and math.isfinite(end_s)) or start_s < 0 or end_s <= start_s:
         raise ConsentError("A gap needs 0 <= start_s < end_s")
     row = OffRecordGap(
         org_id=org_id, meeting_id=meeting_id, start_s=start_s, end_s=end_s, reason=reason, created_by=created_by
     )
     db.add(row)
+    db.flush()
+    purge_extracted(db, row)
     db.commit()
     return row
 
@@ -124,14 +143,48 @@ def in_gap(db: Session, meeting_id: str, t: float) -> bool:
     )
 
 
+def overlaps(gaps: list[OffRecordGap], segment: TranscriptSegment) -> bool:
+    return any(segment.start_ms < g.end_s * 1000 and segment.end_ms > g.start_s * 1000 for g in gaps)
+
+
 def drop_gapped(db: Session, meeting_id: str, segments: list[TranscriptSegment]) -> list[TranscriptSegment]:
     """Segments that do not overlap any off-the-record gap."""
     gaps = db.query(OffRecordGap).filter_by(meeting_id=meeting_id).all()
-    return [s for s in segments if not any(s.start_ms < g.end_s * 1000 and s.end_ms > g.start_s * 1000 for g in gaps)]
+    return [s for s in segments if not overlaps(gaps, s)] if gaps else segments
+
+
+def purge_extracted(db: Session, gap: OffRecordGap) -> int:
+    """Delete records already extracted from segments inside ``gap`` (with evidence and history).
+
+    An item citing a gapped segment goes even if it also cites others: it is partly off-record material.
+    """
+    from .ledger import RECORD_MODELS
+
+    segments = db.query(TranscriptSegment).filter_by(meeting_id=gap.meeting_id).all()
+    segment_ids = [s.id for s in segments if overlaps([gap], s)]
+    if not segment_ids:
+        return 0
+    evidence_ids = [
+        r.evidence_id
+        for r in db.query(EvidenceCitation.evidence_id).filter(EvidenceCitation.segment_id.in_(segment_ids))
+    ]
+    if not evidence_ids:
+        return 0
+    removed = 0
+    for model in RECORD_MODELS:
+        ids = [r.id for r in db.query(model.id).filter(model.evidence_id.in_(evidence_ids))]
+        if ids:
+            db.query(RecordEvent).filter(RecordEvent.record_id.in_(ids)).delete(synchronize_session=False)
+            removed += db.query(model).filter(model.id.in_(ids)).delete(synchronize_session=False)
+    db.query(EvidenceCitation).filter(EvidenceCitation.evidence_id.in_(evidence_ids)).delete(synchronize_session=False)
+    db.query(Evidence).filter(Evidence.id.in_(evidence_ids)).delete(synchronize_session=False)
+    return removed
 
 
 def is_off_record_command(text: str, lang: str | None = None) -> bool:
-    """Whether an utterance asks to stop recording; checks lang's phrases, or all when lang is unknown."""
+    """Whether a short utterance asks to stop recording; checks lang's phrases, or all when lang is unknown."""
     lowered = " ".join(text.casefold().split())
+    if len(lowered.split()) > MAX_COMMAND_WORDS:
+        return False
     phrases = _OFF_RECORD.get(lang or "") or [p for group in _OFF_RECORD.values() for p in group]
-    return any(p in lowered for p in phrases)
+    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", lowered) for p in phrases)

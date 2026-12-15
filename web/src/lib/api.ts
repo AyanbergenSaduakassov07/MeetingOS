@@ -415,6 +415,9 @@ export interface TranscriptSegment {
   speaker_id: string | null;
   speaker_label: string | null;
   text: string;
+  kind?: 'segment' | 'gap';
+  reason?: string | null;
+  redacted?: boolean;
 }
 
 export class ApiError extends Error {

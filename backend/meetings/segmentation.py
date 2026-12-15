@@ -28,6 +28,7 @@ from dataclasses import dataclass
 from sqlalchemy.orm import Session
 
 from ..database import Topic, TranscriptSegment
+from . import consent
 from .redaction import redact_many_for_egress
 
 logger = logging.getLogger(__name__)
@@ -217,6 +218,7 @@ async def segment_meeting(
         segments = (
             db.query(TranscriptSegment).filter_by(meeting_id=meeting_id).order_by(TranscriptSegment.sequence).all()
         )
+        segments = consent.drop_gapped(db, meeting_id, segments)
         if not segments:
             logger.debug("No segments to segment for meeting %s", meeting_id)
             return []

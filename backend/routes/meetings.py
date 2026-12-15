@@ -193,6 +193,7 @@ class TranscriptSegmentOut(BaseModel):
     speaker_label: str | None = None
     text: str
     kind: Literal["segment", "gap"] = "segment"
+    redacted: bool = False
     reason: str | None = None
 
 
@@ -495,6 +496,7 @@ async def get_meeting_transcript(meeting_id: str, db: Session = Depends(get_db))
     if segments is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Meeting {meeting_id} not found")
 
+    gap_rows = consent.list_gaps(db, meeting_id, db.info["actor"].org_id)
     items = [
         TranscriptSegmentOut(
             id=segment.id,
@@ -503,7 +505,8 @@ async def get_meeting_transcript(meeting_id: str, db: Session = Depends(get_db))
             end_ms=segment.end_ms,
             speaker_id=segment.speaker_id,
             speaker_label=segment.speaker.display_label if segment.speaker else None,
-            text=segment.text,
+            text="" if (hidden := consent.overlaps(gap_rows, segment)) else segment.text,
+            redacted=hidden,
         )
         for segment in segments
     ]
@@ -518,7 +521,7 @@ async def get_meeting_transcript(meeting_id: str, db: Session = Depends(get_db))
             kind="gap",
             reason=g.reason,
         )
-        for g in consent.list_gaps(db, meeting_id, db.info["actor"].org_id)
+        for g in gap_rows
     ]
     return sorted([*items, *gaps], key=lambda i: (i.start_ms, i.kind == "segment")) if gaps else items
 

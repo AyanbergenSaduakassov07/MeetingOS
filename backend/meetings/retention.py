@@ -39,6 +39,7 @@ from ..database import (
     ActionItem,
     Approval,
     Commitment,
+    ConsentRecord,
     Decision,
     DocumentChunk,
     Evidence,
@@ -46,6 +47,7 @@ from ..database import (
     LedgerNote,
     Meeting,
     MeetingDocument,
+    OffRecordGap,
     Organization,
     Risk,
     Speaker,
@@ -174,6 +176,8 @@ def purge_expired(
                 db.query(LiveSession).filter_by(meeting_id=meeting.id).delete(synchronize_session=False)
                 purge_meeting_records(db, meeting.id)
                 for model in (
+                    ConsentRecord,
+                    OffRecordGap,
                     Evidence,
                     Topic,
                     Document,

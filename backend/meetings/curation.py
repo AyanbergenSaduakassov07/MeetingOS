@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from ..ai import LLMProvider, get_embedding_provider, get_llm_provider
 from ..database import ActionItem, Commitment, Decision, Risk, Topic, TranscriptSegment
+from . import consent
 from .redaction import redact_for_egress, redact_many_for_egress
 from .segmentation import cosine_similarity
 
@@ -177,7 +178,7 @@ async def relabel_topics(
             query = query.filter(TranscriptSegment.end_ms > topic.start_ms)
         if topic.end_ms is not None:
             query = query.filter(TranscriptSegment.start_ms < topic.end_ms)
-        segments = query.order_by(TranscriptSegment.sequence).all()
+        segments = consent.drop_gapped(db, meeting_id, query.order_by(TranscriptSegment.sequence).all())
         if not segments:
             continue
 

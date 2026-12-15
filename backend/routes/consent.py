@@ -41,8 +41,8 @@ class ConsentOut(BaseModel):
 
 
 class GapIn(BaseModel):
-    start_s: float
-    end_s: float
+    start_s: float = Field(ge=0, allow_inf_nan=False)
+    end_s: float = Field(gt=0, allow_inf_nan=False)
     reason: str | None = Field(None, max_length=200)
 
 
@@ -70,7 +70,9 @@ async def add_consent(meeting_id: str, body: ConsentIn, db: Session = Depends(ge
             db,
             org_id=actor.org_id,
             meeting_id=meeting_id,
-            user_id=actor.user_id,
+            recorded_by=actor.user_id,
+            # Self-consent only: someone else's answer logged by the actor must not be attributed to the actor.
+            user_id=None if body.participant_name or body.participant_email else actor.user_id,
             notice_version=body.notice_version,
             granted=body.granted,
             participant_name=body.participant_name,

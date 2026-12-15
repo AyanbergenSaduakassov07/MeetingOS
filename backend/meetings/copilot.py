@@ -68,6 +68,7 @@ from sqlalchemy.orm import Session
 
 from ..ai import LLMProvider, ProviderError, get_embedding_provider, get_llm_provider
 from ..database import Meeting, Speaker, TranscriptSegment
+from . import consent
 from .redaction import redact_for_egress, redact_many_for_egress
 from .segmentation import cosine_similarity
 
@@ -194,6 +195,7 @@ async def ensure_segment_embeddings(
         .order_by(TranscriptSegment.sequence)
         .all()
     )
+    pending = consent.drop_gapped(db, meeting_id, pending)  # off-the-record text is never sent to the embedder
     if not pending:
         return 0
 
@@ -234,6 +236,7 @@ def _retrieve(
         )
         .all()
     )
+    candidates = consent.drop_gapped(db, meeting_id, candidates)
     if not candidates:
         return [], 0
 

@@ -934,7 +934,8 @@ class ConsentRecord(Base):
     id = Column(String, primary_key=True, default=_uuid)
     org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
     meeting_id = Column(String, ForeignKey("meetings.id"), nullable=False, index=True)
-    user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    recorded_by = Column(String, nullable=True)  # who logged it: the signed-in user
+    user_id = Column(String, ForeignKey("users.id"), nullable=True)  # set only when the participant is that user
     participant_name = Column(String, nullable=True)
     participant_email = Column(String, nullable=True)
     notice_version = Column(String, nullable=False)
