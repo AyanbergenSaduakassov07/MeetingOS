@@ -39,6 +39,7 @@ class RecordOut(BaseModel):
     supersedes_id: str | None = None
     dissent: list[dict] = []
     created_at: str | None = None
+    vague: list[str] = []
 
 
 class RecordListOut(BaseModel):
