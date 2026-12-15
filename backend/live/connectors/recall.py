@@ -57,6 +57,8 @@ class RecallConnector:
         body = {
             "meeting_url": meeting_url,
             "bot_name": "Saidkeep notetaker (live captions)",
+            # Backstop: a bot we lose track of still leaves on its own.
+            "automatic_leave": {"waiting_room_timeout": 600, "noone_joined_timeout": 600, "everyone_left_timeout": 30},
             "recording_config": {
                 "retention": None,
                 "video_mixed_mp4": None,

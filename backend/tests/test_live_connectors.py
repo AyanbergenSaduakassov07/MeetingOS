@@ -194,3 +194,36 @@ def test_idle_session_removes_bot(host, vendor, monkeypatch):
     while len(vendor) < 2 and time.monotonic() < deadline:
         time.sleep(0.01)
     assert [call.url.path for call in vendor] == ["/api/v1/bot/", f"/api/v1/bot/{BOT_ID}/leave_call/"]
+
+
+def test_bot_and_browser_mic_are_exclusive_sources(host, vendor):
+    client, path, _ = host
+    with client.websocket_connect(f"{path}/audio"):
+        response = client.post(f"{path}/connectors", json=BODY)
+        assert response.status_code == 409
+    _join(client, path, vendor)
+    with pytest.raises(WebSocketDisconnect) as closed, client.websocket_connect(f"{path}/audio") as socket:
+        socket.receive()
+    assert closed.value.code == 4409
+
+
+def test_shutdown_removes_attached_bots(host, vendor):
+    import asyncio
+
+    client, path, _ = host
+    _join(client, path, vendor)
+    asyncio.run(live.shutdown_connectors())
+    assert vendor[-1].url.path.endswith("/leave_call/")
+    assert not live._connections
+
+
+@pytest.mark.parametrize("vendor", [((500, {}),)], indirect=True)
+def test_failed_delete_schedules_a_background_retry(host, vendor, monkeypatch):
+    client, path, _ = host
+    _join(client, path, vendor)
+    monkeypatch.setattr(live, "LEAVE_BACKOFF_S", (0.01,))
+    assert client.delete(f"{path}/connectors").status_code == 502
+    deadline = time.monotonic() + 3
+    while live._connections and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert not live._connections

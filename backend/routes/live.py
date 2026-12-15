@@ -48,6 +48,9 @@ CONNECTOR_RECHECK_S = 1.0
 
 # Like live runtimes, connections belong to the server process that started them.
 _connections: dict[str, LiveConnection] = {}
+_browser_audio: dict[str, int] = {}  # sessions with a host mic socket open; one audio source at a time
+LEAVE_BACKOFF_S = (5.0, 30.0, 120.0)
+_retry_tasks: set[asyncio.Task] = set()
 
 
 class StartIn(BaseModel):
@@ -192,7 +195,11 @@ async def audio_ingest(websocket: WebSocket, session_id: str) -> None:
     if runtime is None:
         await websocket.close(code=4404)
         return
+    if session_id in _connections:
+        await websocket.close(code=4409)  # the meeting bot is the audio source
+        return
     await websocket.accept()
+    _browser_audio[session_id] = _browser_audio.get(session_id, 0) + 1
     try:
         while not runtime.ending:
             message = await websocket.receive()
@@ -207,13 +214,48 @@ async def audio_ingest(websocket: WebSocket, session_id: str) -> None:
             await runtime.ingest(data)
     except WebSocketDisconnect:
         pass  # the host may reconnect; ending is explicit
+    finally:
+        left = _browser_audio.get(session_id, 1) - 1
+        if left > 0:
+            _browser_audio[session_id] = left
+        else:
+            _browser_audio.pop(session_id, None)
+
+
+async def _retry_leave(session_id: str, connection: LiveConnection) -> None:
+    for delay in LEAVE_BACKOFF_S:
+        await asyncio.sleep(delay)
+        try:
+            await connection.leave(retry=False)
+        except ConnectorError as exc:
+            logger.warning("Meeting bot leave retry failed for live session %s: %s", session_id, exc)
+            continue
+        if _connections.get(session_id) is connection:
+            _connections.pop(session_id)
+        return
+    logger.error("Meeting bot for live session %s may still be in the meeting; remove it in Recall.", session_id)
+
+
+async def shutdown_connectors() -> None:
+    """Remove every bot on server shutdown so a deploy cannot strand a paid bot."""
+    for session_id in list(_connections):
+        try:
+            await _stop_connector(session_id, retry=True)
+        except ConnectorError as exc:
+            logger.error("Could not remove the meeting bot for live session %s on shutdown: %s", session_id, exc)
 
 
 async def _stop_connector(session_id: str, *, retry: bool = False) -> None:
     connection = _connections.get(session_id)
     if connection is None:
         return
-    await connection.leave(retry=retry)
+    try:
+        await connection.leave(retry=retry)
+    except ConnectorError:
+        task = asyncio.create_task(_retry_leave(session_id, connection))
+        _retry_tasks.add(task)
+        task.add_done_callback(_retry_tasks.discard)
+        raise
     if _connections.get(session_id) is connection:
         _connections.pop(session_id)
 
@@ -260,6 +302,11 @@ async def connect_meeting(session_id: str, body: ConnectIn, db: Session = Depend
         raise HTTPException(409, "This live session has ended.")
     if session_id in _connections:
         raise HTTPException(409, "This live session already has a meeting connector.")
+    if _browser_audio.get(session_id):
+        raise HTTPException(409, "Stop the browser microphone before attaching the meeting bot.")
+    logger.info(
+        "Meeting bot consent confirmed: session=%s org=%s user=%s", session_id, row.org_id, db.info["actor"].user_id
+    )
 
     token, digest = audio_secret()
     try:
