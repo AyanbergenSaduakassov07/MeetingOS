@@ -21,11 +21,11 @@ This is pattern-based redaction — emails, phone numbers, long digit strings
 numbers, postcodes, and URLs. Those are the identifiers that appear verbatim in
 speech-to-text output and that carry the most direct re-identification risk.
 
-It deliberately does **not** try to redact names. Names are the substance of a
-meeting record: "Priya will chase the invoice" is the action item, and a
-transcript with the names stripped extracts to nothing useful. Removing names
-is a product decision about what Saidkeep is for, not a regex problem, and
-pretending a regex had solved it would be worse than saying so.
+Person names are handled separately, and on by default: names of the org's
+own users become reversible ``[person:N]`` placeholders before any cloud call
+(see ``redact_names`` / ``restore_names``). Only *known* names are matched
+(KK/RU/EN, with up to three trailing letters for case endings); an unknown
+name in free speech passes through, as a regex cannot find it.
 
 That means REDACT_TRANSCRIPTS is a mitigation, not anonymisation. It lowers the
 identifier surface; it does not make a transcript safe to send anywhere. A
@@ -45,6 +45,7 @@ from __future__ import annotations
 import logging
 import os
 import re
+import time
 from dataclasses import dataclass, field
 
 logger = logging.getLogger(__name__)
@@ -108,7 +109,11 @@ def org_config(org_id: str) -> RedactionConfig | None:
 
 
 def reset_org_configs() -> None:
+    global _names_cache
     _org_configs.clear()
+    _names_cache = None
+    _name_placeholders.clear()
+    _name_originals.clear()
 
 
 def _strictest(configs: list[RedactionConfig]) -> RedactionConfig:
@@ -166,6 +171,58 @@ def redact(text: str, *, config: RedactionConfig | None = None) -> RedactionResu
     return RedactionResult(text=redacted, counts=counts)
 
 
+# Names of the org's users, loaded lazily from the database and refreshed every
+# _NAMES_TTL seconds. shortcut: org-blind union of every user's name, scope by org_id at egress before hosted multi-tenant.
+_NAMES_TTL = 30.0
+_NAME_MIN_LEN = 3
+_names_cache: tuple[float, re.Pattern[str] | None] | None = None
+_name_placeholders: dict[str, str] = {}  # casefolded surface form -> [person:N]
+_name_originals: dict[str, str] = {}  # [person:N] -> first surface form seen
+
+
+def _name_pattern() -> re.Pattern[str] | None:
+    global _names_cache
+    if _names_cache and time.monotonic() - _names_cache[0] < _NAMES_TTL:
+        return _names_cache[1]
+    pattern = None
+    try:
+        from ..database import User, new_session
+
+        db = new_session()
+        try:
+            full_names = [name for (name,) in db.query(User.full_name).all()]
+        finally:
+            db.close()
+        tokens = {t for name in full_names for t in re.split(r"[\s,.]+", name or "") if len(t) >= _NAME_MIN_LEN}
+        if tokens:
+            alternation = "|".join(re.escape(t) for t in sorted(tokens, key=len, reverse=True))
+            pattern = re.compile(rf"(?<!\w)(?:{alternation})\w{{0,3}}(?!\w)", re.IGNORECASE)
+    except Exception as exc:  # the database may not be initialised yet
+        logger.warning("Could not load person names for redaction: %s", exc)
+    _names_cache = (time.monotonic(), pattern)
+    return pattern
+
+
+def _person_placeholder(match: re.Match[str]) -> str:
+    surface = match.group(0)
+    key = surface.casefold()
+    if key not in _name_placeholders:
+        _name_placeholders[key] = f"[person:{len(_name_placeholders) + 1}]"
+        _name_originals[_name_placeholders[key]] = surface
+    return _name_placeholders[key]
+
+
+def redact_names(text: str) -> str:
+    """Replace known person names with stable, reversible ``[person:N]`` placeholders."""
+    pattern = _name_pattern()
+    return pattern.sub(_person_placeholder, text) if pattern and text else text
+
+
+def restore_names(text: str) -> str:
+    """Put the original names back into a model reply."""
+    return re.sub(r"\[person:\d+\]", lambda m: _name_originals.get(m.group(0), m.group(0)), text or "")
+
+
 def redact_many_for_egress(texts: list[str]) -> list[str]:
     """Redact a batch before it goes to an embedding endpoint.
 
@@ -175,8 +232,6 @@ def redact_many_for_egress(texts: list[str]) -> list[str]:
     complete unredacted transcript still left the machine, one vector at a
     time. Embedding text is egress like any other.
     """
-    if not is_enabled():
-        return list(texts)
     return [redact_for_egress(text) for text in texts]
 
 
@@ -189,7 +244,7 @@ def redact_for_egress(text: str, *, force: bool = False) -> str:
     contract has already answered it for that file.
     """
     if not (force or is_enabled()):
-        return text
+        return redact_names(text)
     result = redact(text)
     if result.changed:
         logger.info(
@@ -197,4 +252,4 @@ def redact_for_egress(text: str, *, force: bool = False) -> str:
             result.total,
             ", ".join(f"{name}x{count}" for name, count in sorted(result.counts.items())),
         )
-    return result.text
+    return redact_names(result.text)

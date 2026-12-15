@@ -39,7 +39,9 @@ class GoogleTranslator:
         body = {"q": text, "target": target, "format": "text"}
         if source:
             body["source"] = source
-        with logged_call(self.name, "translate", endpoint_host="translation.googleapis.com", texts=[text]):
+        with logged_call(
+            self.name, "translate", endpoint_host="translation.googleapis.com", texts=[text], task="translate"
+        ):
             response = await self._client.post(GOOGLE_URL, json=body, headers={"X-Goog-Api-Key": self._key})
             if response.status_code != 200:
                 raise TranslationError(f"Google Translate HTTP {response.status_code}")

@@ -70,6 +70,7 @@ class OpenAICompatibleProvider(OpenAIProvider):
         return json.loads(content[start : end + 1])
 
     async def embed(self, texts: list[str]) -> list[list[float]]:
+        self.guard("embed")
         if not self.config.embedding_model:
             raise ProviderError(
                 "openai_compatible has no embedding model: set OPENAI_COMPATIBLE_EMBEDDING_MODEL "

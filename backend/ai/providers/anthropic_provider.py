@@ -169,6 +169,7 @@ class AnthropicProvider(LLMProvider):
         max_tokens: int | None = None,
         temperature: float | None = None,
     ) -> Completion:
+        self.guard("answer")
         client = self._get_client()
         kwargs = self._request_kwargs(max_tokens, temperature)
         if system:
@@ -198,6 +199,7 @@ class AnthropicProvider(LLMProvider):
         system: str | None = None,
         max_tokens: int | None = None,
     ) -> TModel:
+        self.guard("extract")
         client = self._get_client()
         kwargs = self._request_kwargs(max_tokens, None)
         if system:
@@ -247,6 +249,7 @@ class AnthropicProvider(LLMProvider):
             model=self.config.embedding_model or self.config.model,
             endpoint_host=host_of(self.config.base_url, default=self._default_host()),
             texts=texts,
+            task="embed",
         ):
             return await self._embed(texts)
 
