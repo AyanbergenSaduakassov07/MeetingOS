@@ -68,6 +68,7 @@ from ..database import (
     User,
     VerificationStatus,
 )
+from .entities import link_extracted_record
 from .ledger import purge_meeting_records
 from .redaction import redact_for_egress
 
@@ -149,7 +150,13 @@ class ExtractedCommitment(_Cited):
 
     text: str = Field(description="The promise, in the speaker's terms.")
     committer_name: str | None = Field(default=None, description="Who promised, as named.")
-    counterparty: str | None = Field(default=None, description="External party the promise was made to, if any.")
+    counterparty: str | None = Field(
+        default=None, description="External party who made or received the promise, if any."
+    )
+    counterparty_role: Literal["promisor", "recipient"] = Field(
+        default="recipient",
+        description="Promisor if the external party made the promise; recipient if it was made to them.",
+    )
     due_date_text: str | None = None
 
 
@@ -457,17 +464,18 @@ def _persist(
         if item.due_date_text:
             due = f"Due as stated: {item.due_date_text}"
             description = f"{description}\n{due}" if description else due
-        db.add(
-            ActionItem(
-                kind=item.kind,
-                title=item.title,
-                description=description,
-                counterparty=item.counterparty,
-                assignee_id=assignee.id if assignee else None,
-                priority=item.priority,
-                **common,
-            )
+        record = ActionItem(
+            kind=item.kind,
+            title=item.title,
+            description=description,
+            counterparty=item.counterparty,
+            assignee_id=assignee.id if assignee else None,
+            priority=item.priority,
+            **common,
         )
+        db.add(record)
+        if cited:
+            link_extracted_record(db, record)
     elif kind == "risk":
         db.add(
             Risk(
@@ -485,29 +493,31 @@ def _persist(
         text = item.text
         if item.due_date_text and item.due_date_text != item.text:
             text = f"{text} (due as stated: {item.due_date_text})"
-        db.add(
-            Commitment(
-                committer_id=committer.id if committer else None,
-                text=text,
-                counterparty=item.counterparty,
-                **common,
-            )
+        record = Commitment(
+            committer_id=committer.id if committer else None,
+            text=text,
+            counterparty=item.counterparty,
+            **common,
         )
+        db.add(record)
+        if cited:
+            link_extracted_record(db, record, item.counterparty_role)
     elif kind == "ledger_note":
         owner = _resolve_user(db, meeting.org_id, item.owner_name)
         text = item.text
         if item.due_date_text and item.due_date_text != item.text:
             text = f"{text} (due as stated: {item.due_date_text})"
-        db.add(
-            LedgerNote(
-                kind=item.kind,
-                text=text,
-                owner_id=owner.id if owner else None,
-                owner_name=None if owner else item.owner_name,
-                counterparty=item.counterparty,
-                **common,
-            )
+        record = LedgerNote(
+            kind=item.kind,
+            text=text,
+            owner_id=owner.id if owner else None,
+            owner_name=None if owner else item.owner_name,
+            counterparty=item.counterparty,
+            **common,
         )
+        db.add(record)
+        if cited:
+            link_extracted_record(db, record)
     elif kind == "resolution":
         # A resolution is a Decision with formal machinery attached. Same table,
         # because a resolution IS a decision — splitting it would fork every

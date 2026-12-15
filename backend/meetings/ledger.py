@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import logging
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import Any
 
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from ..database import (
@@ -39,6 +41,7 @@ from ..database import (
     User,
     chain_hash,
 )
+from ..database.models import RecordEntity
 from . import approvals
 from .vague import VAGUE_KINDS, vague_flags
 
@@ -248,6 +251,40 @@ def list_records(
     return _clear_confirmed(db, org_id, results[:limit])
 
 
+def records_for_entity(
+    db: Session, org_id: str, entity_id: str, matches_name: Callable[[str], bool]
+) -> list[tuple[RecordView, set[str]]]:
+    """Read linked ledger records and older records that name the party exactly."""
+    users = {u.id: u for u in db.query(User).filter(User.org_id == org_id)}
+    meetings = {m.id: m for m in db.query(Meeting).filter(Meeting.org_id == org_id)}
+    now = datetime.now(UTC)
+    results = []
+    for kind in ALL_KINDS:
+        model = _model(kind)
+        links = select(RecordEntity.record_id, RecordEntity.role).where(
+            RecordEntity.entity_id == entity_id, RecordEntity.record_kind == kind
+        )
+        roles_by_id: dict[str, set[str]] = {}
+        for record_id, role in db.execute(links):
+            roles_by_id.setdefault(record_id, set()).add(role)
+        linked = model.id.in_(links.with_only_columns(RecordEntity.record_id))
+        counterparty = getattr(model, "counterparty", None)
+        criteria = linked if counterparty is None else or_(linked, counterparty.is_not(None))
+        for row in _kind_query(db, org_id, kind).filter(criteria).options(selectinload(model.evidence)):
+            roles = roles_by_id.get(row.id)
+            name = getattr(row, "counterparty", None)
+            if roles is None and not (name and matches_name(name)):
+                continue
+            roles = roles or {"related"}
+            if kind == RecordKind.COMMITMENT and roles == {"related"}:
+                if row.committer_id in users:
+                    roles = {"recipient"}
+                elif row.committed_to_id in users:
+                    roles = {"promisor"}
+            results.append((_view(row, kind, users, meetings, now), roles))
+    return sorted(results, key=lambda entry: (entry[0].created_at or "", entry[0].id), reverse=True)
+
+
 VAGUE_CONFIRMED = "vague_confirmed"
 
 
@@ -413,6 +450,7 @@ def purge_meeting_records(db: Session, meeting_id: str) -> int:
         .filter(RecordEvent.record_id.in_(record_ids) | RecordEvent.segment_id.in_(segment_ids))
         .delete(synchronize_session=False)
     )
+    db.query(RecordEntity).filter(RecordEntity.record_id.in_(record_ids)).delete(synchronize_session=False)
     for model in RECORD_MODELS:
         db.query(model).filter(model.meeting_id == meeting_id).delete(synchronize_session=False)
     return removed

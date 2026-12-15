@@ -7,7 +7,18 @@ from sqlalchemy.orm import Session
 from starlette.requests import HTTPConnection
 
 from ..auth import current_org_user
-from ..database.models import Approval, Decision, Document, GlossaryTerm, LiveSession, Meeting, Speaker, User, UserRole
+from ..database.models import (
+    Approval,
+    Decision,
+    Document,
+    Entity,
+    GlossaryTerm,
+    LiveSession,
+    Meeting,
+    Speaker,
+    User,
+    UserRole,
+)
 from ..meetings.accounts import OrgUser
 from ..meetings.audit import AccessEvent
 from ..meetings.scope import require_record, scoped_session
@@ -21,6 +32,7 @@ _PATH_OBJECTS = {
     "speaker_id": Speaker,
     "approval_id": Approval,
     "term_id": GlossaryTerm,
+    "entity_id": Entity,
     # Ledger paths: the handler checks these against the caller's org itself.
     "kind": None,
     "record_id": None,
