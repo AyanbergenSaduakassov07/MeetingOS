@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { ErrorNotice } from '@/components/ErrorNotice';
+import { RecordApprovals, useRecordDetails } from '@/components/RecordApprovals';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api, type DecisionConflict, type DecisionTimelineEntry } from '@/lib/api';
 import { formatTimestamp } from '@/lib/playback';
@@ -199,6 +200,15 @@ function StatusHistory({ decisionId }: { decisionId: string }) {
   );
 }
 
+function ApprovalTrail({ decisionId }: { decisionId: string }) {
+  const details = useRecordDetails('decision', decisionId);
+  return (
+    <div className="mt-6">
+      <RecordApprovals details={details} />
+    </div>
+  );
+}
+
 /** One decision: current state, then its chain oldest first, then how it stands against earlier links. */
 export function DecisionRecord() {
   const { t } = useTranslation();
@@ -288,6 +298,7 @@ export function DecisionRecord() {
             <Chain entries={entries} />
           </section>
 
+          <ApprovalTrail decisionId={decisionId} />
           <StatusHistory decisionId={decisionId} />
 
           <section className="mt-6">

@@ -54,11 +54,13 @@ def test_tabs_track_scroll_and_jump(page: Page) -> None:
     expect(page.locator("#topics")).to_have_count(0)  # no topics in this record
 
 
-def test_decision_card_keeps_approval_apart_and_seeks(page: Page) -> None:
+def test_decision_card_keeps_status_apart_and_seeks(page: Page) -> None:
     open_record(page)
     card = page.locator('#decisions [data-testid="item-card"]').first
     expect(card.get_by_test_id("verification-status")).to_contain_text("Verified")
-    expect(card.get_by_test_id("item-approval")).to_have_text("Approval: Approved")
+    expect(card.get_by_test_id("item-decision-status")).to_have_text(
+        "Decision status: Agreed"
+    )
     source = card.get_by_role("button", name="Jump to 0:37").first
     expect(source).to_contain_text("Source")
     expect(
@@ -110,7 +112,7 @@ if __name__ == "__main__":
         for fn in (
             test_header_breadcrumb_status_and_actions,
             test_tabs_track_scroll_and_jump,
-            test_decision_card_keeps_approval_apart_and_seeks,
+            test_decision_card_keeps_status_apart_and_seeks,
             test_share_copies_meeting_link,
             test_transcript_search_filters_segments,
             test_phone_has_no_horizontal_scroll,

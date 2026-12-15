@@ -7,6 +7,7 @@ import {
   ListTodo,
   ShieldAlert,
 } from 'lucide-react';
+import type { MouseEventHandler } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ExtractedItem } from '@/lib/api';
 import { formatTimestamp } from '@/lib/playback';
@@ -42,11 +43,13 @@ export function ItemCard({
   kind,
   isSelected,
   onSelect,
+  onSeek,
 }: {
   item: ExtractedItem;
   kind: ItemKind;
   isSelected?: boolean;
-  onSelect?: () => void;
+  onSelect?: MouseEventHandler<HTMLButtonElement>;
+  onSeek?: (ms: number) => void;
 }) {
   const { t } = useTranslation();
   const kindStyle = KIND_STYLES[kind];
@@ -60,12 +63,6 @@ export function ItemCard({
     t('status.unverified'),
   );
 
-  const verdictKey =
-    item.verification_status in VERIFICATION_STYLES ? item.verification_status : 'unverified';
-  const confidence =
-    item.extraction_confidence === null ? null : Math.round(item.extraction_confidence * 100);
-  const verificationScore =
-    item.verification_score === null ? null : Math.round(item.verification_score * 100);
   // A claim the verifier could not support, or never checked, gets a banner —
   // never a card that reads like every other one.
   const needsAttention =
@@ -73,6 +70,7 @@ export function ItemCard({
 
   return (
     <article
+      id={onSelect ? `item-${kind}-${item.id}` : undefined}
       data-testid="item-card"
       data-kind={kind}
       data-selected={isSelected}
@@ -150,9 +148,10 @@ export function ItemCard({
         {onSelect ? (
           <button
             type="button"
-            aria-pressed={isSelected}
+            aria-haspopup="dialog"
+            data-testid="item-inspect"
             onClick={onSelect}
-            className="rounded-sm text-left hover:text-link focus-visible:outline-2 focus-visible:outline-ring"
+            className="min-h-11 rounded-sm text-left hover:text-link focus-visible:outline-2 focus-visible:outline-ring"
           >
             {item.title}
           </button>
@@ -160,10 +159,9 @@ export function ItemCard({
           item.title
         )}
       </h3>
-      {/* Human approval, kept apart from the AI evidence check above. */}
       {kind === 'decision' && item.status && (
-        <p data-testid="item-approval" className="mt-1 text-sm text-muted-foreground">
-          {t('record.approval', {
+        <p data-testid="item-decision-status" className="mt-1 text-sm text-muted-foreground">
+          {t('record.decisionStatus', {
             status: t(`decisionRecord.state.${item.status}`, item.status),
           })}
         </p>
@@ -177,6 +175,47 @@ export function ItemCard({
         <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{item.description}</p>
       )}
 
+      {onSelect && item.source_start_ms !== null && (
+        <div className="mt-3">
+          <ItemSource item={item} onSeek={onSeek} />
+        </div>
+      )}
+      {!onSelect && <ItemEvidence item={item} />}
+    </article>
+  );
+}
+
+function ItemSource({ item, onSeek }: { item: ExtractedItem; onSeek?: (ms: number) => void }) {
+  const { t } = useTranslation();
+  const ms = item.source_start_ms;
+  if (ms === null) return null;
+  return (
+    <CitationTime
+      ms={ms}
+      prefix={t('record.source')}
+      className="min-h-9 rounded-full bg-link/10 px-3 text-link hover:bg-link/15 hover:text-link"
+      onSeek={onSeek && (() => onSeek(ms))}
+    />
+  );
+}
+
+export function ItemEvidence({
+  item,
+  onSeek,
+}: {
+  item: ExtractedItem;
+  onSeek?: (ms: number) => void;
+}) {
+  const { t } = useTranslation();
+  const { source_start_ms: start, source_end_ms: end } = item;
+  const verdictKey =
+    item.verification_status in VERIFICATION_STYLES ? item.verification_status : 'unverified';
+  const confidence =
+    item.extraction_confidence === null ? null : Math.round(item.extraction_confidence * 100);
+  const verificationScore =
+    item.verification_score === null ? null : Math.round(item.verification_score * 100);
+  return (
+    <>
       {item.source_segment_text ? (
         <blockquote className="mt-4 rounded-xl bg-muted/70 px-4 py-3 font-serif text-[15px] leading-relaxed italic text-foreground/80">
           <span className="sr-only">{t('intelligence.source')}: </span>
@@ -187,15 +226,8 @@ export function ItemCard({
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-        {item.source_start_ms !== null && (
-          <CitationTime
-            ms={item.source_start_ms}
-            prefix={t('record.source')}
-            className="min-h-9 rounded-full bg-link/10 px-3 text-link hover:bg-link/15 hover:text-link"
-            onSeek={onSelect}
-          />
-        )}
-        {(confidence !== null || verificationScore !== null || item.source_start_ms !== null) && (
+        <ItemSource item={item} onSeek={onSeek} />
+        {(confidence !== null || verificationScore !== null || start !== null) && (
           <details className="group text-xs text-muted-foreground">
             <summary
               data-testid="evidence-details"
@@ -206,21 +238,25 @@ export function ItemCard({
             {/* Two numbers on purpose: a model 94% sure of a claim the transcript
               does not support is exactly the case worth showing both for. */}
             <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-              {item.source_start_ms !== null && (
+              {start !== null && (
                 <>
                   <dt>{t('status.citedSpan')}</dt>
                   <dd
                     data-testid="evidence-span"
                     className="flex items-center gap-1 text-foreground"
                   >
-                    <CitationTime ms={item.source_start_ms} onSeek={onSelect} className="-mx-2" />
-                    {item.source_end_ms !== null && (
+                    <CitationTime
+                      ms={start}
+                      onSeek={onSeek && (() => onSeek(start))}
+                      className="-mx-2"
+                    />
+                    {end !== null && (
                       <>
                         <span aria-hidden="true">–</span>
                         <CitationTime
-                          ms={item.source_end_ms}
-                          onSeek={onSelect}
-                          label={t('player.seekTo', { time: formatTimestamp(item.source_end_ms) })}
+                          ms={end}
+                          onSeek={onSeek && (() => onSeek(end))}
+                          label={t('player.seekTo', { time: formatTimestamp(end) })}
                         />
                       </>
                     )}
@@ -257,6 +293,6 @@ export function ItemCard({
           </details>
         )}
       </div>
-    </article>
+    </>
   );
 }

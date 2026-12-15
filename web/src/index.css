@@ -225,6 +225,12 @@
   }
 }
 
+@keyframes record-inspector-enter {
+  from {
+    translate: var(--inspector-offset);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

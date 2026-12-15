@@ -224,8 +224,10 @@ def test_verification_score_is_surfaced_on_cards(page) -> None:
     page.wait_for_load_state("networkidle")
     page.locator('[data-testid="tab-decisions"]').click()
 
-    page.locator('#decisions [data-testid="evidence-details"]').first.click()
-    scores = page.locator('#decisions [data-testid="verification-score"]')
+    page.locator('#decisions [data-testid="item-inspect"]').first.click()
+    inspector = page.get_by_test_id("record-inspector")
+    inspector.get_by_test_id("evidence-details").click()
+    scores = inspector.get_by_test_id("verification-score")
     expect(scores.first).to_be_visible(timeout=10_000)
 
     api = page.request.get(f"{BASE}/api/meetings/{meeting_id}/intelligence").json()

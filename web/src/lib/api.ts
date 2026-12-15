@@ -53,6 +53,7 @@ export interface MeetingDetail extends MeetingSummary {
 export interface ExtractedItem {
   id: string;
   title: string;
+  kind?: string | null;
   description: string | null;
   status: string | null;
   severity: string | null;
@@ -252,6 +253,18 @@ export interface LedgerEvent {
   actor_id: string | null;
   segment_id: string | null;
   occurred_at: string;
+}
+
+export interface RecordDetails {
+  approvals: {
+    id: string;
+    name: string;
+    occurred_at: string;
+    version: number | null;
+    language: string | null;
+  }[];
+  linked_records: { id: string; kind: LedgerKind; title: string; meeting_id: string | null }[];
+  decision_attribution: { name: string; occurred_at: string } | null;
 }
 
 export interface PersonCommitments {
@@ -676,6 +689,8 @@ export const api = {
   search: (q: string) => get<SearchHit[]>(`/api/search?${new URLSearchParams({ q })}`),
   getLedgerEvents: (kind: LedgerKind, id: string) =>
     get<LedgerEvent[]>(`/api/ledger/${kind}/${encodeURIComponent(id)}/events`),
+  getRecordDetails: (kind: LedgerKind, id: string) =>
+    get<RecordDetails>(`/api/ledger/${kind}/${encodeURIComponent(id)}/details`),
   updateLedgerStatus: <K extends LedgerKind>(
     kind: K,
     id: string,

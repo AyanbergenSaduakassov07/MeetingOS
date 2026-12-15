@@ -23,8 +23,8 @@ One vertical slice per step, each shippable on its own. Routes keep their paths;
 
 ## P2: record depth
 
-- [ ] Inspector panel on the meeting page (evidence, approval history, linked records) instead of inline details
-- [ ] Approval trail on decisions (who approved, when, which version)
+- [x] Inspector panel on the meeting page (evidence, approval history, linked records) instead of inline details
+- [x] Approval trail on decisions (who approved, when, which version)
 - [x] Dark theme from the same tokens (System / Light / Dark in Settings → Language, sidebar quick toggle)
 
 ## P3: administration
