@@ -8,6 +8,7 @@ the REST API uses, so behaviour and safeguards match the web UI exactly.
 
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 from fastmcp import FastMCP
@@ -19,6 +20,7 @@ from ..meetings import ledger
 from ..meetings.accounts import legacy_actor, teams_enabled
 from ..meetings.audit import AccessEvent, record_access
 from ..meetings.commitments import list_commitments
+from ..meetings.prepare import assemble_brief
 from ..meetings.scope import scoped_session
 from ..memory.org_copilot import ask_corpus
 
@@ -74,6 +76,17 @@ async def ask_tool(question: str, answer_language: str | None = None, *, actor=N
             "not_discussed": result.not_discussed,
             "citations": [vars(c) for c in result.citations],
         }
+
+
+async def prepare_brief_tool(project: str, *, actor=None) -> dict[str, Any]:
+    """Open commitments, unresolved decisions and recent changes for a project, each with its source."""
+    actor = actor or _direct_actor()
+    project = project.strip()[:200]
+    if not project:
+        raise ValueError("Provide a project name.")
+    with scoped_session(actor) as db:
+        brief = await assemble_brief(db, org_id=actor.org_id, project=project)
+        return {**dataclasses.asdict(brief), "is_empty": brief.is_empty, "item_count": brief.item_count}
 
 
 def _ledger_call(fn, *args, **kwargs):
@@ -172,6 +185,11 @@ def register_tools(mcp: FastMCP) -> None:
     async def ask(question: str, answer_language: str | None = None) -> dict[str, Any]:
         """Answer from visible meetings and documents with citations."""
         return await ask_tool(question, answer_language, actor=await actor_for("copilot"))
+
+    @mcp.tool
+    async def prepare_brief(project: str) -> dict[str, Any]:
+        """Pre-meeting brief for a project: open commitments, unresolved decisions, recent changes, with sources."""
+        return await prepare_brief_tool(project, actor=await actor_for("brief"))
 
     @mcp.tool
     async def list_records(

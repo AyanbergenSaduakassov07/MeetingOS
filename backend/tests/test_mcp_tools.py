@@ -87,3 +87,17 @@ def test_status_change_needs_write_role_and_valid_status(db):
         update_record_status_tool("commitment", row.id, "kept", actor=OrgUser(org_id=org.id, role="auditor"))
     with pytest.raises(ValueError, match="not a status"):
         update_record_status_tool("commitment", row.id, "bogus")
+
+
+def test_prepare_brief_tool_returns_serialisable_brief_and_rejects_blank_project(db):
+    import asyncio
+    import json
+
+    from backend.mcp_server.tools import prepare_brief_tool
+
+    _org(db, "kmg")
+    brief = asyncio.run(prepare_brief_tool("Apollo"))
+    json.dumps(brief, default=str)
+    assert brief["project"] == "Apollo" and brief["is_empty"] is True
+    with pytest.raises(ValueError, match="project name"):
+        asyncio.run(prepare_brief_tool("  "))
