@@ -11,8 +11,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from ..database import UserRole
 from ..meetings import ledger
-from .scoping import request_db as get_db
+from .scoping import actor_name, request_db as get_db
 
 router = APIRouter(prefix="/api/ledger", tags=["ledger"])
 
@@ -185,7 +186,14 @@ async def change_status(
 async def confirm_vague(
     kind: str, record_id: str, org_id: str | None = Query(None), db: Session = Depends(get_db)
 ) -> RecordOut:
-    view = _call(ledger.confirm_vague, db, _org_id(db, org_id), kind, record_id, actor_id=db.info["actor"].user_id)
+    org = _org_id(db, org_id)
+    actor = db.info["actor"]
+    is_admin = actor.user_id is None or actor.role == UserRole.ADMIN.value
+    if not is_admin and not _call(ledger.may_confirm_vague, db, org, kind, record_id, actor_name(db)):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Only the chair (a named reviewer of the minutes) or an admin can confirm"
+        )
+    view = _call(ledger.confirm_vague, db, org, kind, record_id, actor_id=actor.user_id)
     return RecordOut(**vars(view))
 
 

@@ -261,6 +261,7 @@ def _clear_confirmed(db: Session, org_id: str, views: list[RecordView]) -> list[
         for row in db.query(RecordEvent.record_id).filter(
             RecordEvent.org_id == org_id,
             RecordEvent.reason == VAGUE_CONFIRMED,
+            RecordEvent.from_status == RecordEvent.to_status,
             RecordEvent.record_id.in_(flagged),
         )
     }
@@ -473,6 +474,8 @@ def update_status(
     now: datetime | None = None,
 ) -> RecordView:
     """Move a record to ``status`` and append the change to its history."""
+    if reason == VAGUE_CONFIRMED:
+        raise LedgerError("That reason is reserved for the chair's confirmation")
     row = _get(db, org_id, kind, record_id)
     if status not in STATUSES[kind]:
         raise LedgerError(f"{status!r} is not a status of {kind}; expected one of {sorted(STATUSES[kind])}")
@@ -518,6 +521,8 @@ def supersede(
     reason: str | None = None,
 ) -> RecordView:
     """Record that decision ``new_id`` replaces ``old_id``. Refuses cycles."""
+    if reason == VAGUE_CONFIRMED:
+        raise LedgerError("That reason is reserved for the chair's confirmation")
     if old_id == new_id:
         raise LedgerError("A decision cannot supersede itself")
     kind = RecordKind.DECISION.value
@@ -593,3 +598,10 @@ def confirm_vague(db: Session, org_id: str, kind: str, record_id: str, *, actor_
     )
     db.commit()
     return get_record(db, org_id, kind, record_id)
+
+
+def may_confirm_vague(db: Session, org_id: str, kind: str, record_id: str, name: str | None) -> bool:
+    """The chair is a named reviewer of this meeting's minutes; a record outside a meeting has no chair."""
+    meeting_id = _get(db, org_id, kind, record_id).meeting_id
+    draft = approvals.latest(db, meeting_id) if meeting_id else None
+    return bool(draft and name and name.strip().casefold() in {n.casefold() for n in draft.reviewers or []})

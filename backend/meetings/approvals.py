@@ -117,8 +117,15 @@ def submit_for_review(db: Session, approval_id: str, reviewers: list[str]) -> Ap
 
 def _require_vague_confirmed(db: Session, row: Approval) -> None:
     from . import ledger  # lazy: ledger imports this module
+    from .vague import VAGUE_KINDS
 
-    open_flags = [r for r in ledger.list_records(db, row.org_id, meeting_id=row.artifact_id) if r.vague]
+    open_flags = [
+        r
+        for r in ledger.list_records(
+            db, row.org_id, kinds=tuple(VAGUE_KINDS), meeting_id=row.artifact_id, limit=ledger.MAX_LIMIT
+        )
+        if r.vague
+    ]
     if open_flags:
         raise ApprovalError(f"{len(open_flags)} vague commitment(s) need the chair's confirmation before approval")
 
