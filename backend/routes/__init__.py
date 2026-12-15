@@ -45,8 +45,8 @@ def register_routers(app: FastAPI) -> None:
     from .my_work import router as my_work_router
     from .pilot_metrics import router as pilot_metrics_router
     from .privacy import router as privacy_router
-    from .weekly_digest import router as weekly_digest_router
     from .templates import router as templates_router
+    from .weekly_digest import router as weekly_digest_router
 
     app.include_router(health_router)
     app.include_router(accounts_router)
