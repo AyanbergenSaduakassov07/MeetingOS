@@ -83,3 +83,10 @@ def test_unlinked_chat_cannot_press_buttons_and_readonly_user_cannot_change(db):
     assert api.answers[-1] == "Your account is read-only."
     db.expire_all()
     assert db.get(ActionItem, item.id).status == "open"
+
+
+def test_group_chats_cannot_be_linked(db):
+    actor, _ = _setup(db)
+    api = FakeAPI()
+    handle_update(api, {"message": {"chat": {"id": 5, "type": "group"}, "text": f"/start {new_link_code(actor)}"}})
+    assert not api.sent[-1][1].startswith("Linked")

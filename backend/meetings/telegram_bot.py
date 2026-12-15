@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import logging
 import os
+import time
 from typing import Any, Protocol
 
 import httpx
 from sqlalchemy.orm import Session
 
-from ..database import User, new_session
+from ..database import Organization, User, new_session
 from ..database.models import TelegramLink
 from . import ledger
 from .accounts import OrgUser, _actor, credential_actor, issue_credential, revoke_credential
@@ -67,7 +68,8 @@ def _link(db: Session, chat_id: str, code: str) -> bool:
     actor = credential_actor(db, code, "telegram")
     if actor is None or actor.user_id is None:
         return False
-    revoke_credential(db, actor, actor.credential_id, "telegram")  # single use
+    if not revoke_credential(db, actor, actor.credential_id, "telegram"):  # single use, race-safe
+        return False
     db.merge(TelegramLink(chat_id=chat_id, org_id=actor.org_id, user_id=actor.user_id))
     db.commit()
     return True
@@ -77,8 +79,8 @@ def _chat_actor(db: Session, chat_id: str) -> OrgUser | None:
     link = db.get(TelegramLink, chat_id)
     if link is None:
         return None
-    user = db.get(User, link.user_id)
-    return _actor(user) if user and user.is_active else None
+    user, org = db.get(User, link.user_id), db.get(Organization, link.org_id)
+    return _actor(user) if user and user.is_active and org and org.is_active else None
 
 
 def _line(record: ledger.RecordView) -> str:
@@ -119,6 +121,9 @@ def _change(actor: OrgUser, action: str, kind: str, record_id: str) -> str:
 def handle_update(api: TelegramAPI, update: dict) -> None:
     """Route one Bot API update. Unknown chats can only link; everything else needs a linked user."""
     if callback := update.get("callback_query"):
+        if "message" not in callback:
+            api.answer_callback(callback["id"], "This button has expired.")
+            return
         chat_id = str(callback["message"]["chat"]["id"])
         with new_session() as db:
             actor = _chat_actor(db, chat_id)
@@ -137,7 +142,8 @@ def handle_update(api: TelegramAPI, update: dict) -> None:
     command = command.split("@", 1)[0]
     with new_session() as db:
         if command == "/start":
-            ok = bool(argument.strip()) and _link(db, chat_id, argument.strip())
+            private = message["chat"].get("type", "private") == "private"  # a group would share one identity
+            ok = private and bool(argument.strip()) and _link(db, chat_id, argument.strip())
             api.send_message(
                 chat_id,
                 "Linked. Send /my to see your open items."
@@ -159,9 +165,16 @@ def run_polling(token: str | None = None) -> None:  # pragma: no cover - needs t
     token = token or os.environ.get("SAIDKEEP_TELEGRAM_TOKEN")
     if not token:
         raise RuntimeError("SAIDKEEP_TELEGRAM_TOKEN is required")
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs contain the bot token
     api, offset = BotAPI(token), None
     while True:
-        for update in api.get_updates(offset):
+        try:
+            updates = api.get_updates(offset)
+        except httpx.HTTPError:
+            logger.warning("telegram: getUpdates failed, retrying")
+            time.sleep(5)
+            continue
+        for update in updates:
             offset = update["update_id"] + 1
             try:
                 handle_update(api, update)
