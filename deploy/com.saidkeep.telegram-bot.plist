@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Install: replace REPO with the checkout path, copy to ~/Library/LaunchAgents/, then
+     launchctl load ~/Library/LaunchAgents/com.saidkeep.telegram-bot.plist
+     Stop any manually started bot first: two pollers on one token fight over getUpdates.
+     The bot reads SAIDKEEP_TELEGRAM_TOKEN, sourced from REPO/.env by the command below (never put the token in this file). -->
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.saidkeep.telegram-bot</string>
+  <key>WorkingDirectory</key><string>REPO</string>
+  <key>ProgramArguments</key><array><string>/bin/zsh</string><string>-c</string><string>set -a; . REPO/.env; exec REPO/.venv/bin/python -m backend.meetings.telegram_bot</string></array>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/tmp/saidkeep-telegram-bot.log</string>
+  <key>StandardErrorPath</key><string>/tmp/saidkeep-telegram-bot.log</string>
+</dict></plist>
