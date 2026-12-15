@@ -20,6 +20,7 @@ from ..meetings.accounts import (
 )
 from ..meetings.audit import AuditAction, list_access
 from ..meetings.magic_links import magic_link_configured, send_magic_link
+from ..meetings.telegram_bot import new_link_code
 from .limits import limit_login
 
 router = APIRouter(tags=["accounts"])
@@ -97,6 +98,14 @@ def new_token(request: Request, actor: OrgUser = Depends(account)) -> dict[str, 
         identifier, token = issue_credential(db, actor.org_id, actor.user_id, "api")
         db.commit()
     return {"id": identifier, "token": token}
+
+
+@router.post("/api/session/telegram-link", status_code=201)
+def telegram_link(request: Request, actor: OrgUser = Depends(account)) -> dict[str, str]:
+    """One-time code (15 min) to send to the bot as ``/start <code>``; browser sessions only."""
+    if "authorization" in request.headers:
+        raise HTTPException(403, "Use a browser session to link Telegram.")
+    return {"code": new_link_code(actor)}
 
 
 @router.delete("/api/session/tokens/{token_id}", status_code=204)

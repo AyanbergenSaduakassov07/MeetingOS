@@ -18,8 +18,8 @@ from .. import config
 from ..database import Organization, User, new_session
 from ..database.models import AccountCredential, UserRole
 
-CredentialKind = Literal["api", "session", "magic"]
-TTL = {"session": timedelta(days=7), "magic": timedelta(minutes=15)}
+CredentialKind = Literal["api", "session", "magic", "telegram"]
+TTL = {"session": timedelta(days=7), "magic": timedelta(minutes=15), "telegram": timedelta(minutes=15)}
 MIN_PASSWORD_LENGTH = 12
 
 

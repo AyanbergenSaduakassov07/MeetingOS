@@ -1154,3 +1154,14 @@ class AuditLog(Base):
     action = Column(String, nullable=False)
     ip = Column(String, nullable=True)
     at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class TelegramLink(Base):
+    """A Telegram chat linked to one Saidkeep user by a one-time code."""
+
+    __tablename__ = "telegram_links"
+
+    chat_id = Column(String, primary_key=True)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
