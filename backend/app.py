@@ -256,6 +256,9 @@ def _log_provider_selection() -> None:
 async def _run_shutdown() -> None:
     """Release resources on lifespan exit."""
     logger.info("Saidkeep shutting down")
+    from .routes.live import shutdown_connectors
+
+    await shutdown_connectors()
 
 
 app = create_app()
