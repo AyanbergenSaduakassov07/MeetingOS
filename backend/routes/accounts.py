@@ -20,7 +20,7 @@ from ..meetings.accounts import (
 )
 from ..meetings.audit import AuditAction, list_access
 from ..meetings.magic_links import magic_link_configured, send_magic_link
-from ..meetings.telegram_bot import new_link_code
+from ..meetings.telegram_bot import new_link_code, unlink_user
 from .limits import limit_login
 
 router = APIRouter(tags=["accounts"])
@@ -106,6 +106,14 @@ def telegram_link(request: Request, actor: OrgUser = Depends(account)) -> dict[s
     if "authorization" in request.headers:
         raise HTTPException(403, "Use a browser session to link Telegram.")
     return {"code": new_link_code(actor)}
+
+
+@router.delete("/api/session/telegram-link", status_code=204)
+def telegram_unlink(request: Request, actor: OrgUser = Depends(account)) -> Response:
+    if "authorization" in request.headers:
+        raise HTTPException(403, "Use a browser session to unlink Telegram.")
+    unlink_user(actor.user_id)
+    return Response(status_code=204)
 
 
 @router.delete("/api/session/tokens/{token_id}", status_code=204)
