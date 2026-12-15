@@ -1292,3 +1292,35 @@ class TelegramLink(Base):
     org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
     user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
+class Entity(Base):
+    """A counterparty registered in an organization."""
+
+    __tablename__ = "entities"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+
+
+class EntityAlias(Base):
+    """A name, including the canonical name, used to resolve a counterparty."""
+
+    __tablename__ = "entity_aliases"
+
+    org_id = Column(String, ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True)
+    normalized_name = Column(String, primary_key=True)
+    entity_id = Column(String, ForeignKey("entities.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+
+
+class RecordEntity(Base):
+    """A counterparty's role on a polymorphic ledger record."""
+
+    __tablename__ = "record_entities"
+
+    entity_id = Column(String, ForeignKey("entities.id", ondelete="CASCADE"), primary_key=True)
+    record_kind = Column(String, primary_key=True)
+    record_id = Column(String, primary_key=True, index=True)
+    role = Column(String, primary_key=True, default="related")
