@@ -13,8 +13,12 @@ import logging
 import os
 from array import array
 from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING
 
 from .types import AsrEvent
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 logger = logging.getLogger(__name__)
 
@@ -79,8 +83,9 @@ class LocalWhisperASR(_QueueASR):
 
     name = "faster_whisper"
 
-    def __init__(self) -> None:
+    def __init__(self, initial_prompt: str | None = None) -> None:
         super().__init__()
+        self._initial_prompt = initial_prompt
         self._buf = bytearray()
         self._buf_start_ms = 0  # audio time of _buf[0]
         self._total_ms = 0
@@ -146,7 +151,9 @@ class LocalWhisperASR(_QueueASR):
         from ..transcription.providers.faster_whisper_provider import _segment_language, is_hallucination
 
         audio = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768.0
-        segments, info = self._model.transcribe(audio, language=self.language, vad_filter=True)
+        segments, info = self._model.transcribe(
+            audio, language=self.language, initial_prompt=self._initial_prompt, vad_filter=True
+        )
         return [
             AsrEvent(
                 "final",
@@ -182,8 +189,12 @@ def _google_asr():
 ASR_PROVIDERS = {"local": LocalWhisperASR, "stub": StubASR, "google": _google_asr}
 
 
-def get_asr(name: str | None = None):
+def get_asr(name: str | None = None, *, db: Session | None = None, org_id: str | None = None):
     resolved = (name or os.environ.get("SAIDKEEP_LIVE_ASR") or "local").strip().lower()
     if resolved not in ASR_PROVIDERS:
         raise ValueError(f"Unknown live ASR '{resolved}'. Use one of: {', '.join(ASR_PROVIDERS)}")
+    if resolved == "local" and db is not None and org_id is not None:
+        from ..meetings import glossary
+
+        return LocalWhisperASR(initial_prompt=glossary.asr_prompt(db, org_id))
     return ASR_PROVIDERS[resolved]()

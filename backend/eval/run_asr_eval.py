@@ -60,9 +60,9 @@ class Rate:
     cers: list[float] = field(default_factory=list)
     seconds: list[float] = field(default_factory=list)
 
-    def add(self, reference: str, hypothesis: str, elapsed: float, lang: str = "kk") -> None:
-        self.wers.append(wer(reference, hypothesis, lang))
-        self.cers.append(cer(reference, hypothesis, lang))
+    def add(self, reference: str, hypothesis: str, elapsed: float) -> None:
+        self.wers.append(wer(reference, hypothesis, self.lang))
+        self.cers.append(cer(reference, hypothesis, self.lang))
         self.seconds.append(elapsed)
 
     @property
@@ -155,7 +155,7 @@ def score_model(model_name: str, entries: list[dict], data_dir: Path) -> list[Ra
         except (OSError, RuntimeError) as exc:
             logger.warning("%s: transcription failed (%s), skipping", entry["id"], exc)
             continue
-        rate.add(entry["reference"], hypothesis, elapsed, entry["lang"])
+        rate.add(entry["reference"], hypothesis, elapsed)
         logger.info("%s %s: %.2fs | %s", model_name, entry["id"], elapsed, hypothesis[:70])
     return [rates[lang] for lang in sorted(rates)]
 

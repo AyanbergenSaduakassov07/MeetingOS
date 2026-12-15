@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import time
 import wave
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,9 +16,10 @@ from backend.app import create_app
 from backend.auth import API_KEY_ENV
 from backend.database import Meeting, Organization, TranscriptSegment
 from backend.database.models import LiveJoinToken, LiveSession, SegmentTranslation
-from backend.live import session as live_session
-from backend.meetings import retention
+from backend.live import asr as live_asr, session as live_session
+from backend.meetings import glossary, retention
 from backend.routes import live as live_routes
+from backend.transcription.providers.faster_whisper_provider import FasterWhisperProvider
 
 KEY = "test-key-0123456789abcdef"
 SECOND = b"\x00\x00" * 16_000  # 1 s of silent 16 kHz PCM16
@@ -71,6 +73,36 @@ def test_refuses_to_start_without_consent(live):
 def test_rejects_unknown_source_language(live):
     client, _ = live
     assert _start(client, source_language="xx").status_code == 400
+
+
+def test_live_whisper_receives_the_organization_glossary(live, db, monkeypatch):
+    class FakeTranscriber:
+        def transcribe(self, audio, **options):
+            calls.append(options)
+            return [], SimpleNamespace(language="kk")
+
+    client, _ = live
+    org = db.query(Organization).one()
+    other = Organization(name="Other", slug="other")
+    db.add(other)
+    db.commit()
+    glossary.add_term(db, org.id, "ҚазМұнайГаз")
+    glossary.add_term(db, other.id, "Other glossary")
+    calls = []
+    monkeypatch.setenv("SAIDKEEP_ORG_ID", org.id)
+    monkeypatch.setenv("SAIDKEEP_LIVE_ASR", "local")
+    monkeypatch.setattr(live_asr, "_models", {})
+    monkeypatch.setattr(FasterWhisperProvider, "_load_model", lambda self: FakeTranscriber())
+
+    response = _start(client, source_language="kk")
+    assert response.status_code == 201
+    sid = response.json()["session_id"]
+    with client.websocket_connect(f"/api/live/sessions/{sid}/audio") as ws:
+        ws.send_bytes(b"\x00\x04" * 16_000)
+        ws.send_bytes(SECOND)
+        _wait(lambda: calls)
+    assert client.post(f"/api/live/sessions/{sid}/end").status_code == 200
+    assert [call.get("initial_prompt") for call in calls] == ["ҚазМұнайГаз"]
 
 
 def test_audio_becomes_stored_captions_and_translations(live, db):

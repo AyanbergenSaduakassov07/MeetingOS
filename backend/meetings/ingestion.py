@@ -31,6 +31,7 @@ from ..database.models import SegmentTranslation
 from ..transcription import TranscriptionProvider, get_transcription_provider
 from ..transcription.base import DiarizationResult, TranscriptionResult, merge_diarization
 from ..transcription.diarization import get_diarizer
+from ..transcription.postprocess import postprocess_text
 
 logger = logging.getLogger(__name__)
 
@@ -284,6 +285,8 @@ def _write_transcript(
 
     for sequence, segment in enumerate(result.segments):
         speaker = speakers.get(segment.speaker_label) if segment.speaker_label else None
+        # Providers that report only a file-level language leave the segment tag empty.
+        language = segment.language or result.language
         db.add(
             TranscriptSegment(
                 meeting_id=meeting.id,
@@ -291,11 +294,9 @@ def _write_transcript(
                 sequence=sequence,
                 start_ms=segment.start_ms,
                 end_ms=segment.end_ms,
-                text=segment.text,
+                text=postprocess_text(segment.text, language),
                 confidence=segment.confidence,
-                # Per-segment first; the meeting-level detection is the
-                # fallback for providers that report only one language.
-                language=segment.language or result.language,
+                language=language,
             )
         )
 
