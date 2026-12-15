@@ -66,6 +66,6 @@ def test_ru_meeting_full_loop(db, meeting_world):
     assert pilot_metrics.pilot_metrics(db, org.id).approved_minutes == 1
 
     ledger.update_status(db, org.id, "poruchenie", clear.id, "done", now=now)
-    assert ledger.verify_history(db, org.id, "poruchenie", clear.id).ok
+    assert ledger.verify_history(db, org.id, "poruchenie", clear.id).valid
     digest = weekly_digest.build_digest(db, org.id, now=now)
     assert [r.id for r in digest.closed] == [clear.id]
