@@ -12,6 +12,7 @@ import { QrCode } from './LiveQr';
 const PRESENT_LINES = 3;
 const CAPTION_SCALES = [1, 1.25, 1.5, 2];
 const SCALE_KEY = 'saidkeep.captionScale';
+const SIDE_KEY = 'saidkeep.sideBySide';
 
 function loadScaleIndex(): number {
   try {
@@ -19,6 +20,14 @@ function loadScaleIndex(): number {
     return i < 0 ? 0 : i;
   } catch {
     return 0; // storage blocked: default size
+  }
+}
+
+function loadSideBySide(): boolean {
+  try {
+    return localStorage.getItem(SIDE_KEY) === '1';
+  } catch {
+    return false;
   }
 }
 
@@ -31,6 +40,16 @@ export function LiveViewer() {
   const [lang, setLang] = useState(params.get('lang') || ORIGINAL);
   const languages = useLiveLanguages().data ?? [];
   const target = lang === ORIGINAL ? null : lang;
+  const [sideBySide, setSideBySide] = useState(loadSideBySide);
+  const toggleSideBySide = () => {
+    const on = !sideBySide;
+    setSideBySide(on);
+    try {
+      localStorage.setItem(SIDE_KEY, on ? '1' : '0');
+    } catch {
+      /* storage blocked: the choice lasts for this visit */
+    }
+  };
   const live = useLiveCaptions(sessionId, token, target);
   const [speak, setSpeak] = useState(false);
   const [sizeIdx, setSizeIdx] = useState(loadScaleIndex);
@@ -91,6 +110,17 @@ export function LiveViewer() {
             A+
           </Button>
         </div>
+        {target && (
+          <Button
+            type="button"
+            size="sm"
+            variant={sideBySide ? 'default' : 'outline'}
+            aria-pressed={sideBySide}
+            onClick={toggleSideBySide}
+          >
+            {t('live.sideBySide')}
+          </Button>
+        )}
         {'speechSynthesis' in window && (
           <Button
             type="button"
@@ -110,7 +140,9 @@ export function LiveViewer() {
         )}
         <LanguageToggle />
       </header>
-      <main className="mx-auto max-w-3xl px-4 py-6 sm:px-6 sm:py-8">
+      <main
+        className={`mx-auto px-4 py-6 sm:px-6 sm:py-8 ${target && sideBySide ? 'max-w-5xl' : 'max-w-3xl'}`}
+      >
         {live.state === 'error' ? (
           <p role="alert" className="py-12 text-center text-destructive">
             {live.error ?? t('live.linkInvalid')}
@@ -122,6 +154,7 @@ export function LiveViewer() {
             lang={target}
             languages={languages}
             scale={CAPTION_SCALES[sizeIdx]}
+            sideBySide={sideBySide}
           />
         )}
       </main>
