@@ -400,6 +400,31 @@ def test_merge_diarization_combines_turns_from_the_same_speaker():
     assert result.segments[0].speaker_label == "A"
 
 
+async def test_ingestion_formats_kazakh_segments_only(db, org, data_dir):
+    from backend.meetings import ingestion
+
+    audio = data_dir / "mixed.wav"
+    audio.write_bytes(_wav_bytes())
+    meeting = Meeting(org_id=org.id, title="Mixed", language="kk", recording_path=str(audio))
+    db.add(meeting)
+    db.commit()
+    provider = FakeTranscriber(
+        segments=[
+            TranscribedSegment(0, 1000, "қош   келдіңіз", speaker_label="A"),
+            TranscribedSegment(1000, 2000, "добрый   день", language="ru", speaker_label="A"),
+        ],
+        supports_diarization=False,
+    )
+
+    await ingestion.process_meeting(meeting.id, provider=provider, run_segmentation=False)
+
+    segments = db.query(TranscriptSegment).filter_by(meeting_id=meeting.id).order_by(TranscriptSegment.sequence).all()
+    assert [(segment.language, segment.text) for segment in segments] == [
+        ("kk", "Қош келдіңіз."),
+        ("ru", "добрый   день"),
+    ]
+
+
 @pytest.mark.parametrize(
     ("attendees", "labels"),
     [([], ["Speaker 1", "Speaker 2"]), (["Dana", "Sam"], ["Dana", "Sam"]), (["Dana"], ["Speaker 1", "Speaker 2"])],

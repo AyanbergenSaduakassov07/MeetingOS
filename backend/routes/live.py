@@ -131,7 +131,7 @@ async def start_session(body: StartIn, db: Session = Depends(get_db)) -> StartOu
     db.add(row)
     db.commit()
     try:
-        asr, translator = get_asr(), get_translator()
+        asr, translator = get_asr(db=db, org_id=organization.id), get_translator()
         await start_runtime(row, asr, translator)
     except Exception as exc:
         logger.exception("Could not start live session %s", row.id)
