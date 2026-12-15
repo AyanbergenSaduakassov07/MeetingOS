@@ -17,9 +17,9 @@ One vertical slice per step, each shippable on its own. Routes keep their paths;
 
 - [x] Meetings list as a table: title, language, recorded, duration, decisions/actions/risks, status; sticky header; row links
 - [x] Shared register toolbar: kind filter, search, status filter, count, "Clear filters"
-- [ ] Empty, loading and error states per the design system copy rules
-- [ ] Tile labels with nouns ("Approved decisions")
-- [ ] Mobile shell: labelled menu button, sticky page header
+- [x] Empty, loading and error states per the design system copy rules (`EmptyState`: title, one sentence, one action; filtered-to-zero offers "Clear filters")
+- [x] Tile labels with nouns ("Approved decisions")
+- [x] Mobile shell: labelled menu button, sticky page header (phone header bar above the scroller)
 
 ## P2: record depth
 
@@ -29,8 +29,8 @@ One vertical slice per step, each shippable on its own. Routes keep their paths;
 
 ## P3: administration
 
-- [ ] Settings grouped under Administration (privacy, providers, people) once people/roles exist in the backend
-- [ ] Self-hosted fonts for on-premise installs
+- [ ] Settings grouped under Administration (privacy, providers, people) once people/roles exist in the backend (still blocked 2026-12-15: `UserRole` is in the model, but there is no API to list people or assign roles)
+- [x] Self-hosted fonts for on-premise installs (`web/src/fonts.css`, `web/public/fonts/`)
 
 ## Rules for every step
 

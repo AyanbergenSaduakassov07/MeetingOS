@@ -2,6 +2,7 @@ import { Menu } from 'lucide-react';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Logo } from '@/brand/Logo';
 import { cn } from '@/lib/utils';
 import { AuthGate } from './components/AuthGate';
 import { BottomTabs } from './components/BottomTabs';
@@ -121,7 +122,8 @@ function Shell() {
   const overlayRef = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const inlineSidebar = layout === 'desktop' && !sidebarHidden;
-  const floatingButton = layout === 'phone' || (layout === 'desktop' && sidebarHidden);
+  // Phones get a header bar above the scroller; a hidden desktop sidebar leaves a floating button.
+  const floatingButton = layout === 'desktop' && sidebarHidden;
   const overlayOpen = menuOpen && layout !== 'desktop';
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: pathname is the trigger, not a value read here.
@@ -215,6 +217,24 @@ function Shell() {
           >
             {!online && t('offline.message')}
           </div>
+          {layout === 'phone' && (
+            <header
+              className="flex h-14 shrink-0 items-center justify-between border-b border-border/70 bg-background/90 px-3 backdrop-blur"
+              data-testid="phone-header"
+            >
+              <button
+                type="button"
+                onClick={openMenu}
+                aria-label={t('nav.menu')}
+                data-testid="show-sidebar"
+                className="flex h-11 items-center gap-1.5 rounded-full px-3 text-[14px] font-medium text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Menu aria-hidden="true" className="size-4" />
+                {t('nav.menu')}
+              </button>
+              <Logo />
+            </header>
+          )}
           {/* The shell owns the viewport height; pages use h-full, never h-dvh. */}
           <main
             id="main"

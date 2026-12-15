@@ -433,8 +433,9 @@
     "upload": "Upload",
     "allowed": "PDF, DOCX, PPTX, TXT or Markdown.",
     "notIndexed": "Saved, but not searchable yet: the embedding model is unavailable.",
-    "empty": "No documents yet. Upload one to make it searchable by the copilot.",
-    "listFailed": "Could not load the library."
+    "empty": "No documents yet.",
+    "listFailed": "Could not load the library.",
+    "emptyHint": "Upload one to make it searchable by the copilot."
   },
   "orgCopilot": {
     "answerLanguage": "Answer language",
@@ -546,7 +547,8 @@
       "quarter": "This quarter",
       "open": "Open",
       "closed": "Closed"
-    }
+    },
+    "emptyHint": "Widen the period or clear the filters to see more."
   },
   "settings": {
     "title": "Settings",
@@ -701,7 +703,8 @@
       "approve": "Approved",
       "sign": "Signed"
     },
-    "loadFailed": "Could not load the access log."
+    "loadFailed": "Could not load the access log.",
+    "emptyHint": "Change the action or object filter above."
   },
   "approval": {
     "draftLabel": "AI-drafted, not approved. Review before relying on it.",

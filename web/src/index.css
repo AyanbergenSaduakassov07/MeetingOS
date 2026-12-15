@@ -1,6 +1,7 @@
 /* biome-ignore-all lint/complexity/noImportantStyles: a reduced-motion reset
  * only works if it outranks the author styles it is overriding. */
 @import "tailwindcss" source(".");
+@import "./fonts.css";
 
 @custom-variant dark (&:where(.dark, .dark *));
 

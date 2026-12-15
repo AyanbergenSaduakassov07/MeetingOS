@@ -26,3 +26,11 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+## Fonts: Inter and IBM Plex Mono
+
+`web/public/fonts/*.woff2` are subsets of Inter (Copyright 2016 The Inter Project
+Authors, https://github.com/rsms/inter) and IBM Plex Mono (Copyright © 2017 IBM
+Corp., https://github.com/IBM/plex), taken from the @fontsource 5.3.2 packages.
+Both are licensed under the SIL Open Font License, Version 1.1:
+https://openfontlicense.org/open-font-license-official-text/
