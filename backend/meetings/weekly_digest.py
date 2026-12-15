@@ -59,7 +59,7 @@ def build_digest(db: Session, org_id: str, *, now: datetime | None = None) -> Di
                 record = ledger.get_record(db, org_id, event.record_kind, event.record_id)
                 if record.status == "done":
                     closed.append(record)
-            except ledger.LedgerError:  # not visible to this viewer
+            except ledger.RecordNotFoundError:  # not visible to this viewer
                 continue
         if len(closed) == 20:
             break
