@@ -162,3 +162,18 @@ def test_overdue_escalates_to_issuer_then_manager_once(db):
     item.status = "done"
     db.commit()
     assert send_escalations(api, now + timedelta(days=9)) == 0
+
+
+def test_chaser_actions_are_logged_as_agent_runs(db):
+    from datetime import UTC, datetime
+
+    from backend.meetings import agent_runs
+    from backend.meetings.reminders import send_reminders
+
+    actor, item = _setup(db)
+    api = FakeAPI()
+    _say(api, 7, f"/start {new_link_code(actor)}")
+    assert send_reminders(api, datetime.now(UTC)) == 1
+    runs = agent_runs.list_runs(db, actor.org_id, agent="chaser")
+    assert [(r.action, r.trigger_id, r.target_user_id) for r in runs] == [("New assignment", item.id, actor.user_id)]
+    assert agent_runs.list_runs(db, "other-org") == []
