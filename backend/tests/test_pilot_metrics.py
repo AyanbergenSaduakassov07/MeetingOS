@@ -19,7 +19,7 @@ def _org(db, slug):
 def test_empty_org_has_no_percentages(db):
     org = _org(db, "empty")
     result = pilot_metrics(db, org.id)
-    assert (result.instructions, result.overdue_pct, result.median_hours_to_approved_minutes) == (0, None, None)
+    assert (result.instructions, result.overdue_of_open_pct, result.median_hours_to_approved_minutes) == (0, None, None)
 
 
 def test_completeness_overdue_and_minutes_time(db):
@@ -59,7 +59,7 @@ def test_completeness_overdue_and_minutes_time(db):
 
     result = pilot_metrics(db, org.id)
     assert result.instructions == 3 and result.with_owner_and_deadline_pct == 67
-    assert result.overdue_pct == 33 and result.approved_minutes == 1
+    assert result.overdue_of_open_pct == 33 and result.approved_minutes == 1
     assert result.median_hours_to_approved_minutes == 10.0
 
 
