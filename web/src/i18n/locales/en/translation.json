@@ -763,6 +763,12 @@
     "keyNote": "Replace YOUR_API_KEY with your workspace key. The key is not shown here.",
     "copy": "Copy configuration",
     "copied": "Configuration copied",
-    "copyFailed": "Could not copy. Select the text and copy it manually."
+    "copyFailed": "Could not copy. Select the text and copy it manually.",
+    "telegram": "Telegram reminders",
+    "telegramHelp": "Get reminders for your assignments and mark them done in Telegram. Generate a code (valid 15 minutes), then send it to the Saidkeep bot.",
+    "telegramLink": "Generate link code",
+    "telegramUnlink": "Unlink Telegram",
+    "telegramUnlinked": "Telegram unlinked",
+    "telegramFailed": "Telegram is available for team accounts only."
   }
 }
