@@ -41,7 +41,7 @@ The web tests are plain Playwright scripts (`python web/tests/test_x.py`), not p
 
 ### Found while testing (not fixed here)
 
-- After the full web e2e run, the scratch API hit `QueuePool limit of size 5 overflow 10 reached` and meeting detail returned 500 after 30 s, until restart. Something holds DB sessions open (suspect: long-lived live-session or streaming requests). Needs its own diagnosis.
+- Fixed (2026-12-15): Access auditing exhausted QueuePool by requesting a second connection while the route still held its session. Audit writes now wait for that session to close.
 - `DELETE /api/meetings/{id}` returns 501 by design, so demo data cannot be cleaned through the API.
 
 ### Screenshots
