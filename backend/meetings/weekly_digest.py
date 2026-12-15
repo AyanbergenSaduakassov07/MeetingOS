@@ -45,14 +45,25 @@ def _pct(value: int | None) -> str:
 def build_digest(db: Session, org_id: str, *, now: datetime | None = None) -> Digest:
     now = now or datetime.now(UTC)
     since = now - WEEK
-    ids = {
-        e.record_id
-        for e in db.query(RecordEvent)
+    # newest closures first; fetch each record by id so the 1000-record list cap cannot drop an old one
+    events = (
+        db.query(RecordEvent)
         .filter(RecordEvent.org_id == org_id, RecordEvent.to_status == "done", RecordEvent.occurred_at >= since)
+        .order_by(RecordEvent.occurred_at.desc())
         .all()
-    }
-    done = ledger.list_records(db, org_id, kinds=pilot_metrics.KINDS, status="done", now=now, limit=ledger.MAX_LIMIT)
-    closed = tuple(r for r in done if r.id in ids)[:20]
+    )
+    closed = []
+    for event in events:
+        if event.record_kind in pilot_metrics.KINDS and event.record_id not in {r.id for r in closed}:
+            try:
+                record = ledger.get_record(db, org_id, event.record_kind, event.record_id)
+                if record.status == "done":
+                    closed.append(record)
+            except ledger.LedgerError:  # not visible to this viewer
+                continue
+        if len(closed) == 20:
+            break
+    closed = tuple(closed)
     return Digest(closed, agenda.build_agenda(db, org_id, now=now), pilot_metrics.pilot_metrics(db, org_id))
 
 
