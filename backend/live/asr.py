@@ -173,7 +173,13 @@ class LocalWhisperASR(_QueueASR):
             self._worker.cancel()
 
 
-ASR_PROVIDERS = {"local": LocalWhisperASR, "stub": StubASR}
+def _google_asr():
+    from .asr_google import GoogleChirpASR  # lazy: google-cloud-speech is optional
+
+    return GoogleChirpASR()
+
+
+ASR_PROVIDERS = {"local": LocalWhisperASR, "stub": StubASR, "google": _google_asr}
 
 
 def get_asr(name: str | None = None):
