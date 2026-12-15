@@ -46,7 +46,7 @@ export function SummaryPanel({
   return (
     <div className="space-y-2" data-testid="summary-panel">
       {body && (
-        <p className="whitespace-pre-wrap text-sm leading-relaxed" data-testid="summary-text">
+        <p className="whitespace-pre-wrap text-[15px] leading-relaxed" data-testid="summary-text">
           {body}
         </p>
       )}
@@ -65,7 +65,9 @@ export function SummaryPanel({
             type="button"
             size="sm"
             data-testid="summary-generate"
-            className="rounded-md"
+            // One primary per page: Export minutes. Regenerating is secondary once a summary exists.
+            variant={body ? 'outline' : 'default'}
+            className="rounded-lg"
             onClick={() => summary.mutate()}
             disabled={summary.isPending}
           >
@@ -165,9 +167,9 @@ export function MinutesDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button type="button" size="sm" variant="outline" className="rounded-md">
+        <Button type="button" className="h-11 px-5 shadow-sm">
           <FileText aria-hidden="true" />
-          {t('record.minutes')}
+          {t('record.exportMinutes')}
         </Button>
       </DialogTrigger>
       <DialogContent

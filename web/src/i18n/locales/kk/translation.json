@@ -224,7 +224,18 @@
     "actionUnavailable": "Бұл әрекет осы серверде қолжетімсіз.",
     "actionFailed": "Әрекетті орындау мүмкін болмады. Қайталап көріңіз.",
     "resolutions": "Қаулылар",
-    "deferred": "Кейінге қалдырылған мәселелер"
+    "deferred": "Кейінге қалдырылған мәселелер",
+    "exportMinutes": "Хаттаманы экспорттау",
+    "share": "Бөлісу",
+    "linkCopied": "Кездесу сілтемесі көшірілді",
+    "linkCopyFailed": "Сілтемені көшіру мүмкін болмады.",
+    "processed": "Өңделді",
+    "status": "Күйі",
+    "approval": "Бекіту: {{status}}",
+    "source": "Дереккөз",
+    "searchTranscript": "Транскрипттен іздеу",
+    "speakerCount_one": "{{count}} спикер",
+    "speakerCount_other": "{{count}} спикер"
   },
   "intelligence": {
     "decisions": "Шешімдер",

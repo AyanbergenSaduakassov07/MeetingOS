@@ -14,11 +14,14 @@ export function CitationTime({
   ms,
   className,
   label,
+  prefix,
   onSeek,
 }: {
   ms: number;
   className?: string;
   label?: string;
+  /** Visible word before the time, e.g. "Source". */
+  prefix?: string;
   onSeek?: () => void;
 }) {
   const { t } = useTranslation();
@@ -46,6 +49,7 @@ export function CitationTime({
       )}
     >
       <Play aria-hidden="true" className="size-3 shrink-0" />
+      {prefix && <span className="font-sans">{prefix} ·</span>}
       <time dateTime={`PT${ms / 1000}S`}>{text}</time>
     </button>
   );

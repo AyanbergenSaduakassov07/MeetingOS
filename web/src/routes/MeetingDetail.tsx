@@ -1,16 +1,36 @@
 import { useQuery } from '@tanstack/react-query';
-import { AlertCircle, AlertTriangle, ChevronRight, MessageSquare, PanelRight } from 'lucide-react';
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  FileText,
+  Loader2,
+  PanelRight,
+  Share,
+  Sparkles,
+} from 'lucide-react';
+import {
+  type MouseEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
+import { Breadcrumb } from '@/components/Breadcrumb';
 import { CitationTime } from '@/components/CitationTime';
 import { ItemCard, type ItemKind } from '@/components/ItemCard';
-import { MeetingRecordActions } from '@/components/MeetingRecordActions';
+import { GLASS, MeetingRecordActions } from '@/components/MeetingRecordActions';
 import { MeetingRecordPane, useRecordPane } from '@/components/MeetingRecordPane';
 import { PlayerBar } from '@/components/PlayerBar';
 import { MINUTES_LANGUAGES, MinutesDialog, SummaryPanel } from '@/components/SummaryPanel';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/use-toast';
 import { languageName } from '@/i18n';
 import {
   ApiError,
@@ -84,12 +104,15 @@ function ItemList({
 }
 
 const EMPTY_ITEMS: ExtractedItem[] = [];
+// Distance below the scroller top at which a section counts as current (sticky bar height + slack).
+const SPY_OFFSET = 160;
+const SPY_PAUSE_MS = 700;
 const EMPTY_TRANSCRIPT: TranscriptSegment[] = [];
 const ITEMS = [
   ['decisions', 'decision', 'decisions'],
   ['actions', 'action', 'action_items'],
-  ['commitments', 'commitment', 'commitments'],
   ['risks', 'risk', 'risks'],
+  ['commitments', 'commitment', 'commitments'],
 ] as const;
 
 // Backend statuses map onto four steps; there is no "verifying" status to show.
@@ -198,23 +221,43 @@ function ExtractionStatus({ meeting }: { meeting: MeetingData }) {
   );
 }
 
+const EASE = 'duration-200 ease-[cubic-bezier(.2,.8,.2,1)] motion-reduce:transition-none';
+const CAPSULE = cn('h-11 px-4 hover:bg-background/90', GLASS);
+
+function MetaItem({
+  label,
+  showLabel = false,
+  children,
+  testId,
+}: {
+  label: string;
+  showLabel?: boolean;
+  children: ReactNode;
+  testId?: string;
+}) {
+  return (
+    <div className="flex items-baseline gap-1 not-first:before:mr-2 not-first:before:text-muted-foreground/50 not-first:before:content-['·']">
+      <dt className={showLabel ? undefined : 'sr-only'}>{label}</dt>
+      <dd data-testid={testId}>{children}</dd>
+    </div>
+  );
+}
+
 function RecordHeader({
   data,
   segments,
   transcriptLoaded,
-  pane,
   hasSidebar,
-  transcriptButton,
-  askButton,
+  titleRef,
+  className,
   children,
 }: {
   data: MeetingData;
   segments: TranscriptSegment[];
   transcriptLoaded: boolean;
-  pane: ReturnType<typeof useRecordPane>;
   hasSidebar: boolean;
-  transcriptButton: RefObject<HTMLButtonElement>;
-  askButton: RefObject<HTMLButtonElement>;
+  titleRef: RefObject<HTMLHeadingElement>;
+  className?: string;
   children: ReactNode;
 }) {
   const { t, i18n } = useTranslation();
@@ -223,80 +266,62 @@ function RecordHeader({
       .filter((segment) => segment.speaker_label)
       .map((segment) => segment.speaker_id ?? segment.speaker_label),
   ).size;
-  const metadata = [
-    [
-      'meetings.recorded',
-      data.created_at ? new Date(data.created_at).toLocaleDateString(i18n.language) : '—',
-    ],
-    ['meetings.duration', formatTimestamp((data.audio_duration_seconds ?? 0) * 1000)],
-    ['meetings.speakers', !transcriptLoaded ? '—' : speakerCount || t('meetings.notSeparated')],
-    ['consent.languageLabel', data.language ? languageName(data.language, i18n.language) : '—'],
-  ] as const;
+  const isProcessed = data.status === 'completed';
 
   return (
-    <header className="border-b border-border pb-5">
-      <div
-        className={cn(
-          'flex items-center gap-2 text-sm text-muted-foreground',
-          !hasSidebar && 'pl-9',
-        )}
-      >
-        <Link to="/meetings" className="text-link hover:underline">
-          {t('nav.meetings')}
-        </Link>
-        <ChevronRight aria-hidden="true" className="size-3.5" />
-        <span className="truncate">{data.title}</span>
-      </div>
+    <header className={cn('pt-2', className)}>
+      <Breadcrumb
+        items={[{ label: t('nav.meetings'), to: '/meetings' }, { label: data.title }]}
+        className={cn(!hasSidebar && 'pl-9')}
+      />
       <h1
-        className="mt-2 wrap-anywhere text-2xl font-semibold tracking-tight sm:text-3xl"
+        ref={titleRef}
+        className="mt-3 wrap-anywhere text-[28px] font-bold leading-tight tracking-tight sm:text-[34px]"
         data-testid="meeting-title"
       >
         {data.title}
       </h1>
-      <dl className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-        {metadata.map(([label, value]) => (
-          <div key={label} className="flex items-baseline gap-1">
-            <dt>{t(label)}</dt>
-            <dd
-              className="font-mono tabular-nums"
-              data-testid={label === 'meetings.duration' ? 'meeting-duration' : undefined}
-            >
-              {value}
-            </dd>
-          </div>
-        ))}
+      <dl className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
+        <MetaItem label={t('meetings.recorded')}>
+          {data.created_at
+            ? new Date(data.created_at).toLocaleDateString(i18n.language, { dateStyle: 'long' })
+            : '—'}
+        </MetaItem>
+        <MetaItem label={t('meetings.duration')} testId="meeting-duration">
+          <span className="font-mono text-sm tabular-nums">
+            {formatTimestamp((data.audio_duration_seconds ?? 0) * 1000)}
+          </span>
+        </MetaItem>
+        <MetaItem label={t('meetings.speakers')} showLabel={transcriptLoaded && !speakerCount}>
+          {!transcriptLoaded
+            ? '—'
+            : speakerCount
+              ? t('record.speakerCount', { count: speakerCount })
+              : t('meetings.notSeparated')}
+        </MetaItem>
+        <MetaItem label={t('record.status')}>
+          <span
+            data-testid="meeting-status"
+            className={cn(
+              'inline-flex items-center gap-1 font-medium',
+              isProcessed ? 'text-good' : 'text-muted-foreground',
+            )}
+          >
+            {isProcessed ? (
+              <CheckCircle2 aria-hidden="true" className="size-3.5 self-center" />
+            ) : (
+              <Loader2 aria-hidden="true" className="size-3.5 self-center animate-spin" />
+            )}
+            {t(isProcessed ? 'record.processed' : 'status.analyzing')}
+          </span>
+        </MetaItem>
+        {data.language && (
+          <MetaItem label={t('consent.languageLabel')}>
+            {languageName(data.language, i18n.language)}
+          </MetaItem>
+        )}
       </dl>
-      <div className="mt-4 flex flex-wrap items-center gap-2">
-        {children}
-        <Button
-          ref={transcriptButton}
-          type="button"
-          size="sm"
-          variant="outline"
-          className="rounded-md"
-          aria-controls="record-pane"
-          aria-expanded={!pane.isHidden && pane.mode === 'transcript'}
-          onClick={() => pane.open('transcript')}
-        >
-          <PanelRight aria-hidden="true" />
-          {t('tabs.transcript')}
-        </Button>
-        <Button
-          ref={askButton}
-          type="button"
-          size="sm"
-          variant="outline"
-          className="rounded-md"
-          data-testid="open-ask"
-          aria-controls="record-pane"
-          aria-expanded={!pane.isHidden && pane.mode === 'ask'}
-          onClick={() => pane.open('ask')}
-        >
-          <MessageSquare aria-hidden="true" />
-          {t('record.ask')}
-        </Button>
-        <MeetingRecordActions meeting={data} />
-      </div>
+      <div className="mt-5 flex flex-wrap items-center gap-2">{children}</div>
       <ExtractionStatus meeting={data} />
     </header>
   );
@@ -309,34 +334,68 @@ type RecordSection = {
   content: ReactNode;
 };
 
-function RecordOutline({ sections }: { sections: RecordSection[] }) {
+/** iOS-style segmented control: a glass track with a solid thumb that slides to the section in view. */
+function RecordTabs({ sections, active }: { sections: RecordSection[]; active: string }) {
   const { t } = useTranslation();
-  const [active, setActive] = useState(() => window.location.hash.slice(1));
+  const links = useRef(new Map<string, HTMLAnchorElement>());
+  const [thumb, setThumb] = useState<{ left: number; width: number } | null>(null);
+  const layoutKey = sections.map(({ id, label, count }) => `${id}${label}${count}`).join();
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: labels and counts change segment widths.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const link = links.current.get(active);
+      if (!link) return;
+      setThumb({ left: link.offsetLeft, width: link.offsetWidth });
+      link.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [active, layoutKey]);
 
   return (
     <nav
-      className="sticky top-0 hidden w-32 shrink-0 self-start border-r border-border bg-background px-2 py-5 md:block"
       aria-label={t('record.sections')}
       data-testid="record-outline"
+      className={cn(
+        'pointer-events-auto relative flex max-w-full overflow-x-auto rounded-full p-1 [scrollbar-width:none] sm:w-fit',
+        GLASS,
+      )}
     >
-      {sections.map(({ id, label, count }, index) => {
-        const selected = active ? id === active : index === 0;
+      {thumb && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            'absolute inset-y-1 rounded-full bg-card shadow-sm ring-1 ring-border/60 transition-[left,width]',
+            EASE,
+          )}
+          style={{ left: thumb.left, width: thumb.width }}
+        />
+      )}
+      {sections.map(({ id, label, count }) => {
+        const selected = id === active;
         return (
           <a
             key={id}
+            ref={(node) => {
+              if (node) links.current.set(id, node);
+              else links.current.delete(id);
+            }}
             href={`#${id}`}
-            onClick={() => setActive(id)}
             aria-current={selected ? 'location' : undefined}
             data-state={selected ? 'active' : 'inactive'}
             data-testid={`tab-${id}`}
-            title={label}
             className={cn(
-              'flex items-center justify-between gap-1 rounded-md px-1.5 py-2 text-[13px] font-medium text-muted-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring',
-              selected && 'bg-accent text-accent-foreground hover:bg-accent',
+              'relative flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring',
+              EASE,
+              selected && 'text-foreground',
             )}
           >
-            <span className="truncate">{label}</span>
-            {count !== undefined && <span className="font-mono text-xs tabular-nums">{count}</span>}
+            <span>{label}</span>
+            {count !== undefined && (
+              <span className="font-mono text-xs tabular-nums text-muted-foreground">{count}</span>
+            )}
           </a>
         );
       })}
@@ -394,19 +453,24 @@ function useRecordSections({
           <p className="text-sm text-muted-foreground">{t('meetings.analyzingTitle')}</p>
         ),
     },
-    ...ITEMS.map(([id, kind, key]) => ({
-      id,
-      label: t(`tabs.${id}`),
-      count: intel?.[key].length,
-      content: <ItemList items={intel?.[key] ?? EMPTY_ITEMS} kind={kind} {...listProps} />,
-    })),
-    {
+    ...ITEMS.filter(([id, , key]) => id !== 'commitments' || intel?.[key].length).map(
+      ([id, kind, key]) => ({
+        id,
+        label: t(`tabs.${id}`),
+        count: intel?.[key].length,
+        content: <ItemList items={intel?.[key] ?? EMPTY_ITEMS} kind={kind} {...listProps} />,
+      }),
+    ),
+  ];
+  // Commitments and topics appear only when the record has them.
+  if (intel?.topics.length) {
+    sections.push({
       id: 'topics',
       label: t('intelligence.topics'),
-      count: intel?.topics.length,
-      content: <TopicsList topics={intel?.topics ?? []} />,
-    },
-  ];
+      count: intel.topics.length,
+      content: <TopicsList topics={intel.topics} />,
+    });
+  }
 
   if (isBoard) {
     // shortcut: the API stores formal motions as decisions and dissent/financial implications as risks; use structured fields when exposed
@@ -444,7 +508,7 @@ function MeetingRecord({
   transcriptLoaded: boolean;
   showOutline: boolean;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [chosenLanguage, setLanguage] = useState<string>();
   const locale = chosenLanguage ?? i18n.language.split('-')[0];
   const language = MINUTES_LANGUAGES.has(locale) ? locale : 'en';
@@ -491,26 +555,62 @@ function MeetingRecord({
     );
   }, [intel]);
 
+  const scroller = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const [active, setActive] = useState(() => window.location.hash.slice(1) || 'summary');
+  const [isCollapsed, setCollapsed] = useState(false);
+  const spyPausedUntil = useRef(0);
+  const activeId = sections.some((section) => section.id === active) ? active : sections[0].id;
+
+  // Scroll-spy: the section whose top has passed under the sticky bar is the current one.
+  const onScroll = () => {
+    const root = scroller.current;
+    if (!root) return;
+    const top = root.getBoundingClientRect().top;
+    setCollapsed((titleRef.current?.getBoundingClientRect().bottom ?? top + 1) < top + 8);
+    if (Date.now() < spyPausedUntil.current) return;
+    const atEnd = root.scrollTop + root.clientHeight >= root.scrollHeight - 4;
+    let current = sections[0].id;
+    for (const { id } of sections) {
+      const node = document.getElementById(id);
+      if (node && node.getBoundingClientRect().top <= top + SPY_OFFSET) current = id;
+    }
+    setActive(atEnd ? sections[sections.length - 1].id : current);
+  };
+
+  const share = async () => {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}`);
+      toast({ title: t('record.linkCopied') });
+    } catch {
+      toast({ title: t('record.linkCopyFailed'), variant: 'destructive' });
+    }
+  };
+  const askOpen = !pane.isHidden && pane.mode === 'ask';
+  const hideOnNarrowAsk = askOpen && 'max-lg:hidden';
+  const askProps = {
+    'aria-controls': 'record-pane',
+    'aria-expanded': askOpen,
+    onClick: () => pane.open('ask'),
+  };
+
   return (
-    <div className="flex h-full flex-col" data-testid="meeting-detail">
+    <div className="relative flex h-full flex-col" data-testid="meeting-detail">
       <div className="relative flex min-h-0 flex-1">
         <div
-          className={cn(
-            'flex min-w-0 flex-1 overflow-y-auto scroll-pt-4',
-            !pane.isHidden && pane.mode === 'ask' && 'max-lg:hidden',
-          )}
+          ref={scroller}
+          onScroll={onScroll}
+          className="min-w-0 flex-1 overflow-y-auto motion-safe:scroll-smooth"
           data-testid="record-scroll"
         >
-          {showOutline && <RecordOutline sections={sections} />}
-          <article className="mx-auto min-w-0 max-w-4xl flex-1 px-4 py-5 sm:px-8">
+          <article className="mx-auto min-w-0 max-w-6xl px-4 pt-5 pb-32 sm:px-8">
             <RecordHeader
               data={data}
               segments={segments}
               transcriptLoaded={transcriptLoaded}
-              pane={pane}
               hasSidebar={showOutline}
-              transcriptButton={transcriptButton}
-              askButton={askButton}
+              titleRef={titleRef}
+              className={cn(hideOnNarrowAsk)}
             >
               {data.status === 'completed' && (
                 <MinutesDialog
@@ -523,41 +623,132 @@ function MeetingRecord({
                   onLanguageChange={setLanguage}
                 />
               )}
+              <Button
+                ref={askButton}
+                type="button"
+                variant="ghost"
+                className={CAPSULE}
+                data-testid="open-ask"
+                {...askProps}
+              >
+                <Sparkles aria-hidden="true" />
+                {t('nav.copilot')}
+              </Button>
+              <Button type="button" variant="ghost" className={CAPSULE} onClick={share}>
+                <Share aria-hidden="true" />
+                {t('record.share')}
+              </Button>
+              <Button
+                ref={transcriptButton}
+                type="button"
+                variant="ghost"
+                className={CAPSULE}
+                aria-controls="record-pane"
+                aria-expanded={!pane.isHidden && pane.mode === 'transcript'}
+                aria-keyshortcuts="T"
+                onClick={() => pane.open('transcript')}
+              >
+                <PanelRight aria-hidden="true" />
+                {t('tabs.transcript')}
+              </Button>
+              <MeetingRecordActions meeting={data} />
             </RecordHeader>
-            <div className="pb-6">
-              {sections.map(({ id, label, count, content }) => (
-                <section
-                  key={id}
-                  id={id}
-                  aria-labelledby={`record-heading-${id}`}
-                  className="space-y-3 border-b border-border py-5"
+
+            {/* Sticky chrome: the compact title bar fades in once the large title scrolls away. */}
+            <div
+              className={cn(
+                'pointer-events-none sticky top-0 z-10 -mx-4 -mt-14 px-4 pb-3 transition-[background-color,box-shadow] sm:-mx-8 sm:px-8',
+                EASE,
+                isCollapsed &&
+                  'border-b border-border/60 bg-background/70 shadow-sm shadow-foreground/5 backdrop-blur-xl backdrop-saturate-150 supports-[not(backdrop-filter:blur(1px))]:bg-background',
+                hideOnNarrowAsk,
+              )}
+            >
+              <div
+                className={cn(
+                  'flex h-14 items-center gap-2 transition-[opacity,visibility]',
+                  EASE,
+                  // invisible also drops the copies from the tab order and accessibility tree.
+                  isCollapsed ? 'pointer-events-auto opacity-100' : 'invisible opacity-0',
+                )}
+              >
+                <p className="min-w-0 flex-1 truncate text-[15px] font-semibold">{data.title}</p>
+                {data.status === 'completed' && (
+                  <Button
+                    type="button"
+                    size="icon"
+                    className="size-11"
+                    aria-label={t('record.exportMinutes')}
+                    onClick={() => setMinutesOpen(true)}
+                  >
+                    <FileText aria-hidden="true" />
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={cn(CAPSULE, 'w-11 px-0')}
+                  aria-label={t('nav.copilot')}
+                  {...askProps}
                 >
-                  <h2 id={`record-heading-${id}`} className="flex items-baseline gap-2 text-lg">
-                    {label}
-                    {count !== undefined && (
-                      <span className="font-mono text-xs font-normal text-muted-foreground">
-                        {count}
-                      </span>
-                    )}
-                  </h2>
-                  {content}
-                </section>
-              ))}
+                  <Sparkles aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className={cn(CAPSULE, 'w-11 px-0')}
+                  aria-label={t('record.share')}
+                  onClick={share}
+                >
+                  <Share aria-hidden="true" />
+                </Button>
+              </div>
+              <div className="pt-2" onClickCapture={pauseSpy(spyPausedUntil, setActive)}>
+                <RecordTabs sections={sections} active={activeId} />
+              </div>
+            </div>
+
+            <div className="lg:flex lg:items-start lg:gap-8">
+              <div className={cn('min-w-0 flex-1', hideOnNarrowAsk)}>
+                {sections.map(({ id, label, count, content }) => (
+                  <section
+                    key={id}
+                    id={id}
+                    aria-labelledby={`record-heading-${id}`}
+                    className="scroll-mt-36 space-y-3 pt-7"
+                  >
+                    <h2
+                      id={`record-heading-${id}`}
+                      className="flex items-baseline gap-2 text-[17px] font-semibold tracking-tight"
+                    >
+                      {label}
+                      {count !== undefined && (
+                        <span className="font-mono text-xs font-normal tabular-nums text-muted-foreground">
+                          {count}
+                        </span>
+                      )}
+                    </h2>
+                    {content}
+                  </section>
+                ))}
+              </div>
+              <MeetingRecordPane
+                meetingId={data.id}
+                orgId={data.org_id}
+                canRename={data.status === 'completed'}
+                segments={segments}
+                pane={pane}
+                onHide={() => {
+                  pane.hide();
+                  const trigger = pane.mode === 'ask' ? askButton : transcriptButton;
+                  requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
+                }}
+              />
             </div>
           </article>
         </div>
-        <MeetingRecordPane
-          meetingId={data.id}
-          orgId={data.org_id}
-          canRename={data.status === 'completed'}
-          segments={segments}
-          pane={pane}
-          onHide={() => {
-            pane.hide();
-            const trigger = pane.mode === 'ask' ? askButton : transcriptButton;
-            requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true }));
-          }}
-        />
       </div>
       <PlayerBar
         audioUrl={api.audioUrl(data.id)}
@@ -566,6 +757,16 @@ function MeetingRecord({
       />
     </div>
   );
+}
+
+/** A tab click jumps there smoothly; hold the spy so the thumb does not flicker through sections. */
+function pauseSpy(until: { current: number }, setActive: (id: string) => void) {
+  return (event: MouseEvent<HTMLDivElement>) => {
+    const link = (event.target as HTMLElement).closest('a[href^="#"]');
+    if (!link) return;
+    until.current = Date.now() + SPY_PAUSE_MS;
+    setActive(link.getAttribute('href')?.slice(1) ?? '');
+  };
 }
 
 export function MeetingDetail({ showOutline }: { showOutline: boolean }) {
