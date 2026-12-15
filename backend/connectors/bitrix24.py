@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import ipaddress
 import logging
 import os
+import socket
 import time
 from collections.abc import Callable
+from urllib.parse import urlsplit
 
 import httpx
 
+from ..meetings.accounts import teams_enabled
 from .base import ConnectorError, TaskPayload
 
 log = logging.getLogger(__name__)
@@ -18,6 +22,28 @@ WEBHOOK_ENV = "BITRIX24_WEBHOOK_URL"  # deployment-wide fallback when an org has
 ORG_SETTING = "bitrix24_webhook_url"
 BACKOFF_S = (1.0, 4.0)
 RETRY_STATUS = {429, 500, 502, 503, 504}
+
+
+def check_webhook_host(url: str) -> None:
+    """Multi-tenant only: an org admin must not aim server-side POSTs at the operator's network.
+
+    shortcut: resolved once here, not re-checked at connect time (DNS rebinding); pin the IP when this matters.
+    Operators with an on-prem LAN portal list its host in BITRIX24_ALLOWED_HOSTS (comma separated).
+    """
+    if not teams_enabled():
+        return
+    parsed = urlsplit(url)
+    host = parsed.hostname or ""
+    if host in {h.strip() for h in os.environ.get("BITRIX24_ALLOWED_HOSTS", "").split(",") if h.strip()}:
+        return
+    if parsed.scheme != "https":
+        raise ConnectorError("The webhook must use https.")
+    try:
+        addresses = {ipaddress.ip_address(a[4][0]) for a in socket.getaddrinfo(host, parsed.port or 443)}
+    except (socket.gaierror, ValueError) as exc:
+        raise ConnectorError("The webhook host does not resolve.") from exc
+    if any(not ip.is_global for ip in addresses):
+        raise ConnectorError("The webhook host is not a public address.")
 
 
 class Bitrix24:

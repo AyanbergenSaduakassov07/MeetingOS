@@ -10,12 +10,12 @@ from pydantic import BaseModel, HttpUrl
 from sqlalchemy.orm import Session
 
 from ..connectors.base import ConnectorError, PushInProgressError
-from ..connectors.bitrix24 import ORG_SETTING, WEBHOOK_ENV, Bitrix24
+from ..connectors.bitrix24 import ORG_SETTING, WEBHOOK_ENV, Bitrix24, check_webhook_host
 from ..connectors.service import push_record
-from ..database import Organization, UserRole
+from ..database import Organization
 from ..meetings import ledger
 from ..meetings.audit import AccessEvent
-from .scoping import request_db as get_db
+from .scoping import request_db as get_db, require_admin
 
 router = APIRouter(prefix="/api/ledger", tags=["connectors"])
 
@@ -67,10 +67,8 @@ class WebhookIn(BaseModel):
 
 
 def _admin_org(db: Session) -> Organization:
-    actor = db.info["actor"]
-    if actor.user_id is not None and actor.role != UserRole.ADMIN.value:
-        raise HTTPException(403, "Only administrators can change integrations")
-    return db.get(Organization, actor.org_id)
+    require_admin(db, "Only administrators can change integrations")
+    return db.get(Organization, db.info["actor"].org_id)
 
 
 def _status(org: Organization) -> dict:
@@ -84,19 +82,25 @@ def get_settings(db: Session = Depends(get_db)) -> dict:
 
 
 @settings_router.put("")
-def set_webhook(body: WebhookIn, db: Session = Depends(get_db)) -> dict:
+def set_webhook(request: Request, body: WebhookIn, db: Session = Depends(get_db)) -> dict:
     org = _admin_org(db)
+    try:
+        check_webhook_host(str(body.webhook_url))
+    except ConnectorError as exc:
+        raise HTTPException(422, str(exc)) from exc
     org.settings = {
         **(org.settings or {}),
         ORG_SETTING: str(body.webhook_url),
     }  # shortcut: stored in clear, encrypt at rest later
     db.commit()
+    request.state.access_event = AccessEvent("configure", "integration", "bitrix24")
     return _status(org)
 
 
 @settings_router.delete("")
-def clear_webhook(db: Session = Depends(get_db)) -> dict:
+def clear_webhook(request: Request, db: Session = Depends(get_db)) -> dict:
     org = _admin_org(db)
     org.settings = {k: v for k, v in (org.settings or {}).items() if k != ORG_SETTING}
     db.commit()
+    request.state.access_event = AccessEvent("configure", "integration", "bitrix24")
     return _status(org)
