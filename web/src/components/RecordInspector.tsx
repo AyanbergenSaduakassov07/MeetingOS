@@ -1,9 +1,11 @@
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
-import type { ExtractedItem } from '@/lib/api';
+import { api, type ExtractedItem } from '@/lib/api';
 import { ItemEvidence, type ItemKind } from './ItemCard';
 import { RecordApprovals, useRecordDetails } from './RecordApprovals';
+import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogTitle } from './ui/dialog';
 
 export function RecordInspector({
@@ -25,6 +27,12 @@ export function RecordInspector({
   const ledgerKind =
     kind === 'action' ? (item.kind === 'poruchenie' ? 'poruchenie' : 'action_item') : kind;
   const details = useRecordDetails(ledgerKind, item.id);
+  const queryClient = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: () => api.confirmVague(ledgerKind, item.id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['record-details'] }),
+  });
+  const vague = details.data?.vague ?? [];
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
@@ -48,6 +56,20 @@ export function RecordInspector({
           <h2 className="text-base font-semibold">{t('decisionRecord.evidence')}</h2>
           <ItemEvidence item={item} onSeek={onSeek} />
         </section>
+        {vague.length > 0 && (
+          <section data-testid="vague-flags" className="space-y-2 text-sm">
+            <h2 className="text-base font-semibold">{t('record.vagueTitle')}</h2>
+            <ul className="list-disc ps-5 text-warn">
+              {vague.map((flag) => (
+                <li key={flag}>{t(`record.vague.${flag}`)}</li>
+              ))}
+            </ul>
+            <Button size="sm" disabled={confirm.isPending} onClick={() => confirm.mutate()}>
+              {t('record.vagueConfirm')}
+            </Button>
+            {confirm.isError && <p role="alert">{t('record.vagueConfirmFailed')}</p>}
+          </section>
+        )}
         <RecordApprovals details={details} />
         {details.data && (
           <section>

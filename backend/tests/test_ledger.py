@@ -264,6 +264,7 @@ def test_record_details_show_approved_versions_agreement_and_links(data_dir, db,
     approvals.save_draft(db, org.id, decision.id, "Unapproved text", artifact_type="decision")
     minutes = approvals.save_draft(db, org.id, meeting.id, "Minutes")
     approvals.submit_for_review(db, minutes.id, ["Minutes reviewer"])
+    ledger.confirm_vague(db, org.id, "poruchenie", action.id)
     approvals.approve(db, minutes.id, approver_name="Minutes reviewer")
 
     with TestClient(create_app()) as client:
