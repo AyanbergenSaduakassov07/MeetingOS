@@ -9,13 +9,15 @@ WebSocket, so both check access here.
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 import time
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect, status
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy.orm import Session
 
 from .. import auth
@@ -23,9 +25,11 @@ from ..database import Meeting, MeetingSource, MeetingStatus, TranscriptSegment
 from ..database.models import LiveSession, SegmentTranslation, Visibility
 from ..live import access
 from ..live.asr import get_asr
+from ..live.connectors import AUDIO_PATH, create_connector, decode_audio
+from ..live.connectors.base import ConnectorError, ConnectorUnavailableError, LiveConnection, audio_secret, token_digest
 from ..live.eventlog import CLOSED
 from ..live.languages import codes, languages
-from ..live.session import get_runtime, start_runtime
+from ..live.session import LiveRuntime, get_runtime, start_runtime
 from ..live.translate import get_translator
 from ..meetings.audit import AccessEvent
 from ..meetings.live_access import guest_org, live_host, viewer_still_allowed
@@ -40,6 +44,10 @@ router = APIRouter(prefix="/api/live", tags=["live"])
 MAX_FRAME_BYTES = 64 * 1024  # 2 s of 16 kHz PCM16; the client sends ~100 ms frames
 KEEPALIVE_S = 15.0
 RECHECK_S = 15.0  # a revoked or expired link stops streaming within this long
+CONNECTOR_RECHECK_S = 1.0
+
+# Like live runtimes, connections belong to the server process that started them.
+_connections: dict[str, LiveConnection] = {}
 
 
 class StartIn(BaseModel):
@@ -59,6 +67,11 @@ class StartOut(BaseModel):
 
 class LinkOut(BaseModel):
     viewer_token: str
+
+
+class ConnectIn(BaseModel):
+    meeting_url: str = Field(min_length=1, max_length=4096)
+    consent: StrictBool = False
 
 
 def _validate_lang(lang: str | None) -> str | None:
@@ -133,8 +146,11 @@ async def start_session(body: StartIn, db: Session = Depends(get_db)) -> StartOu
 async def end_session(session_id: str, db: Session = Depends(get_db)) -> dict:
     row = live_host(db, db.info["actor"], session_id)
     runtime = get_runtime(session_id)
+    bot_removed = await _leave_ending_session(session_id)
     if runtime is not None:
         await runtime.end()
+    if not bot_removed:
+        raise HTTPException(502, "Live session ended. Retry DELETE on its meeting connector to remove the bot.")
     return {"session_id": session_id, "meeting_id": row.meeting_id, "state": "ended"}
 
 
@@ -191,6 +207,146 @@ async def audio_ingest(websocket: WebSocket, session_id: str) -> None:
             await runtime.ingest(data)
     except WebSocketDisconnect:
         pass  # the host may reconnect; ending is explicit
+
+
+async def _stop_connector(session_id: str, *, retry: bool = False) -> None:
+    connection = _connections.get(session_id)
+    if connection is None:
+        return
+    await connection.leave(retry=retry)
+    if _connections.get(session_id) is connection:
+        _connections.pop(session_id)
+
+
+async def _leave_ending_session(session_id: str) -> bool:
+    try:
+        await _stop_connector(session_id, retry=True)
+    except ConnectorError as exc:
+        logger.warning("Could not remove the meeting bot for live session %s: %s", session_id, exc)
+        return False
+    return True
+
+
+async def _watch_connector(runtime: LiveRuntime, connection: LiveConnection) -> None:
+    while not connection.stopping and not runtime.ending:
+        await asyncio.sleep(CONNECTOR_RECHECK_S)
+    if not connection.stopping:
+        await _leave_ending_session(runtime.session_id)
+
+
+def _validate_meeting_url(raw: str) -> None:
+    try:
+        url = urlsplit(raw)
+        if (
+            url.scheme == "https"
+            and url.hostname
+            and not (url.username or url.password)
+            and not any(char.isspace() or not char.isprintable() for char in raw)
+        ):
+            return
+    except ValueError:
+        pass
+    raise HTTPException(422, "Provide a valid HTTPS meeting URL.")
+
+
+@router.post("/sessions/{session_id}/connectors", status_code=201, dependencies=[Depends(limit_upload)])
+async def connect_meeting(session_id: str, body: ConnectIn, db: Session = Depends(get_db)) -> dict:
+    row = live_host(db, db.info["actor"], session_id)
+    if not body.consent:
+        raise HTTPException(422, "Confirm that everyone agreed to live captioning by the meeting bot (consent=true).")
+    _validate_meeting_url(body.meeting_url)
+    runtime = get_runtime(session_id)
+    if runtime is None or runtime.ending:
+        raise HTTPException(409, "This live session has ended.")
+    if session_id in _connections:
+        raise HTTPException(409, "This live session already has a meeting connector.")
+
+    token, digest = audio_secret()
+    try:
+        connector = create_connector(
+            route_prefix=router.prefix, token=token, org_id=row.org_id, meeting_id=row.meeting_id
+        )
+    except ConnectorUnavailableError as exc:
+        raise HTTPException(503, str(exc)) from exc
+    connection = LiveConnection(connector, digest)
+    _connections[session_id] = connection
+    try:
+        async with connection.lock:
+            connection.handle = await connector.join(body.meeting_url, session_id)
+            connection.watcher = asyncio.create_task(_watch_connector(runtime, connection))
+    except ConnectorError as exc:
+        raise HTTPException(502, str(exc)) from exc
+    finally:
+        if connection.handle is None and _connections.get(session_id) is connection:
+            connection.stopping = True
+            _connections.pop(session_id)
+    if connection.stopping or runtime.ending:
+        raise HTTPException(409, "The meeting connector is closing.")
+    return {"session_id": session_id, "state": "joining"}
+
+
+@router.delete("/sessions/{session_id}/connectors", status_code=204)
+async def disconnect_meeting(session_id: str, db: Session = Depends(get_db)) -> None:
+    live_host(db, db.info["actor"], session_id)
+    try:
+        await _stop_connector(session_id)
+    except ConnectorError as exc:
+        raise HTTPException(502, str(exc)) from exc
+
+
+@router.websocket(AUDIO_PATH)
+async def connector_audio(websocket: WebSocket, session_id: str) -> None:
+    token = websocket.query_params.get("token", "")
+    # Uvicorn logs the query string when it accepts or rejects an upgrade.
+    websocket.scope["query_string"] = b""
+    connection = _connections.get(session_id)
+    if (
+        connection is None
+        or connection.stopping
+        or not token
+        or len(token) > 128
+        or not hmac.compare_digest(connection.token_hash, token_digest(token))
+    ):
+        await websocket.close(code=4401)
+        return
+    runtime = get_runtime(session_id)
+    if runtime is None or runtime.ending:
+        await websocket.close(code=4404)
+        return
+    if connection.streaming:
+        await websocket.close(code=1013)
+        return
+    connection.streaming = True
+    try:
+        await websocket.accept()
+        await _receive_connector_audio(websocket, runtime, connection)
+    except WebSocketDisconnect:
+        pass
+    finally:
+        connection.streaming = False
+
+
+async def _receive_connector_audio(websocket: WebSocket, runtime: LiveRuntime, connection: LiveConnection) -> None:
+    while not runtime.ending and not connection.stopping:
+        try:
+            message = await asyncio.wait_for(websocket.receive(), timeout=CONNECTOR_RECHECK_S)
+        except TimeoutError:
+            continue
+        if message["type"] == "websocket.disconnect":
+            return
+        if runtime.ending or connection.stopping:
+            break
+        try:
+            audio = decode_audio(message.get("text") or "", MAX_FRAME_BYTES)
+        except OverflowError:
+            await websocket.close(code=1009)
+            return
+        except ValueError:
+            await websocket.close(code=1007)
+            return
+        if audio:
+            await runtime.ingest(audio)
+    await websocket.close(code=1000)
 
 
 @router.get("/view/{session_id}/snapshot", dependencies=[Depends(limit_live_view)])

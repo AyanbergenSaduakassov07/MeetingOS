@@ -39,6 +39,8 @@ cd web && bun run dev      # open http://localhost:5173/live
 
 Translations show "Translation unavailable" until a translator key is set.
 
+For the Recall meeting bot, set `RECALL_API_KEY`, `RECALL_REGION` (defaults to `us-east-1`), and the public HTTPS `SAIDKEEP_PUBLIC_URL`. Allow WebSocket upgrades on `/api/live/sessions/*/connectors/audio/` and omit callback query strings from server and proxy logs.
+
 ## Limits
 
 - One server process: sessions live in memory. A restart marks running sessions
