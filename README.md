@@ -585,7 +585,6 @@ docs/
   research/        enterprise and competitor research, ASR eval
   live-interpretation/  live captions architecture and runbook
   security/        privacy and LLM security reviews
-marketing-video/   Remotion launch film made from real app footage
 ```
 
 ## 🗺️ Roadmap 2027
