@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   BookMarked,
+  Building2,
   Check,
   ChevronsLeft,
   ChevronsRight,
@@ -13,6 +14,7 @@ import {
   ListChecks,
   LogOut,
   type LucideIcon,
+  Moon,
   Plus,
   Radio,
   Search,
@@ -20,6 +22,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Sun,
   Upload,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +37,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { languageName, SUPPORTED_LANGUAGES } from '@/i18n';
 import { api, type Dashboard } from '@/lib/api';
+import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 interface NavItem {
@@ -57,7 +61,7 @@ export const NAV_GROUPS: Array<{ labelKey: string; items: NavItem[] }> = [
     labelKey: 'nav.groupGovernance',
     items: [
       { to: '/decisions', icon: Gavel, labelKey: 'nav.decisions' },
-      { to: '/follow-ups', icon: ClipboardCheck, labelKey: 'followups.title' },
+      { to: '/follow-ups', icon: ClipboardCheck, labelKey: 'nav.commitments' },
       { to: '/risks', icon: ShieldAlert, labelKey: 'nav.risks' },
       { to: '/quality', icon: ShieldCheck, labelKey: 'nav.evidence' },
     ],
@@ -79,8 +83,8 @@ const NEW_ITEMS: NavItem[] = [
 ];
 
 const rowClass =
-  'flex h-8 w-full items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium transition-colors duration-(--duration-fast) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
-const quietRow = 'text-muted-foreground hover:bg-card hover:text-foreground';
+  'flex h-11 w-full items-center gap-3 rounded-xl pointer-fine:h-10 px-3 text-[15px] transition-colors duration-150 ease-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
+const quietRow = 'text-foreground/80 hover:bg-foreground/[0.05] hover:text-foreground';
 
 interface NavCount {
   value: number;
@@ -120,18 +124,18 @@ function NavRow({
         cn(
           rowClass,
           rail && 'relative justify-center px-0',
-          isActive ? 'bg-card text-primary shadow-xs ring-1 ring-border' : quietRow,
+          isActive ? 'bg-link-tint font-medium text-link' : quietRow,
         )
       }
     >
-      <Icon aria-hidden="true" className="size-4 shrink-0" strokeWidth={1.75} />
+      <Icon aria-hidden="true" className="size-[17px] shrink-0" strokeWidth={1.75} />
       {!rail && <span className="truncate">{label}</span>}
       {count && (
         <span
           data-testid={`nav-count-${to.slice(1)}`}
           data-value={count.value}
           className={cn(
-            'text-[11px] tabular-nums',
+            'font-mono text-[12px] tabular-nums',
             rail ? 'absolute right-0.5 top-0' : 'ml-auto',
             count.overdue ? 'font-semibold text-destructive' : 'text-muted-foreground',
           )}
@@ -153,7 +157,7 @@ function NewMenu({ rail }: { rail?: boolean }) {
         data-testid="new-menu"
         title={rail ? t('nav.new') : undefined}
         aria-label={rail ? t('nav.new') : undefined}
-        className="flex h-8 w-full items-center justify-center gap-1.5 rounded-md bg-primary text-[13px] font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex h-11 w-full items-center justify-center gap-1.5 rounded-full bg-primary text-[15px] font-medium transition-colors duration-150 ease-spring text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Plus aria-hidden="true" className="size-4" />
         {!rail && t('nav.new')}
@@ -203,6 +207,26 @@ function LanguageMenu() {
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Quick flip between light and dark; System lives in Settings. */
+function ThemeToggle() {
+  const { t } = useTranslation();
+  const { isDark, setTheme } = useTheme();
+  const label = isDark ? t('nav.lightMode') : t('nav.darkMode');
+  const Icon = isDark ? Sun : Moon;
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(isDark ? 'light' : 'dark')}
+      aria-label={label}
+      title={label}
+      data-testid="theme-toggle"
+      className="flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 ease-spring hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-fine:size-10"
+    >
+      <Icon aria-hidden="true" className="size-[17px]" strokeWidth={1.75} />
+    </button>
   );
 }
 
@@ -259,17 +283,17 @@ export function Sidebar({ mode = 'full', onHide, onSearch }: SidebarProps) {
       data-testid="sidebar"
       data-mode={mode}
       className={cn(
-        'flex h-full shrink-0 flex-col border-r border-border bg-sidebar',
-        rail ? 'w-14' : 'w-56',
+        'glass m-2 flex shrink-0 flex-col overflow-hidden rounded-panel',
+        rail ? 'w-14' : 'w-60',
       )}
     >
-      <div className={cn('flex h-14 items-center gap-2', rail ? 'justify-center' : 'px-3')}>
+      <div className={cn('flex h-14 items-center gap-2', rail ? 'justify-center' : 'px-4')}>
         {!rail && (
           <NavLink
             to="/dashboard"
             className="flex min-w-0 flex-1 items-center rounded-md px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
-            <Logo />
+            <Logo className="gap-2.5 [&>span]:text-[21px] [&_svg]:size-7" />
           </NavLink>
         )}
         <button
@@ -278,14 +302,30 @@ export function Sidebar({ mode = 'full', onHide, onSearch }: SidebarProps) {
           aria-label={hideLabel}
           title={overlay || rail ? hideLabel : `${hideLabel} (${isMac ? '⌘' : 'Ctrl'}\\)`}
           data-testid={rail ? 'show-sidebar' : undefined}
-          className="flex size-7 items-center justify-center rounded-md text-muted-foreground hover:bg-card hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex size-11 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 ease-spring hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <HideIcon aria-hidden="true" className="size-4" />
         </button>
       </div>
 
-      <div className={cn('space-y-1.5', rail ? 'px-2' : 'px-3')}>
-        <NewMenu rail={rail} />
+      <div className={cn('space-y-2', rail ? 'px-2' : 'px-4')}>
+        {/* No org name in the API yet: a static label, not a switcher. */}
+        {!rail && (
+          <p
+            data-testid="workspace-label"
+            className="flex h-11 items-center gap-3 rounded-2xl bg-foreground/[0.04] px-3 text-[15px] font-medium"
+          >
+            <Building2
+              aria-hidden="true"
+              className="size-[17px] shrink-0 text-muted-foreground"
+              strokeWidth={1.75}
+            />
+            <span className="truncate">{t('nav.workspace')}</span>
+          </p>
+        )}
+        <div className={rail ? undefined : 'pt-2'}>
+          <NewMenu rail={rail} />
+        </div>
         <button
           type="button"
           onClick={onSearch}
@@ -293,15 +333,17 @@ export function Sidebar({ mode = 'full', onHide, onSearch }: SidebarProps) {
           title={`${t('nav.search')} (${isMac ? '⌘' : 'Ctrl'}K)`}
           data-testid="open-palette"
           className={cn(
-            'flex h-8 w-full items-center gap-2 rounded-md border border-border bg-card text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            rail ? 'justify-center' : 'px-2.5',
+            rowClass,
+            quietRow,
+            'rounded-full text-muted-foreground',
+            rail && 'justify-center px-0',
           )}
         >
-          <Search aria-hidden="true" className="size-4" />
+          <Search aria-hidden="true" className="size-[17px] shrink-0" strokeWidth={1.75} />
           {!rail && (
             <>
               <span className="flex-1 text-left">{t('nav.search')}</span>
-              <kbd className="rounded border border-border px-1 font-mono text-[10.5px]">
+              <kbd className="font-sans text-[12px] text-muted-foreground">
                 {isMac ? '⌘K' : 'Ctrl K'}
               </kbd>
             </>
@@ -311,14 +353,14 @@ export function Sidebar({ mode = 'full', onHide, onSearch }: SidebarProps) {
 
       <div
         className={cn(
-          'mt-5 min-h-0 flex-1 overflow-y-auto',
-          rail ? 'space-y-3 px-2' : 'space-y-5 px-3',
+          'mt-4 min-h-0 flex-1 overflow-y-auto pb-4',
+          rail ? 'space-y-3 px-2' : 'space-y-4 px-4',
         )}
       >
         {NAV_GROUPS.map((group) => (
           <div key={group.labelKey}>
             {!rail && (
-              <p className="mb-1 px-2.5 text-[11px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
+              <p className="mb-1.5 px-3 text-[12px] font-medium uppercase tracking-[0.06em] text-muted-foreground">
                 {t(group.labelKey)}
               </p>
             )}
@@ -333,9 +375,17 @@ export function Sidebar({ mode = 'full', onHide, onSearch }: SidebarProps) {
         ))}
       </div>
 
-      <div className={cn('space-y-0.5 border-t border-border', rail ? 'p-2' : 'p-3')}>
-        {!rail && <LanguageMenu />}
+      <div className={cn('space-y-0.5', rail ? 'p-2' : 'px-4 pb-4')}>
+        <div className={cn('mb-2 border-t border-border', !rail && 'mx-1')} />
         <NavRow to="/settings" icon={Settings} labelKey="nav.settings" rail={rail} />
+        {!rail && (
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <LanguageMenu />
+            </div>
+            <ThemeToggle />
+          </div>
+        )}
         {!rail && <SignOutRow />}
       </div>
     </nav>

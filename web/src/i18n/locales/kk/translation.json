@@ -44,6 +44,7 @@
     "moreLanguages": "Барлық тілдер…",
     "prepare": "Дайындық",
     "evidence": "Дәлелдерді тексеру",
+    "workspace": "Жұмыс кеңістігі",
     "groupWorkspace": "Жұмыс",
     "groupGovernance": "Бақылау",
     "groupIntelligence": "Білім",
@@ -54,7 +55,9 @@
     "ask": "Сұрау",
     "quick": "Жылдам навигация",
     "overdue": "мерзімі өткен",
-    "breadcrumb": "Навигация жолы"
+    "breadcrumb": "Навигация жолы",
+    "darkMode": "Қараңғы түрге ауысу",
+    "lightMode": "Ашық түрге ауысу"
   },
   "tabs": {
     "summary": "Қорытынды",
@@ -534,7 +537,12 @@
     "noMatch": "«{{query}}» тілі табылмады.",
     "current": "Ағымдағы",
     "audit": "Қол жеткізу журналы",
-    "integrations": "Интеграциялар"
+    "integrations": "Интеграциялар",
+    "appearance": "Сыртқы түрі",
+    "appearanceHelp": "«Жүйелік» құрылғы баптауына ереді және онымен бірге ауысады.",
+    "themeSystem": "Жүйелік",
+    "themeLight": "Ашық",
+    "themeDark": "Қараңғы"
   },
   "palette": {
     "ask": "Сұрақ",

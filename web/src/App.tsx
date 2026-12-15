@@ -169,7 +169,7 @@ function Shell() {
             onClick={openMenu}
             aria-label={t('nav.menu')}
             data-testid="show-sidebar"
-            className="fixed left-3 top-3 z-40 flex h-8 items-center gap-1.5 rounded-md border border-border bg-card px-2.5 text-[13px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="fixed left-3 top-3 z-40 flex h-11 items-center gap-1.5 rounded-full glass px-4 text-[14px] font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Menu aria-hidden="true" className="size-4" />
             {t('nav.menu')}
@@ -197,7 +197,7 @@ function Shell() {
               tabIndex={-1}
               aria-label={t('nav.closeMenu')}
               onClick={() => setMenuOpen(false)}
-              className="flex-1 bg-foreground/40"
+              className="flex-1 bg-foreground/40 dark:bg-black/60"
             />
           </div>
         )}
@@ -223,8 +223,8 @@ function Shell() {
             // The offline banner already clears the floating show-sidebar button.
             className={cn(
               'min-h-0 flex-1 overflow-y-auto',
-              floatingButton && online && 'pt-12',
-              layout === 'phone' && 'pb-16',
+              floatingButton && online && 'pt-16',
+              layout === 'phone' && 'pb-28',
             )}
           >
             <Routes>

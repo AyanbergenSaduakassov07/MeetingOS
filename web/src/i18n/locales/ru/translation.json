@@ -44,6 +44,7 @@
     "moreLanguages": "Все языки…",
     "prepare": "Подготовка",
     "evidence": "Проверка доказательств",
+    "workspace": "Рабочее пространство",
     "groupWorkspace": "Работа",
     "groupGovernance": "Контроль",
     "groupIntelligence": "Знания",
@@ -54,7 +55,9 @@
     "ask": "Спросить",
     "quick": "Быстрая навигация",
     "overdue": "просрочено",
-    "breadcrumb": "Навигационная цепочка"
+    "breadcrumb": "Навигационная цепочка",
+    "darkMode": "Включить тёмное оформление",
+    "lightMode": "Включить светлое оформление"
   },
   "tabs": {
     "summary": "Обзор",
@@ -536,7 +539,12 @@
     "noMatch": "Язык «{{query}}» не найден.",
     "current": "Текущий",
     "audit": "Журнал доступа",
-    "integrations": "Интеграции"
+    "integrations": "Интеграции",
+    "appearance": "Оформление",
+    "appearanceHelp": "«Системная» следует настройке устройства и меняется вместе с ней.",
+    "themeSystem": "Системная",
+    "themeLight": "Светлая",
+    "themeDark": "Тёмная"
   },
   "palette": {
     "ask": "Вопрос",

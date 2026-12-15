@@ -44,6 +44,7 @@
     "moreLanguages": "All languages…",
     "prepare": "Prepare",
     "evidence": "Evidence review",
+    "workspace": "Workspace",
     "groupWorkspace": "Workspace",
     "groupGovernance": "Governance",
     "groupIntelligence": "Intelligence",
@@ -54,7 +55,9 @@
     "ask": "Ask",
     "quick": "Quick navigation",
     "overdue": "overdue",
-    "breadcrumb": "Breadcrumb"
+    "breadcrumb": "Breadcrumb",
+    "darkMode": "Switch to dark appearance",
+    "lightMode": "Switch to light appearance"
   },
   "tabs": {
     "summary": "Summary",
@@ -534,7 +537,12 @@
     "noMatch": "No language matches “{{query}}”.",
     "current": "Current",
     "audit": "Access log",
-    "integrations": "Integrations"
+    "integrations": "Integrations",
+    "appearance": "Appearance",
+    "appearanceHelp": "System follows your device and switches with it.",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark"
   },
   "palette": {
     "ask": "Ask",

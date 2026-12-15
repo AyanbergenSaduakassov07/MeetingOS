@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 const TABS = [
   { to: '/dashboard', icon: House, labelKey: 'nav.home' },
   { to: '/meetings', icon: ListChecks, labelKey: 'nav.meetings' },
-  { to: '/follow-ups', icon: ClipboardCheck, labelKey: 'followups.title' },
+  { to: '/follow-ups', icon: ClipboardCheck, labelKey: 'nav.commitments' },
   { to: '/copilot', icon: Sparkles, labelKey: 'nav.ask' },
 ];
 
@@ -17,7 +17,7 @@ export function BottomTabs() {
     <nav
       aria-label={t('nav.quick')}
       data-testid="bottom-tabs"
-      className="fixed inset-x-0 bottom-0 z-30 flex border-t border-border bg-sidebar pb-[env(safe-area-inset-bottom)]"
+      className="glass fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-30 flex gap-1 rounded-full p-1.5"
     >
       {TABS.map(({ to, icon: Icon, labelKey }) => (
         <NavLink
@@ -25,8 +25,8 @@ export function BottomTabs() {
           to={to}
           className={({ isActive }) =>
             cn(
-              'flex min-h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-1 text-[11px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-              isActive ? 'text-primary' : 'text-muted-foreground',
+              'flex min-h-12 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-1 text-[11px] font-medium transition-colors duration-150 ease-spring focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+              isActive ? 'bg-link-tint text-link' : 'text-muted-foreground',
             )
           }
         >

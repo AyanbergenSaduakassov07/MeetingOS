@@ -162,7 +162,7 @@ export function CommandPalette({ open, onOpenChange }: CommandPaletteProps) {
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-foreground/20" />
         <DialogPrimitive.Content
           data-testid="command-palette"
-          className="fixed left-1/2 top-[15vh] z-50 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-lg border border-border bg-card shadow-xl"
+          className="fixed left-1/2 top-[15vh] z-50 w-[min(560px,calc(100vw-32px))] -translate-x-1/2 overflow-hidden rounded-panel glass"
         >
           <DialogPrimitive.Title className="sr-only">{t('palette.title')}</DialogPrimitive.Title>
           <div className="flex items-center gap-2 border-b border-border px-3">

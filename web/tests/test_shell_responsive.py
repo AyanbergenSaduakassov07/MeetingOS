@@ -63,7 +63,7 @@ def test_phone_menu_button_and_bottom_tabs(browser) -> None:
     expect(tabs.get_by_role("link")).to_have_count(4)
     for name, path in [
         ("Meetings", "/meetings"),
-        ("Actions & commitments", "/follow-ups"),
+        ("Commitments", "/follow-ups"),
         ("Ask", "/copilot"),
         ("Home", "/dashboard"),
     ]:

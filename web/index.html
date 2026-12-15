@@ -13,6 +13,15 @@
     <meta name="description" content="Saidkeep keeps the decisions, commitments and risks from your meetings, each linked to the moment it was said." />
     <meta name="theme-color" content="#172C26" />
     <title>Saidkeep</title>
+    <!-- Theme before first paint, so dark never flashes light. Kept in step with src/lib/theme.ts. -->
+    <script>
+      (function () {
+        var t = null;
+        try { t = localStorage.getItem('saidkeep:theme'); } catch (e) {}
+        var dark = t === 'dark' || (t !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.toggle('dark', dark);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
