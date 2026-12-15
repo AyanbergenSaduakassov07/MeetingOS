@@ -153,3 +153,13 @@ def test_signature_endpoints_return_metadata_and_cms(db, approved):
     assert info.status_code == 200 and info.json()["signer_iin"] == "900101300123"
     file = client.get(f"/api/approvals/{approved.id}/signature.cms")
     assert file.content == b"cms-bytes" and "attachment" in file.headers["content-disposition"]
+
+
+def test_real_cms_rejects_tampered_signed_attributes():
+    pytest.importorskip("asn1crypto")
+    der = bytearray(_signed(b"minutes"))
+    marker = der.rfind(b"minutes")  # detached: absent, so flip a byte inside the signature instead
+    index = len(der) - 20 if marker < 0 else marker
+    der[index] ^= 0x01
+    with pytest.raises(signing.SignatureError):
+        signing.verify_cms(b"minutes", bytes(der))

@@ -198,7 +198,11 @@ def sign(
         )
     else:
         row = _move(db, approval_id, ApprovalState.APPROVED, ApprovalState.SIGNED)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise ApprovalError("This approval was signed at the same time by someone else.") from exc
     return row
 
 

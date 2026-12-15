@@ -54,11 +54,13 @@ export function signWithNcaLayer(text: string): Promise<string> {
       );
     };
     socket.onmessage = (event) => {
-      const reply = JSON.parse(String(event.data)) as {
-        code?: string;
-        message?: string;
-        responseObject?: string;
-      };
+      let reply: { code?: string; message?: string; responseObject?: string };
+      try {
+        reply = JSON.parse(String(event.data));
+      } catch {
+        return finish(() => reject(new NcaError('failed', 'NCALayer sent an unreadable reply')));
+      }
+      if (reply.code === undefined) return; // version/hello message sent on connect, not our answer
       if (reply.code === '200' && reply.responseObject) {
         finish(() => resolve(reply.responseObject as string));
       } else if (reply.code === '500' && /cancel|отмен/i.test(reply.message ?? '')) {
@@ -66,6 +68,9 @@ export function signWithNcaLayer(text: string): Promise<string> {
       } else {
         finish(() => reject(new NcaError('failed', reply.message ?? 'NCALayer refused to sign')));
       }
+    };
+    socket.onclose = () => {
+      if (opened) finish(() => reject(new NcaError('failed', 'NCALayer closed the connection')));
     };
     socket.onerror = () => {
       if (!opened) finish(() => reject(new NcaError('not_running', 'NCALayer is not running')));

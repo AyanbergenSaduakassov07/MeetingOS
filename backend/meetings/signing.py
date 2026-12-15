@@ -51,7 +51,7 @@ def required(org_settings: dict | None) -> bool:
 
 def decode_cms(cms_base64: str) -> bytes:
     try:
-        return base64.b64decode(cms_base64, validate=True)
+        return base64.b64decode("".join(cms_base64.split()), validate=True)
     except (binascii.Error, ValueError) as exc:
         raise SignatureError("The signature is not valid base64.") from exc
 
@@ -81,6 +81,9 @@ def verify_cms(content: bytes, cms_der: bytes, now: datetime | None = None) -> S
         attrs = signer["signed_attrs"]
         if not attrs:
             raise SignatureError("The signature has no signed attributes.")
+        content_type = next((a["values"][0].native for a in attrs if a["type"].native == "content_type"), None)
+        if content_type != "data" or data["encap_content_info"]["content_type"].native != "data":
+            raise SignatureError("The signature is not over plain data.")
         digest = next((a["values"][0].native for a in attrs if a["type"].native == "message_digest"), None)
         if digest != hashlib.new(hash_name, content).digest():
             raise SignatureError("The signature does not match the approved text.")
@@ -103,10 +106,17 @@ def verify_cms(content: bytes, cms_der: bytes, now: datetime | None = None) -> S
 
 
 def _signer_certificate(data, signer):
-    sid = signer["sid"].chosen
+    sid = signer["sid"]
+    if sid.name != "issuer_and_serial_number":
+        raise SignatureError("Unsupported signer identifier.")
+    sid = sid.chosen
     for choice in data["certificates"]:
         cert = choice.chosen
-        if choice.name == "certificate" and cert.serial_number == sid["serial_number"].native:
+        if (
+            choice.name == "certificate"
+            and cert.serial_number == sid["serial_number"].native
+            and cert.issuer == sid["issuer"]
+        ):
             return cert
     raise SignatureError("The signer's certificate is not in the signature.")
 
