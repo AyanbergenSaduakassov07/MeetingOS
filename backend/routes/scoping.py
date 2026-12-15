@@ -53,6 +53,7 @@ def request_db(connection: HTTPConnection, actor: OrgUser = Depends(current_org_
                 label, identifier = next(iter(params.items()), ("collection", None))
             object_type = label.removesuffix("_id") if identifier else path.split("/")[2]
             connection.state.access_event = AccessEvent(action, object_type, identifier)
+        connection.state.defer_access_audit = True
         yield db
 
 

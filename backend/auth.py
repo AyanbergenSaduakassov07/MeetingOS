@@ -19,12 +19,13 @@ import os
 import secrets
 from http.cookies import SimpleCookie
 
+from anyio import CancelScope
 from fastapi import APIRouter, HTTPException, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import HTTPConnection
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .database import new_session
 from .meetings.accounts import OrgUser, authenticate, legacy_actor, teams_enabled
@@ -107,18 +108,37 @@ class ApiKeyMiddleware:
                 await JSONResponse({"detail": exc.detail}, exc.status_code, exc.headers)(scope, receive, send)
                 return
 
-        async def audited_send(message):
+        async def audit_access() -> None:
+            event = getattr(connection.state, "access_event", None)
+            actor = getattr(connection.state, "org_user", None)
+            if event and actor:
+                ip = connection.client.host if connection.client else None
+                await run_in_threadpool(
+                    record_access, actor, event, ip, guest=getattr(connection.state, "guest", False)
+                )
+
+        audit_after_response = False
+
+        async def audited_send(message: Message) -> None:
+            nonlocal audit_after_response
             if message["type"] == "http.response.start" and 200 <= message["status"] < 300:
-                event = getattr(connection.state, "access_event", None)
-                actor = getattr(connection.state, "org_user", None)
-                if event and actor:
-                    ip = connection.client.host if connection.client else None
-                    await run_in_threadpool(
-                        record_access, actor, event, ip, guest=getattr(connection.state, "guest", False)
-                    )
+                audit_after_response = getattr(connection.state, "defer_access_audit", False)
+                if not audit_after_response:
+                    await audit_access()
             await send(message)
 
-        await self.app(scope, receive, audited_send)
+        try:
+            await self.app(scope, receive, audited_send)
+        finally:
+            if audit_after_response:
+                # The route has unwound its session, even if the client disconnected.
+                with CancelScope(shield=True):
+                    await audit_access()
+
+
+def _legacy_actor() -> OrgUser:
+    with new_session() as db:
+        return legacy_actor(db)
 
 
 async def current_org_user(connection: HTTPConnection) -> OrgUser:
@@ -130,11 +150,10 @@ async def current_org_user(connection: HTTPConnection) -> OrgUser:
     if teams_enabled():
         actor = await run_in_threadpool(authenticate, _bearer(headers), _cookie(headers))
     elif has_access(headers):
-        with new_session() as db:
-            try:
-                actor = legacy_actor(db)
-            except ValueError as exc:
-                raise HTTPException(400, str(exc)) from exc
+        try:
+            actor = await run_in_threadpool(_legacy_actor)
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
     if actor is None:
         raise HTTPException(401, "Authentication required", headers={"WWW-Authenticate": "Bearer"})
     connection.state.org_user = actor
