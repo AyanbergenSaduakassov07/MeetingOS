@@ -15,7 +15,7 @@ def build_mcp_server() -> FastMCP:
         instructions=(
             "Saidkeep holds an organisation's meetings: transcripts, decisions, commitments and "
             "documents. Use `ask` for questions and cite what it returns; use `list_meetings` and "
-            "`list_commitments` to browse. All tools are read-only."
+            "`list_commitments` to browse, `list_records`/`get_record`/`counterparty_history` for the ledger. Only `update_record_status` writes, and only for roles that may."
         ),
     )
     register_tools(mcp)
