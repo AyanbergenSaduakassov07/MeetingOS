@@ -211,7 +211,9 @@ class GoogleChirpASR(_QueueASR):
         origin = self._sent_bytes + self._dropped_bytes - len(replay)
         stream = _Stream(origin, origin, origin // BYTES_PER_MS, self._dropped_bytes)
         prior_final_ms = self._final_ms
-        with logged_call(self.name, "streaming_recognize", model=MODEL, endpoint_host=self._endpoint) as audit:
+        with logged_call(
+            self.name, "streaming_recognize", model=MODEL, endpoint_host=self._endpoint, task="live_asr"
+        ) as audit:
             audit.redaction_enabled = False  # Raw PCM is sent as captured.
             responses = None
             try:

@@ -185,6 +185,13 @@ class LLMProvider(ABC):
 
     # -- shared ------------------------------------------------------------
 
+    def guard(self, task: str) -> None:
+        """Raise ``PolicyError`` when an org forbids cloud calls for ``task`` and this provider is cloud."""
+        from ..meetings.egress_log import host_of
+        from .router import enforce
+
+        enforce(task, host_of(self.config.base_url, default=getattr(self, "_default_host", lambda: None)()))
+
     def resolved_max_tokens(self, override: int | None) -> int:
         """Every call sends an explicit token ceiling — never the API default."""
         return override if override is not None else self.config.max_tokens

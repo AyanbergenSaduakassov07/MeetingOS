@@ -926,6 +926,19 @@ class GlossaryTerm(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class ModelPolicy(Base):
+    """An org's routing policy for one AI task: local_only | cloud_allowed | cloud_preferred."""
+
+    __tablename__ = "model_policies"
+    __table_args__ = (UniqueConstraint("org_id", "task", name="uq_model_policy_org_task"),)
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
+    task = Column(String, nullable=False)
+    policy = Column(String, nullable=False)
+    model = Column(String, nullable=True)
+
+
 class MeetingTemplate(Base):
     """Per-meeting-type configuration: agenda, extraction schema, prompt tweaks.
 

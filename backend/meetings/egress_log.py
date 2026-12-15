@@ -121,14 +121,21 @@ def logged_call(
     org_id: str | None = None,
     meeting_id: str | None = None,
     db=None,
+    task: str | None = None,
 ):
     """Time an outbound call and record it, whatever happens to it.
+
+    ``task`` names the router task (``ai.router.TASKS``); when set, a ``local_only``
+    policy for it blocks a cloud destination before anything is sent.
 
     Yields the ``CallRecord`` so the caller can attach token usage after the
     response lands.
     """
+    from ..ai.router import enforce
     from .redaction import is_enabled
 
+    if task:
+        enforce(task, endpoint_host, org_id=org_id)
     call = CallRecord(
         provider=provider,
         operation=operation,

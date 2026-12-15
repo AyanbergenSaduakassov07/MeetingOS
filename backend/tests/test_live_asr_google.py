@@ -78,6 +78,7 @@ def speech(monkeypatch: pytest.MonkeyPatch) -> tuple[FakeSpeechClient, list]:
 
     @contextmanager
     def logged_call(provider: str, operation: str, **kwargs: str) -> Iterator[CallRecord]:
+        kwargs.pop("task", None)
         call = CallRecord(provider=provider, operation=operation, **kwargs)
         calls.append(call)
         try:
