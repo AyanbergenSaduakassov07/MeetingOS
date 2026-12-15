@@ -58,6 +58,15 @@ _OFF_RECORD = {
     "kk": ("жазбаңыз", "жазба жоқ", "жазуды тоқтат", "жазба болмасын"),
 }
 
+_RESUME = {
+    "en": ("back on the record",),
+    "ru": ("снова записываем", "записываем"),
+    "kk": ("жазуды жалғастырамыз",),
+}
+
+MARKER_OFF_RECORD = {"en": "— off the record —", "ru": "— не для записи —", "kk": "— жазбадан тыс —"}
+MARKER_RESUME = {"en": "— back on the record —", "ru": "— запись продолжена —", "kk": "— жазба жалғасты —"}
+
 
 class ConsentError(ValueError):
     """The request is not a valid consent record or gap."""
@@ -181,10 +190,19 @@ def purge_extracted(db: Session, gap: OffRecordGap) -> int:
     return removed
 
 
-def is_off_record_command(text: str, lang: str | None = None) -> bool:
-    """Whether a short utterance asks to stop recording; checks lang's phrases, or all when lang is unknown."""
+def _is_command(table: dict[str, tuple[str, ...]], text: str, lang: str | None) -> bool:
     lowered = " ".join(text.casefold().split())
     if len(lowered.split()) > MAX_COMMAND_WORDS:
         return False
-    phrases = _OFF_RECORD.get(lang or "") or [p for group in _OFF_RECORD.values() for p in group]
+    phrases = table.get(lang or "") or [p for group in table.values() for p in group]
     return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", lowered) for p in phrases)
+
+
+def is_off_record_command(text: str, lang: str | None = None) -> bool:
+    """Whether a short utterance asks to stop recording; checks lang's phrases, or all when lang is unknown."""
+    return _is_command(_OFF_RECORD, text, lang)
+
+
+def is_resume_command(text: str, lang: str | None = None) -> bool:
+    """Whether a short utterance says recording is back on."""
+    return _is_command(_RESUME, text, lang)
