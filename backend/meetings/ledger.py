@@ -312,6 +312,7 @@ class RecordDetails:
     approvals: list[ApprovalEntry]
     linked_records: list[RecordLink]
     decision_attribution: DecisionAttribution | None
+    vague: list[str] = field(default_factory=list)
 
 
 def _approval_history(db: Session, org_id: str, kind: str, record_id: str) -> list[ApprovalEntry]:
@@ -374,7 +375,9 @@ def record_details(db: Session, org_id: str, kind: str, record_id: str) -> Recor
         name = db.query(User.full_name).filter(User.org_id == org_id, User.id == row.decision_maker_id).scalar()
         if name:
             attribution = DecisionAttribution(name, _as_utc(row.decided_at))
-    return RecordDetails(trail, _linked_records(db, org_id, row), attribution)
+    return RecordDetails(
+        trail, _linked_records(db, org_id, row), attribution, get_record(db, org_id, kind, record_id).vague
+    )
 
 
 # ── writes ────────────────────────────────────────────────────────────────

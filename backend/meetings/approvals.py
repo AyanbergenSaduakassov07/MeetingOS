@@ -115,6 +115,14 @@ def submit_for_review(db: Session, approval_id: str, reviewers: list[str]) -> Ap
     return row
 
 
+def _require_vague_confirmed(db: Session, row: Approval) -> None:
+    from . import ledger  # lazy: ledger imports this module
+
+    open_flags = [r for r in ledger.list_records(db, row.org_id, meeting_id=row.artifact_id) if r.vague]
+    if open_flags:
+        raise ApprovalError(f"{len(open_flags)} vague commitment(s) need the chair's confirmation before approval")
+
+
 def approve(
     db: Session, approval_id: str, *, approver_name: str, approver_id: str | None = None, comment: str | None = None
 ) -> Approval:
@@ -123,6 +131,8 @@ def approve(
     row = get(db, approval_id)
     if approver_name.strip().casefold() not in {name.casefold() for name in row.reviewers or []}:
         raise ApprovalError("Only a named reviewer can approve")
+    if row.artifact_type == MINUTES:
+        _require_vague_confirmed(db, row)
     row = _move(db, approval_id, ApprovalState.IN_REVIEW, ApprovalState.APPROVED)
     row.approver_name = approver_name.strip()
     row.approver_id = approver_id

@@ -158,3 +158,18 @@ def test_draft_route_seeds_ai_draft_and_rejects_bad_translation(db, meeting, dat
         assert saved["ai_draft"] != "Human edit"
         bad = client.put(path, json={"text": "x", "language": "kk", "translation_of_id": "missing"})
         assert bad.status_code == 404
+
+
+def test_vague_commitments_block_approval_until_chair_confirms(db, meeting):
+    from backend.database import ActionItem
+    from backend.meetings import ledger
+
+    item = ActionItem(org_id=meeting.org_id, meeting_id=meeting.id, title="Проработать вопрос")
+    db.add(item)
+    db.commit()
+    draft = approvals.save_draft(db, meeting.org_id, meeting.id, "AI text")
+    approvals.submit_for_review(db, draft.id, ["Dana"])
+    with pytest.raises(approvals.ApprovalError, match="vague"):
+        approvals.approve(db, draft.id, approver_name="Dana")
+    ledger.confirm_vague(db, meeting.org_id, "action_item", item.id)
+    assert approvals.approve(db, draft.id, approver_name="Dana").state == "approved"

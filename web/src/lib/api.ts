@@ -265,6 +265,7 @@ export interface RecordDetails {
   }[];
   linked_records: { id: string; kind: LedgerKind; title: string; meeting_id: string | null }[];
   decision_attribution: { name: string; occurred_at: string } | null;
+  vague: string[];
 }
 
 export interface PersonCommitments {
@@ -696,6 +697,8 @@ export const api = {
     id: string,
     body: { status: LedgerStatusByKind[K]; reason?: string },
   ) => sendJson<LedgerRecord>('POST', `/api/ledger/${kind}/${encodeURIComponent(id)}/status`, body),
+  confirmVague: (kind: LedgerKind, id: string) =>
+    sendJson<LedgerRecord>('POST', `/api/ledger/${kind}/${encodeURIComponent(id)}/confirm-vague`, {}),
   supersedeDecision: (id: string, body: { new_id: string; reason?: string }) =>
     sendJson<LedgerRecord>(
       'POST',

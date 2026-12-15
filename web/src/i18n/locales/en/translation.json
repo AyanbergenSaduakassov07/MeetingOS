@@ -189,6 +189,10 @@
   "record": {
     "approvalHistory": "Approval history",
     "itemDetailsFailed": "Could not load record details.",
+    "vagueTitle": "Needs sharpening before approval",
+    "vagueConfirm": "Confirm as written",
+    "vagueConfirmFailed": "Could not confirm. Try again.",
+    "vague": {"no_owner": "No owner named", "no_deadline": "No deadline", "vague_verb": "Vague wording (\"look into\", \"consider\")", "vague_time": "Vague timing (\"soon\")"},
     "noApprovals": "No approvals recorded.",
     "approvedBy": "Approved by {{name}}",
     "agreedBy": "Agreement recorded by {{name}}",
