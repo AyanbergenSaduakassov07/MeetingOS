@@ -511,6 +511,29 @@ def update_status(
     return get_record(db, org_id, kind, record_id)
 
 
+def set_owner(
+    db: Session,
+    org_id: str,
+    kind: str,
+    record_id: str,
+    new_owner_id: str,
+    *,
+    actor_id: str | None = None,
+    reason: str | None = None,
+    commit: bool = True,
+) -> None:
+    """Hand a record to another person; the change lands in its hash-chained history. ``commit=False`` lets a caller batch."""
+    row = _get(db, org_id, kind, record_id)
+    column = _owner_column(type(row)).key
+    previous = getattr(row, column)
+    if previous == new_owner_id:
+        return
+    setattr(row, column, new_owner_id)
+    _log(db, org_id, kind, record_id, actor_id=actor_id, from_status=row.status, to_status=row.status, reason=reason)
+    if commit:
+        db.commit()
+
+
 def supersede(
     db: Session,
     org_id: str,
