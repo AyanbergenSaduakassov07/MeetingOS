@@ -172,7 +172,7 @@ def run_polling(token: str | None = None) -> None:  # pragma: no cover - needs t
     if not token:
         raise RuntimeError("SAIDKEEP_TELEGRAM_TOKEN is required")
     logging.getLogger("httpx").setLevel(logging.WARNING)  # request URLs contain the bot token
-    from .reminders import send_reminders
+    from .reminders import send_escalations, send_reminders
 
     api, offset, next_reminders = BotAPI(token), None, 0.0
     while True:
@@ -180,6 +180,7 @@ def run_polling(token: str | None = None) -> None:  # pragma: no cover - needs t
             next_reminders = time.monotonic() + REMINDER_EVERY_S
             try:
                 send_reminders(api)
+                send_escalations(api)
             except Exception:
                 logger.exception("telegram: reminders failed")
         try:

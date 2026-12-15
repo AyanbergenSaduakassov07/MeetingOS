@@ -11,7 +11,7 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 from ..database import new_session
-from ..database.models import ReminderSent, TelegramLink
+from ..database.models import ActionItem, ReminderSent, TelegramLink, User
 from . import ledger
 from .scope import scoped_session
 from .telegram_bot import MY_KINDS, TelegramAPI, _chat_actor, _line
@@ -83,5 +83,56 @@ def send_reminders(api: TelegramAPI, now: datetime | None = None) -> int:
                 row.stage, row.sent_at = stage, now
                 db.add(row)
                 db.commit()
+                sent += 1
+    return sent
+
+
+# Escalation stages share ReminderSent, keyed by the recipient, so each person is told once.
+ESC_OFFICER, ESC_CHAIR = 4, 5
+OFFICER_AFTER_DAYS, CHAIR_AFTER_DAYS = 1, 3
+
+
+def _escalation_targets(db, item: ActionItem, now: datetime) -> list[tuple[str, int]]:
+    """(recipient user id, stage) pairs due for one overdue item: the issuer first, then the assignee's manager."""
+    days = (now.date() - _parse(item.due_date.isoformat()).date()).days
+    targets: list[tuple[str, int]] = []
+    if days >= OFFICER_AFTER_DAYS and item.assigned_by_id and item.assigned_by_id != item.assignee_id:
+        targets.append((item.assigned_by_id, ESC_OFFICER))
+    manager_id = db.query(User.manager_id).filter(User.id == item.assignee_id).scalar()
+    if days >= CHAIR_AFTER_DAYS and manager_id and manager_id != item.assigned_by_id:
+        targets.append((manager_id, ESC_CHAIR))
+    return targets
+
+
+def send_escalations(api: TelegramAPI, now: datetime | None = None) -> int:
+    """Tell the control officer (issuer) a day after the deadline, and the assignee's manager after three."""
+    now = now or datetime.now(UTC)
+    sent = 0
+    with new_session() as db:
+        chats = {link.user_id: link.chat_id for link in db.query(TelegramLink).all()}
+        done = {
+            (r.user_id, r.record_id): r.stage for r in db.query(ReminderSent).filter(ReminderSent.stage >= ESC_OFFICER)
+        }
+        open_statuses = set(ledger.OPEN_STATUSES["action_item"]) | set(ledger.OPEN_STATUSES["poruchenie"])
+        overdue = db.query(ActionItem).filter(ActionItem.status.in_(open_statuses), ActionItem.due_date < now).all()
+        for item in overdue:
+            if item.assignee_id is None:
+                continue
+            for user_id, stage in _escalation_targets(db, item, now):
+                recipient_org = db.query(User.org_id).filter(User.id == user_id).scalar()
+                if recipient_org != item.org_id or user_id not in chats or done.get((user_id, item.id), -1) >= stage:
+                    continue
+                owner = db.query(User.full_name).filter(User.id == item.assignee_id).scalar()
+                text = f"Escalation, overdue: {item.title} (owner: {owner})"
+                try:
+                    api.send_message(chats[user_id], text, None)
+                except Exception:
+                    logger.exception("escalation: send failed")
+                    continue
+                row = db.get(ReminderSent, (user_id, item.id)) or ReminderSent(user_id=user_id, record_id=item.id)
+                row.stage, row.sent_at = stage, now
+                db.add(row)
+                db.commit()
+                done[(user_id, item.id)] = stage
                 sent += 1
     return sent
