@@ -116,8 +116,11 @@ def test_password_and_revocable_tokens(tenants, db) -> None:
     issued = client.post("/api/session/tokens")
     assert issued.status_code == 201
     token = issued.json()
+    link = client.post("/api/session/telegram-link")
+    assert link.status_code == 201 and link.json()["code"]
     assert client.delete("/api/session").status_code == 204
     bearer = {"Authorization": f"Bearer {token['token']}"}
+    assert client.post("/api/session/telegram-link", headers=bearer).status_code == 403
     assert client.get("/api/meetings", headers=bearer).status_code == 200
     assert client.delete(f"/api/session/tokens/{token['id']}", headers=bearer).status_code == 204
     assert client.get("/api/meetings", headers=bearer).status_code == 401

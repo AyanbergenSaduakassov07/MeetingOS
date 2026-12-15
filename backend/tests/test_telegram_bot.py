@@ -1,0 +1,92 @@
+"""Telegram handlers run against a fake Bot API: linking, /my, Done/Blocked, and who may do what."""
+
+from __future__ import annotations
+
+from backend.database import ActionItem, Organization, User
+from backend.database.models import RecordEvent
+from backend.meetings.accounts import OrgUser
+from backend.meetings.telegram_bot import handle_update, new_link_code
+
+
+class FakeAPI:
+    def __init__(self) -> None:
+        self.sent: list[tuple[str, str, list | None]] = []
+        self.answers: list[str] = []
+
+    def send_message(self, chat_id, text, buttons=None):
+        self.sent.append((chat_id, text, buttons))
+
+    def answer_callback(self, callback_id, text):
+        self.answers.append(text)
+
+
+def _say(api, chat, text):
+    handle_update(api, {"message": {"chat": {"id": chat}, "text": text}})
+
+
+def _press(api, chat, data):
+    handle_update(api, {"callback_query": {"id": "cb", "data": data, "message": {"chat": {"id": chat}}}})
+
+
+def _setup(db, role="employee"):
+    org = Organization(name="Acme", slug="acme")
+    db.add(org)
+    db.flush()
+    user = User(org_id=org.id, email="a@acme.kz", full_name="Aigerim", role=role)
+    db.add(user)
+    db.flush()
+    item = ActionItem(org_id=org.id, title="Send the report", assignee_id=user.id)
+    db.add(item)
+    db.commit()
+    return OrgUser(org.id, user.id, role), item
+
+
+def test_link_my_and_done_writes_history_with_actor(db):
+    actor, item = _setup(db)
+    api = FakeAPI()
+    _say(api, 7, "/my")
+    assert "not linked" in api.sent[-1][1]
+
+    _say(api, 7, f"/start {new_link_code(actor)}")
+    assert api.sent[-1][1].startswith("Linked")
+    _say(api, 7, "/my")
+    text, buttons = api.sent[-1][1:]
+    assert "Send the report" in text
+    assert buttons[0][0][1] == f"done:action_item:{item.id}"
+
+    _press(api, 7, buttons[0][0][1])
+    assert api.answers[-1] == "Marked done."
+    db.expire_all()
+    assert db.get(ActionItem, item.id).status == "done"
+    event = db.query(RecordEvent).filter_by(record_id=item.id).one()
+    assert (event.to_status, event.actor_id) == ("done", actor.user_id)
+
+
+def test_code_is_single_use_and_garbage_is_rejected(db):
+    actor, _ = _setup(db)
+    code = new_link_code(actor)
+    api = FakeAPI()
+    _say(api, 1, f"/start {code}")
+    _say(api, 2, f"/start {code}")
+    _say(api, 3, "/start nonsense")
+    assert [m[1].startswith("Linked") for m in api.sent] == [True, False, False]
+
+
+def test_unlinked_chat_cannot_press_buttons_and_readonly_user_cannot_change(db):
+    actor, item = _setup(db, role="auditor")
+    api = FakeAPI()
+    _press(api, 9, f"done:action_item:{item.id}")
+    assert "Link this chat" in api.answers[-1]
+
+    _say(api, 9, f"/start {new_link_code(actor)}")
+    _press(api, 9, f"blocked:action_item:{item.id}")
+    assert api.answers[-1] == "Your account is read-only."
+    db.expire_all()
+    assert db.get(ActionItem, item.id).status == "open"
+
+
+def test_group_chats_cannot_be_linked(db):
+    actor, _ = _setup(db)
+    api = FakeAPI()
+    handle_update(api, {"message": {"chat": {"id": 5, "type": "group"}, "text": f"/start {new_link_code(actor)}"}})
+    assert not api.sent[-1][1].startswith("Linked")
