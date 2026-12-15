@@ -90,3 +90,30 @@ def test_group_chats_cannot_be_linked(db):
     api = FakeAPI()
     handle_update(api, {"message": {"chat": {"id": 5, "type": "group"}, "text": f"/start {new_link_code(actor)}"}})
     assert not api.sent[-1][1].startswith("Linked")
+
+
+def test_reminders_fire_once_per_stage_and_skip_backlog(db):
+    from datetime import UTC, datetime, timedelta
+
+    from backend.meetings.reminders import send_reminders
+
+    actor, item = _setup(db)
+    api = FakeAPI()
+    _say(api, 7, f"/start {new_link_code(actor)}")
+    api.sent.clear()
+    now = datetime.now(UTC)
+
+    assert send_reminders(api, now) == 1 and api.sent[0][1].startswith("New assignment")
+    assert send_reminders(api, now) == 0  # same stage is never repeated
+
+    item.due_date = now + timedelta(days=1)
+    db.commit()
+    assert send_reminders(api, now) == 1 and api.sent[-1][1].startswith("Due in 2 days")
+    assert send_reminders(api, now + timedelta(days=3)) == 1 and api.sent[-1][1].startswith("Overdue")
+    assert send_reminders(api, now + timedelta(days=9)) == 0
+
+    old = ActionItem(org_id=item.org_id, title="Old backlog", assignee_id=item.assignee_id)
+    old.created_at = now - timedelta(days=30)
+    db.add(old)
+    db.commit()
+    assert send_reminders(api, now + timedelta(days=9)) == 0  # backlog without a due date stays quiet

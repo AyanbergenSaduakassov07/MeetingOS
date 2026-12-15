@@ -1156,6 +1156,17 @@ class AuditLog(Base):
     at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+class ReminderSent(Base):
+    """The highest reminder stage already pushed for one record to one user; keeps the chaser from repeating."""
+
+    __tablename__ = "reminders_sent"
+
+    user_id = Column(String, ForeignKey("users.id"), primary_key=True)
+    record_id = Column(String, primary_key=True)
+    stage = Column(Integer, nullable=False)
+    sent_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
+
+
 class TelegramLink(Base):
     """A Telegram chat linked to one Saidkeep user by a one-time code."""
 
