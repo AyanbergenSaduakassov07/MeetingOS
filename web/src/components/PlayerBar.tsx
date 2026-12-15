@@ -52,7 +52,7 @@ export function PlayerBar({ audioUrl, citations, fallbackDurationMs = 0 }: Playe
 
     const wave = WaveSurfer.create({
       container: containerRef.current,
-      height: 48,
+      height: 40,
       waveColor: read('--sage', '#a9bfb0'),
       progressColor: read('--link', '#39765f'),
       cursorColor: read('--primary', '#172c26'),
@@ -141,21 +141,22 @@ export function PlayerBar({ audioUrl, citations, fallbackDurationMs = 0 }: Playe
       data-testid="player-bar"
       data-ready={ready}
       data-position-ms={positionMs}
-      className="sticky bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 backdrop-blur sm:px-6"
+      // Floating glass capsule, inset from the edges like a mini-player; content scrolls beneath it.
+      className="absolute inset-x-3 bottom-3 z-30 rounded-[28px] border border-white/50 dark:border-white/10 bg-background/70 px-2.5 py-2 shadow-lg shadow-foreground/5 backdrop-blur-xl backdrop-saturate-150 supports-[not(backdrop-filter:blur(1px))]:bg-background sm:inset-x-6 sm:px-3"
     >
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3 sm:gap-4">
         <button
           type="button"
           data-testid="player-toggle"
           disabled={!ready}
           aria-label={isPlaying ? t('player.pause') : t('player.play')}
           onClick={() => waveRef.current?.playPause()}
-          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 hover:opacity-90 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card"
+          className="flex size-11 shrink-0 items-center justify-center rounded-full bg-link text-primary-foreground shadow-sm transition-[opacity,transform] duration-200 ease-[cubic-bezier(.2,.8,.2,1)] hover:opacity-90 active:scale-95 motion-reduce:transition-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
         >
           {isPlaying ? (
-            <Pause aria-hidden="true" className="size-5" />
+            <Pause aria-hidden="true" className="size-5 fill-current" />
           ) : (
-            <Play aria-hidden="true" className="size-5" />
+            <Play aria-hidden="true" className="ml-0.5 size-5 fill-current" />
           )}
         </button>
 
@@ -170,7 +171,7 @@ export function PlayerBar({ audioUrl, citations, fallbackDurationMs = 0 }: Playe
         <p
           data-testid="player-time"
           aria-live="off"
-          className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground"
+          className="shrink-0 pr-3 font-mono text-xs tabular-nums text-muted-foreground"
         >
           <span data-testid="player-elapsed">{formatTimestamp(positionMs)}</span>
           {' / '}

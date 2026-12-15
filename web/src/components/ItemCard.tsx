@@ -78,39 +78,21 @@ export function ItemCard({
       data-selected={isSelected}
       data-verification={item.verification_status}
       className={cn(
-        'rounded-lg border bg-card p-4 transition-colors duration-150',
+        'rounded-[18px] border bg-card p-5 shadow-xs transition-[box-shadow,transform,background-color] duration-150 ease-out hover:-translate-y-px hover:shadow-sm motion-reduce:transition-none motion-reduce:hover:translate-y-0',
         // The border is part of the signal: a reader scanning a long list must
         // be able to see which cards need attention without reading each chip.
         item.verification_status === 'unsupported'
-          ? 'border-destructive/40 hover:border-destructive/60'
+          ? 'border-destructive/40'
           : item.verification_status === 'low_confidence'
-            ? 'border-warn/40 hover:border-warn/60'
-            : 'border-border hover:border-muted-foreground/30',
-        isSelected && 'bg-accent',
+            ? 'border-warn/40'
+            : 'border-border/70',
+        isSelected && 'border-link/40 bg-accent/60',
       )}
     >
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <KindIcon aria-hidden="true" className="size-3.5" strokeWidth={1.75} />
           {t(kindStyle.labelKey)}
-        </span>
-
-        {/* The single status on the card. Labelled as the AI check so it is never
-            read as a person's approval, which lives on the decision record. */}
-        <span
-          data-testid="verification-status"
-          title={t(
-            `status.${item.verification_status === 'low_confidence' ? 'lowConfidenceHint' : `${item.verification_status}Hint`}`,
-            '',
-          )}
-          className={cn(
-            'inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-medium',
-            verification.badge,
-          )}
-        >
-          <VerificationIcon aria-hidden="true" className="size-3.5" />
-          <span className="sr-only">{t('status.aiCheck')}: </span>
-          {verificationLabel}
         </span>
 
         {item.supersedes_id && (
@@ -122,9 +104,23 @@ export function ItemCard({
           </span>
         )}
 
-        {item.source_start_ms !== null && (
-          <CitationTime ms={item.source_start_ms} className="ml-auto" onSeek={onSelect} />
-        )}
+        {/* The single AI status on the card. Labelled as the AI check so it is never
+            read as a person's approval, which has its own line below the title. */}
+        <span
+          data-testid="verification-status"
+          title={t(
+            `status.${item.verification_status === 'low_confidence' ? 'lowConfidenceHint' : `${item.verification_status}Hint`}`,
+            '',
+          )}
+          className={cn(
+            'ml-auto inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium',
+            verification.badge,
+          )}
+        >
+          <VerificationIcon aria-hidden="true" className="size-3.5" />
+          <span className="sr-only">{t('status.aiCheck')}: </span>
+          {verificationLabel}
+        </span>
       </div>
 
       {needsAttention && (
@@ -148,7 +144,7 @@ export function ItemCard({
 
       {/* Meeting content: never translated, so it carries no t() call. */}
       <h3
-        className="mt-3 font-display text-[15px] font-semibold leading-snug"
+        className="mt-3 font-display text-base font-semibold leading-snug"
         data-testid="item-title"
       >
         {onSelect ? (
@@ -164,6 +160,14 @@ export function ItemCard({
           item.title
         )}
       </h3>
+      {/* Human approval, kept apart from the AI evidence check above. */}
+      {kind === 'decision' && item.status && (
+        <p data-testid="item-approval" className="mt-1 text-sm text-muted-foreground">
+          {t('record.approval', {
+            status: t(`decisionRecord.state.${item.status}`, item.status),
+          })}
+        </p>
+      )}
       {item.owner_name && (
         <p className="mt-1 text-sm text-muted-foreground">
           {t('record.ownedBy', { name: item.owner_name })}
@@ -174,7 +178,7 @@ export function ItemCard({
       )}
 
       {item.source_segment_text ? (
-        <blockquote className="mt-3 border-l-2 border-sage pl-3 text-sm italic text-muted-foreground">
+        <blockquote className="mt-4 rounded-xl bg-muted/70 px-4 py-3 font-serif text-[15px] leading-relaxed italic text-foreground/80">
           <span className="sr-only">{t('intelligence.source')}: </span>
           <span data-testid="item-quote">{item.source_segment_text}</span>
         </blockquote>
@@ -182,64 +186,77 @@ export function ItemCard({
         <p className="mt-3 text-sm text-destructive">{t('intelligence.noSource')}</p>
       )}
 
-      {(confidence !== null || verificationScore !== null || item.source_start_ms !== null) && (
-        <details className="group mt-3 text-xs text-muted-foreground">
-          <summary
-            data-testid="evidence-details"
-            className="w-fit cursor-pointer rounded-sm select-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-          >
-            {t('status.evidenceDetails')}
-          </summary>
-          {/* Two numbers on purpose: a model 94% sure of a claim the transcript
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {item.source_start_ms !== null && (
+          <CitationTime
+            ms={item.source_start_ms}
+            prefix={t('record.source')}
+            className="min-h-9 rounded-full bg-link/10 px-3 text-link hover:bg-link/15 hover:text-link"
+            onSeek={onSelect}
+          />
+        )}
+        {(confidence !== null || verificationScore !== null || item.source_start_ms !== null) && (
+          <details className="group text-xs text-muted-foreground">
+            <summary
+              data-testid="evidence-details"
+              className="w-fit cursor-pointer rounded-sm select-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              {t('status.evidenceDetails')}
+            </summary>
+            {/* Two numbers on purpose: a model 94% sure of a claim the transcript
               does not support is exactly the case worth showing both for. */}
-          <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1">
-            {item.source_start_ms !== null && (
-              <>
-                <dt>{t('status.citedSpan')}</dt>
-                <dd data-testid="evidence-span" className="flex items-center gap-1 text-foreground">
-                  <CitationTime ms={item.source_start_ms} onSeek={onSelect} className="-mx-2" />
-                  {item.source_end_ms !== null && (
-                    <>
-                      <span aria-hidden="true">–</span>
-                      <CitationTime
-                        ms={item.source_end_ms}
-                        onSeek={onSelect}
-                        label={t('player.seekTo', { time: formatTimestamp(item.source_end_ms) })}
-                      />
-                    </>
-                  )}
-                </dd>
-              </>
-            )}
-            {confidence !== null && (
-              <>
-                <dt>{t('status.extractionConfidence')}</dt>
-                <dd
-                  data-testid="confidence-badge"
-                  className="font-mono tabular-nums text-foreground"
-                >
-                  {confidence}%
-                </dd>
-              </>
-            )}
-            {verificationScore !== null && (
-              <>
-                <dt title={t('status.verificationScoreHint')}>{t('status.verifierScore')}</dt>
-                <dd
-                  data-testid="verification-score"
-                  data-score={item.verification_score}
-                  className="font-mono tabular-nums text-foreground"
-                >
-                  {verificationScore}%
-                </dd>
-              </>
-            )}
-          </dl>
-          <p data-testid="evidence-verdict" className="mt-2 max-w-sm">
-            {t(`status.verdict.${verdictKey}`)}
-          </p>
-        </details>
-      )}
+            <dl className="mt-2 grid max-w-sm grid-cols-[1fr_auto] gap-x-4 gap-y-1">
+              {item.source_start_ms !== null && (
+                <>
+                  <dt>{t('status.citedSpan')}</dt>
+                  <dd
+                    data-testid="evidence-span"
+                    className="flex items-center gap-1 text-foreground"
+                  >
+                    <CitationTime ms={item.source_start_ms} onSeek={onSelect} className="-mx-2" />
+                    {item.source_end_ms !== null && (
+                      <>
+                        <span aria-hidden="true">–</span>
+                        <CitationTime
+                          ms={item.source_end_ms}
+                          onSeek={onSelect}
+                          label={t('player.seekTo', { time: formatTimestamp(item.source_end_ms) })}
+                        />
+                      </>
+                    )}
+                  </dd>
+                </>
+              )}
+              {confidence !== null && (
+                <>
+                  <dt>{t('status.extractionConfidence')}</dt>
+                  <dd
+                    data-testid="confidence-badge"
+                    className="font-mono tabular-nums text-foreground"
+                  >
+                    {confidence}%
+                  </dd>
+                </>
+              )}
+              {verificationScore !== null && (
+                <>
+                  <dt title={t('status.verificationScoreHint')}>{t('status.verifierScore')}</dt>
+                  <dd
+                    data-testid="verification-score"
+                    data-score={item.verification_score}
+                    className="font-mono tabular-nums text-foreground"
+                  >
+                    {verificationScore}%
+                  </dd>
+                </>
+              )}
+            </dl>
+            <p data-testid="evidence-verdict" className="mt-2 max-w-sm">
+              {t(`status.verdict.${verdictKey}`)}
+            </p>
+          </details>
+        )}
+      </div>
     </article>
   );
 }

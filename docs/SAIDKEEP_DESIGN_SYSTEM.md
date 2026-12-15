@@ -29,7 +29,7 @@ Tokens are HSL triples consumed by Tailwind v4 `@theme` as `hsl(var(--x))`. Neve
 - Inter 400/500/600/700 for UI, with `cv11` and `ss03` on; IBM Plex Mono for timestamps, durations and counts.
 - Body 14 px. Page title 24 px semibold, tracking −0.018em. Metric value 28 px semibold, tabular.
 - Group labels 11 px uppercase, tracking 0.06em. Table headers 12 px sentence case, muted.
-- Limitation: fonts load from Google Fonts. Self-host them before an on-premise or data-residency deployment.
+- Fonts are self-hosted: `web/src/fonts.css` and `web/public/fonts/` (latin, latin-ext, cyrillic, cyrillic-ext subsets from @fontsource 5.3.2, OFL 1.1). No font request leaves the install.
 
 ## Shape and motion
 

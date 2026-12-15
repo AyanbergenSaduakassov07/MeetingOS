@@ -1,13 +1,17 @@
 /* biome-ignore-all lint/complexity/noImportantStyles: a reduced-motion reset
  * only works if it outranks the author styles it is overriding. */
 @import "tailwindcss" source(".");
+@import "./fonts.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* Saidkeep design tokens: "Quiet Intelligence", Evergreen & Porcelain.
  *
  * Variable names follow the shadcn/ui convention so the components in
  * components/ui read them unchanged. Full spec: docs/SAIDKEEP_DESIGN_SYSTEM.md.
  *
- * Light only for now: dark mode waits until the light system is stable.
+ * Light is :root; dark is the .dark class on <html>, set before first paint by
+ * the inline script in index.html (System / Light / Dark, see lib/theme.ts).
  *
  * Forest (--primary) carries brand and primary actions; Evergreen (--link,
  * --ring) carries links, focus and selection. Status colours (--good, --warn,
@@ -19,9 +23,17 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
+  /* Concentric radii: panels 22, cards 16, controls full. */
+  --radius-card: 16px;
+  --radius-panel: 22px;
 
-  --font-display: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  /* System stack: SF on Apple devices (never bundled, licence), Inter elsewhere. */
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui,
+    sans-serif;
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui,
+    sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
   --color-background: hsl(var(--background));
@@ -73,6 +85,7 @@
   --ease-quiet: cubic-bezier(0.2, 0, 0, 1);
   --duration-fast: 120ms;
   --duration-base: 180ms;
+  --ease-spring: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 :root {
@@ -114,6 +127,45 @@
   --info-tint: 216 60% 95%;
 }
 
+/* iOS-dark: green-cast near-black, elevated cards, white hairlines. Primary
+ * flips to a bright evergreen with dark text (8.4:1); every text token keeps
+ * AA on background, card and muted surfaces. */
+.dark {
+  color-scheme: dark;
+  --background: 150 15% 5%; /* #0B0F0D */
+  --foreground: 144 16% 93.5%; /* #ECF1EE */
+  --card: 150 13% 9.4%; /* #151B18 elevated */
+  --card-foreground: 144 16% 93.5%;
+  --popover: 150 13% 9.4%;
+  --popover-foreground: 144 16% 93.5%;
+  --primary: 155 48% 52%; /* bright evergreen */
+  --primary-foreground: 150 15% 5%;
+  --secondary: 146 11% 12.7%; /* #1D2420 */
+  --secondary-foreground: 144 16% 93.5%;
+  --muted: 146 11% 12.7%;
+  --muted-foreground: 150 8% 63%; /* #9AA8A1 */
+  --accent: 155 30% 15%;
+  --accent-foreground: 155 48% 62%;
+  --destructive: 4 85% 66%;
+  --destructive-foreground: 150 15% 5%;
+  --destructive-tint: 4 40% 14%;
+  --border: 0 0% 100% / 0.08; /* hairline */
+  --input: 0 0% 100% / 0.16;
+  --ring: 155 48% 58%;
+  --link: 155 48% 58%;
+  --link-tint: 155 30% 15%;
+  --sage: 139 15% 45%;
+  --leaf: 74.5 55.3% 50%;
+  --sidebar: 150 14% 7%;
+
+  --good: 145 50% 55%;
+  --good-tint: 150 35% 12%;
+  --warn: 38 85% 58%;
+  --warn-tint: 38 50% 12%;
+  --info: 214 80% 72%;
+  --info-tint: 216 40% 15%;
+}
+
 @layer base {
   * {
     @apply border-border;
@@ -141,6 +193,36 @@
   .tabular {
     @apply font-mono;
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Liquid glass for floating chrome only (overlay sidebar, bottom tabs, palette,
+ * menus, toasts); never on content cards, where text over blurred text hurts.
+ * Tokens are HSL triplets, so the mix reads --color-background, not --background. */
+@utility glass {
+  background: color-mix(in oklab, var(--color-background) 72%, transparent);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid color-mix(in oklab, white 55%, transparent);
+  box-shadow:
+    0 1px 0 0 rgb(255 255 255 / 0.6) inset,
+    0 8px 32px -8px rgb(16 32 24 / 0.12);
+
+  @variant dark {
+    background: color-mix(in oklab, var(--color-background) 62%, transparent);
+    border-color: rgb(255 255 255 / 0.1);
+    box-shadow:
+      0 1px 0 0 rgb(255 255 255 / 0.08) inset,
+      0 8px 32px -8px rgb(0 0 0 / 0.55);
+  }
+
+  @media (prefers-reduced-transparency: reduce) {
+    background: var(--color-background);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    background: var(--color-background);
   }
 }
 

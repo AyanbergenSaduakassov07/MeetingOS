@@ -237,7 +237,10 @@ def test_mobile_ask_fills_meeting_view_and_restores_focus(page: Page) -> None:
     assert pane_bounds is not None
     assert meeting_bounds is not None
     assert abs(pane_bounds["width"] - meeting_bounds["width"]) < 2
-    expect(page.get_by_test_id("record-scroll")).to_be_hidden()
+    # The pane lives inside the scroller since the record redesign; the record content hides instead.
+    summary = page.locator("#summary")
+    expect(summary).to_have_count(1)
+    expect(summary).to_be_hidden()
 
     close = pane.get_by_test_id("hide-record-pane")
     expect(close).to_be_focused()

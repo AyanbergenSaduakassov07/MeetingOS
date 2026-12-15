@@ -1,7 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EmptyState } from '@/components/EmptyState';
 import { ErrorNotice } from '@/components/ErrorNotice';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { AUDIT_ACTIONS, type AuditAction, api } from '@/lib/api';
 
@@ -70,7 +72,27 @@ export function AuditLog() {
         />
       )}
       {log.data && log.data.length === 0 && (
-        <p className="mt-6 text-sm text-muted-foreground">{t('audit.empty')}</p>
+        <EmptyState
+          className="mt-6"
+          title={t('audit.empty')}
+          hint={t('audit.emptyHint')}
+          action={
+            (action || objectId) && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setAction('');
+                  setObjectId('');
+                  setOffset(0);
+                }}
+              >
+                {t('register.clearFilters')}
+              </Button>
+            )
+          }
+        />
       )}
       {log.data && log.data.length > 0 && (
         <table className="mt-6 w-full text-sm">

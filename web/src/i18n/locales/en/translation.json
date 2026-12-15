@@ -44,6 +44,7 @@
     "moreLanguages": "All languages…",
     "prepare": "Prepare",
     "evidence": "Evidence review",
+    "workspace": "Workspace",
     "groupWorkspace": "Workspace",
     "groupGovernance": "Governance",
     "groupIntelligence": "Intelligence",
@@ -53,7 +54,10 @@
     "home": "Home",
     "ask": "Ask",
     "quick": "Quick navigation",
-    "overdue": "overdue"
+    "overdue": "overdue",
+    "breadcrumb": "Breadcrumb",
+    "darkMode": "Switch to dark appearance",
+    "lightMode": "Switch to light appearance"
   },
   "tabs": {
     "summary": "Summary",
@@ -220,7 +224,18 @@
     "actionUnavailable": "This action is unavailable on this server.",
     "actionFailed": "Could not complete this action. Try again.",
     "resolutions": "Resolutions",
-    "deferred": "Deferred"
+    "deferred": "Deferred",
+    "exportMinutes": "Export minutes",
+    "share": "Share",
+    "linkCopied": "Link to this meeting copied",
+    "linkCopyFailed": "Could not copy the link.",
+    "processed": "Processed",
+    "status": "Status",
+    "approval": "Approval: {{status}}",
+    "source": "Source",
+    "searchTranscript": "Search transcript",
+    "speakerCount_one": "{{count}} speaker",
+    "speakerCount_other": "{{count}} speakers"
   },
   "intelligence": {
     "decisions": "Decisions",
@@ -253,7 +268,6 @@
   },
   "dashboard": {
     "title": "Command centre",
-    "period": "Last {{days}} days · {{meetings}} meetings",
     "decisionsHeading": "Decisions and obligations",
     "topRisks": "Top open risks",
     "noRisks": "No open risks in this period.",
@@ -263,11 +277,24 @@
     "decisionsShort": "dec",
     "commitmentsShort": "com",
     "loadFailed": "Could not load the dashboard.",
-    "statApproved": "Decisions approved",
-    "statPending": "Decisions pending",
-    "statReversed": "Decisions reversed",
-    "statOverdue": "Overdue commitments",
-    "statRisks": "Open risks"
+    "statApproved": "Approved decisions",
+    "executiveTitle": "Executive overview",
+    "periodShort": "Last {{days}} days",
+    "newMeeting": "New meeting",
+    "statMeetings": "Meeting records",
+    "thisWeek": "{{count}} this week",
+    "awaiting": "{{count}} awaiting approval",
+    "reversed": "{{count}} reversed",
+    "statOpen": "Open commitments",
+    "overdue": "{{count}} overdue",
+    "statEvidence": "Evidence review",
+    "requiresVerification": "Requires verification",
+    "activity": "Meeting activity",
+    "last7": "Last 7 days",
+    "activityLabel": "Meetings per day, last 7 days: {{days}}",
+    "viewAll": "View all ({{count}})",
+    "showFewer": "Show fewer",
+    "openRisks": "{{count}} open"
   },
   "quality": {
     "title": "Evidence verification",
@@ -406,8 +433,9 @@
     "upload": "Upload",
     "allowed": "PDF, DOCX, PPTX, TXT or Markdown.",
     "notIndexed": "Saved, but not searchable yet: the embedding model is unavailable.",
-    "empty": "No documents yet. Upload one to make it searchable by the copilot.",
-    "listFailed": "Could not load the library."
+    "empty": "No documents yet.",
+    "listFailed": "Could not load the library.",
+    "emptyHint": "Upload one to make it searchable by the copilot."
   },
   "orgCopilot": {
     "answerLanguage": "Answer language",
@@ -519,7 +547,8 @@
       "quarter": "This quarter",
       "open": "Open",
       "closed": "Closed"
-    }
+    },
+    "emptyHint": "Widen the period or clear the filters to see more."
   },
   "settings": {
     "title": "Settings",
@@ -533,7 +562,12 @@
     "noMatch": "No language matches “{{query}}”.",
     "current": "Current",
     "audit": "Access log",
-    "integrations": "Integrations"
+    "integrations": "Integrations",
+    "appearance": "Appearance",
+    "appearanceHelp": "System follows your device and switches with it.",
+    "themeSystem": "System",
+    "themeLight": "Light",
+    "themeDark": "Dark"
   },
   "palette": {
     "ask": "Ask",
@@ -625,10 +659,8 @@
     "evidence": "Evidence"
   },
   "home": {
-    "title": "Overview",
-    "updated": "Updated {{time}}",
     "register": "Register",
-    "needsAttention": "Needs attention",
+    "needsAttention": "Requires attention",
     "allClear": "Nothing needs attention right now.",
     "overdue": "Overdue",
     "due": "due {{date}}",
@@ -671,7 +703,8 @@
       "approve": "Approved",
       "sign": "Signed"
     },
-    "loadFailed": "Could not load the access log."
+    "loadFailed": "Could not load the access log.",
+    "emptyHint": "Change the action or object filter above."
   },
   "approval": {
     "draftLabel": "AI-drafted, not approved. Review before relying on it.",

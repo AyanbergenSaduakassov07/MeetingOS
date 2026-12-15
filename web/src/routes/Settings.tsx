@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { NavLink, Outlet } from 'react-router-dom';
 import { ALL_LANGUAGE_CODES, languageName, SUPPORTED_LANGUAGES } from '@/i18n';
+import { THEME_CHOICES, useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 const TRANSLATED = new Set<string>(SUPPORTED_LANGUAGES.map((l) => l.code));
@@ -71,6 +72,48 @@ function buildOptions(uiLanguage: string): LanguageOption[] {
     .sort((a, b) => a.local.localeCompare(b.local, uiLanguage));
 }
 
+const THEME_LABELS = {
+  system: 'settings.themeSystem',
+  light: 'settings.themeLight',
+  dark: 'settings.themeDark',
+} as const;
+
+/** iOS-style segmented control: System / Light / Dark. */
+function AppearanceControl() {
+  const { t } = useTranslation();
+  const { choice, setTheme } = useTheme();
+  return (
+    <fieldset className="mb-8 max-w-md" data-testid="appearance">
+      <legend className="text-sm font-semibold">{t('settings.appearance')}</legend>
+      <p className="mt-1 text-sm text-muted-foreground">{t('settings.appearanceHelp')}</p>
+      <div className="mt-3 flex rounded-full bg-muted p-1">
+        {THEME_CHOICES.map((option) => (
+          <label
+            key={option}
+            className={cn(
+              'flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-full text-sm font-medium transition-colors duration-150 ease-spring',
+              'has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring',
+              choice === option
+                ? 'bg-card text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <input
+              type="radio"
+              name="theme"
+              value={option}
+              checked={choice === option}
+              onChange={() => setTheme(option)}
+              className="sr-only"
+            />
+            {t(THEME_LABELS[option])}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Pick any language; en/ru/kk also translate the interface. */
 export function LanguageSettings() {
   const { t, i18n } = useTranslation();
@@ -126,6 +169,7 @@ export function LanguageSettings() {
 
   return (
     <div className="mx-auto max-w-4xl px-6 py-6" data-testid="language-settings">
+      <AppearanceControl />
       <p className="max-w-2xl text-sm text-muted-foreground">{t('settings.languageHelp')}</p>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{t('settings.interfaceNote')}</p>
 

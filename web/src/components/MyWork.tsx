@@ -2,18 +2,21 @@ import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
+import { INSET_GROUP } from '@/components/HomeBriefing';
 import { api, type LedgerRecord } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { useMine } from '@/routes/Commitments';
 
-const CARD = 'rounded-lg border border-border bg-card';
-
 function RecordRows({ records, testId }: { records: LedgerRecord[]; testId: string }) {
   const { t, i18n } = useTranslation();
   return (
-    <ul className={cn(CARD, 'mt-2 divide-y divide-border')}>
+    <ul className={cn(INSET_GROUP, 'mt-2')}>
       {records.map((r) => (
-        <li key={`${r.kind}-${r.id}`} data-testid={testId} className="flex items-start gap-3 p-3">
+        <li
+          key={`${r.kind}-${r.id}`}
+          data-testid={testId}
+          className="flex min-h-[52px] items-start gap-3 px-4 py-3"
+        >
           <span
             className={cn(
               'shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold',
@@ -93,7 +96,7 @@ export function MyWork() {
   return (
     <section aria-labelledby="my-work-heading" data-testid="my-work" className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <h2 id="my-work-heading" className="font-display text-sm font-bold">
+        <h2 id="my-work-heading" className="text-xl font-semibold tracking-tight">
           {t('myWork.title')}
         </h2>
         <div>
@@ -148,9 +151,9 @@ export function MyWork() {
         count={data.approvals.length}
         empty={t('myWork.approvalsEmpty')}
       >
-        <ul className={cn(CARD, 'mt-2 divide-y divide-border')}>
+        <ul className={cn(INSET_GROUP, 'mt-2')}>
           {data.approvals.map((a) => (
-            <li key={a.id} data-testid="approval-row" className="p-3 text-sm">
+            <li key={a.id} data-testid="approval-row" className="min-h-[52px] px-4 py-3 text-sm">
               <Link
                 to={`/meetings/${a.meeting_id}`}
                 className="text-link underline underline-offset-2"
@@ -171,9 +174,13 @@ export function MyWork() {
         count={data.today.length}
         empty={t('myWork.todayEmpty')}
       >
-        <ul className={cn(CARD, 'mt-2 divide-y divide-border')}>
+        <ul className={cn(INSET_GROUP, 'mt-2')}>
           {data.today.map((m) => (
-            <li key={m.id} data-testid="today-row" className="flex items-center gap-3 p-3 text-sm">
+            <li
+              key={m.id}
+              data-testid="today-row"
+              className="flex min-h-[52px] items-center gap-3 px-4 py-3 text-sm"
+            >
               <span className="font-mono text-xs text-muted-foreground">
                 {m.starts_at &&
                   new Date(m.starts_at).toLocaleTimeString(i18n.language, {

@@ -6,6 +6,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import './i18n';
 import './index.css';
+import './lib/theme';
 
 const queryClient = new QueryClient({
   defaultOptions: {

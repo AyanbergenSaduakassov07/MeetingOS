@@ -2,6 +2,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { CitationTime } from '@/components/CitationTime';
+import { EmptyState } from '@/components/EmptyState';
 import type { CommitmentItem } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -66,9 +67,7 @@ export function FollowUpList({ items }: { items: CommitmentItem[] }) {
   const { t } = useTranslation();
   if (!items.length) {
     return (
-      <p className="mt-3 rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-        {t('commitments.empty')}
-      </p>
+      <EmptyState className="mt-3" title={t('commitments.empty')} hint={t('register.emptyHint')} />
     );
   }
   return (

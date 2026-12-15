@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { FileText, Loader2, Lock, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { EmptyState } from '@/components/EmptyState';
 import { ErrorNotice } from '@/components/ErrorNotice';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
@@ -128,7 +129,7 @@ export function Library() {
           ))}
         </ul>
       ) : (
-        <p className="mt-8 text-sm text-muted-foreground">{t('library.empty')}</p>
+        <EmptyState className="mt-8" title={t('library.empty')} hint={t('library.emptyHint')} />
       )}
     </div>
   );

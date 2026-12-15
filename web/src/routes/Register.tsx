@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
+import { EmptyState } from '@/components/EmptyState';
 import { ErrorNotice } from '@/components/ErrorNotice';
 import { ItemCard, type ItemKind } from '@/components/ItemCard';
 import { type RegisterTab, RegisterTabs } from '@/components/RegisterTabs';
@@ -9,6 +10,7 @@ import {
   type ToolbarFilter,
   useToolbarQuery,
 } from '@/components/RegisterToolbar';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { ExtractedItem, LedgerRecord, MeetingIntelligence } from '@/lib/api';
 import { formatTimestamp } from '@/lib/playback';
@@ -359,9 +361,18 @@ export function Register({ kind }: { kind: RegisterKind }) {
       ) : (
         !result.isError &&
         (total === 0 ? (
-          <p className="mt-6 rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-            {t('register.empty')}
-          </p>
+          <EmptyState
+            className="mt-6"
+            title={t('register.empty')}
+            hint={t('register.emptyHint')}
+            action={
+              params.size > 0 && (
+                <Button asChild variant="outline" size="sm">
+                  <Link to={{ search: '' }}>{t('register.clearFilters')}</Link>
+                </Button>
+              )
+            }
+          />
         ) : kind === 'quality' ? (
           groups.map(({ meeting, rows }) => (
             <section key={meeting.id} className="mt-6">
