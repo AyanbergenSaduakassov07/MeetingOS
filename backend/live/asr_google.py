@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import string
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 
@@ -22,6 +23,7 @@ OVERLAP_BYTES = 1000 * BYTES_PER_MS
 REQUEST_BYTES = 12_800  # Keep audio messages below the API's 15 KB limit.
 MAX_PENDING_CHUNKS = 128
 OVERLAP_WORDS = 32
+IDLE_SECONDS = 5  # Google ends a stream that gets no audio for ~10 s; half-close first, reopen on next audio.
 
 
 def _google_client(endpoint: str) -> tuple:
@@ -43,11 +45,16 @@ def _google_client(endpoint: str) -> tuple:
     )
 
 
+def _fold(word: str) -> str:
+    return word.casefold().strip(string.punctuation)
+
+
 @dataclass
 class _Stream:
     origin_bytes: int
     end_bytes: int
     result_start_ms: int
+    dropped_bytes: int = 0
     accepting: bool = True
     input_finished: bool = False
 
@@ -63,6 +70,8 @@ class GoogleChirpASR(_QueueASR):
         self._sent_bytes = 0
         self._final_ms = 0
         self._final_words: list[str] = []
+        self._dropped_bytes = 0
+        self._dropping = False
         self._closed = False
         self._worker: asyncio.Task | None = None
         self._failure: Exception | None = None
@@ -100,8 +109,12 @@ class GoogleChirpASR(_QueueASR):
             return
         chunks = (len(pcm16) + REQUEST_BYTES - 1) // REQUEST_BYTES
         if chunks > self._audio.maxsize - self._audio.qsize():
-            logger.warning("live: Google recognizer is behind, dropped %d bytes of audio", len(pcm16))
+            if not self._dropping:
+                logger.warning("live: Google recognizer is behind, dropping audio")
+            self._dropping = True
+            self._dropped_bytes += len(pcm16)  # keeps later timestamps aligned with the real audio
             return
+        self._dropping = False
         for offset in range(0, len(pcm16), REQUEST_BYTES):
             self._audio.put_nowait(pcm16[offset : offset + REQUEST_BYTES])
         self._ready.set()
@@ -141,7 +154,7 @@ class GoogleChirpASR(_QueueASR):
         cycle_start = self._sent_bytes
         while stream.accepting and self._sent_bytes - cycle_start < STREAM_AUDIO_BYTES and loop.time() < deadline:
             try:
-                async with asyncio.timeout_at(deadline):
+                async with asyncio.timeout_at(min(deadline, loop.time() + IDLE_SECONDS)):
                     available = await self._wait_for_audio()
             except TimeoutError:
                 break
@@ -161,7 +174,10 @@ class GoogleChirpASR(_QueueASR):
             return
         result_start_ms = stream.result_start_ms
         if "result_end_offset" in result:
-            end_ms = stream.origin_bytes // BYTES_PER_MS + round(result.result_end_offset.total_seconds() * 1000)
+            gap_ms = (self._dropped_bytes - stream.dropped_bytes) // BYTES_PER_MS
+            end_ms = (
+                stream.origin_bytes // BYTES_PER_MS + round(result.result_end_offset.total_seconds() * 1000) + gap_ms
+            )
         else:
             end_ms = stream.end_bytes // BYTES_PER_MS
         if result.is_final:
@@ -176,7 +192,7 @@ class GoogleChirpASR(_QueueASR):
         end_ms = max(start_ms, end_ms)
         if result.is_final:
             self._final_ms = end_ms
-            self._final_words = (self._final_words + text.casefold().split())[-OVERLAP_WORDS:]
+            self._final_words = (self._final_words + [_fold(w) for w in text.split()])[-OVERLAP_WORDS:]
         language = result.language_code or self.language
         if language and language not in codes() and (base := language.split("-", 1)[0]) in codes():
             language = base
@@ -184,7 +200,7 @@ class GoogleChirpASR(_QueueASR):
 
     def _trim_overlap(self, text: str) -> str:
         words = text.split()
-        folded = text.casefold().split()
+        folded = [_fold(w) for w in words]
         for count in range(min(len(words), len(self._final_words)), 0, -1):
             if self._final_words[-count:] == folded[:count]:
                 return " ".join(words[count:])
@@ -192,8 +208,8 @@ class GoogleChirpASR(_QueueASR):
 
     async def _stream(self) -> None:
         replay = bytes(self._history)
-        origin = self._sent_bytes - len(replay)
-        stream = _Stream(origin, origin, origin // BYTES_PER_MS)
+        origin = self._sent_bytes + self._dropped_bytes - len(replay)
+        stream = _Stream(origin, origin, origin // BYTES_PER_MS, self._dropped_bytes)
         prior_final_ms = self._final_ms
         with logged_call(self.name, "streaming_recognize", model=MODEL, endpoint_host=self._endpoint) as audit:
             audit.redaction_enabled = False  # Raw PCM is sent as captured.

@@ -218,3 +218,29 @@ async def test_missing_configuration_fails_at_start(
     monkeypatch.delenv(missing)
     with pytest.raises(RuntimeError, match=missing):
         await asr_google.GoogleChirpASR().start(language=None)
+
+
+@pytest.mark.asyncio
+async def test_idle_stream_is_closed_so_a_pause_does_not_kill_captions(
+    speech: tuple, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, calls = speech
+    monkeypatch.setattr(asr_google, "IDLE_SECONDS", 0.01)
+    asr = asr_google.GoogleChirpASR()
+    await asr.start(language=None)
+    await asr.send(b"\x01\x00" * 1600)
+    events = asr.events()
+    async with asyncio.timeout(2):
+        assert (await anext(events)).kind == "partial"
+        assert (await anext(events)).kind == "final"
+        await asyncio.sleep(0.05)
+        await asr.send(b"\x02\x00" * 1600)
+        await asr.close()
+        assert [e.kind async for e in events]
+    assert len(client.streams) == 2
+
+
+def test_overlap_trim_ignores_punctuation() -> None:
+    asr = asr_google.GoogleChirpASR()
+    asr._final_words = ["brown", "fox"]
+    assert asr._trim_overlap("fox, jumps") == "jumps"
