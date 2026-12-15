@@ -10,11 +10,14 @@ class ConnectorError(RuntimeError):
     """The external system refused or could not be reached; safe to show to the host.
 
     ``ambiguous`` means the request may have been applied (timeout, 5xx on a create), so a blind retry could duplicate.
+
+    ``gone`` means the external object no longer exists (deleted on their side), so an update can become a create.
     """
 
-    def __init__(self, message: str, *, ambiguous: bool = False) -> None:
+    def __init__(self, message: str, *, ambiguous: bool = False, gone: bool = False) -> None:
         super().__init__(message)
         self.ambiguous = ambiguous
+        self.gone = gone
 
 
 class PushInProgressError(ConnectorError):

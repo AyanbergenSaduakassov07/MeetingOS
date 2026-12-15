@@ -34,6 +34,7 @@ def _ok(result):
 
 ADDED = _ok({"task": {"id": "77"}})
 USER = _ok([{"ID": "5"}])
+ADDED2 = _ok({"task": {"id": "78"}})
 
 
 @pytest.fixture
@@ -244,3 +245,22 @@ def test_teams_mode_rejects_private_and_plain_http_hosts(monkeypatch):
     check_webhook_host("https://10.0.0.5/rest/")  # operator allowlisted LAN portal
     monkeypatch.delenv("SAIDKEEP_TEAMS")
     check_webhook_host("http://127.0.0.1/rest/")  # single-tenant stays permissive
+
+
+def test_update_of_a_task_deleted_in_bitrix_creates_a_new_one(db, record):
+    org_id, item_id = record
+    calls: list = []
+    gone = httpx.Response(400, json={"error": "ERROR_CORE", "error_description": "Task not found or not accessible"})
+    connector = _client([USER, ADDED, USER, gone, ADDED2], calls)
+    first_id = push_record(db, org_id, "action_item", item_id, connector).external_id  # same row, so read it now
+    second_id = push_record(db, org_id, "action_item", item_id, connector).external_id
+    assert (first_id, second_id) == ("77", "78")
+    assert [n for n, _ in calls][-2:] == ["tasks.task.update", "tasks.task.add"]
+
+
+def test_other_update_errors_still_raise(db, record):
+    org_id, item_id = record
+    connector = _client([USER, ADDED, USER, httpx.Response(403, json={"error": "ACCESS_DENIED"})], [])
+    push_record(db, org_id, "action_item", item_id, connector)
+    with pytest.raises(ConnectorError):
+        push_record(db, org_id, "action_item", item_id, connector)
