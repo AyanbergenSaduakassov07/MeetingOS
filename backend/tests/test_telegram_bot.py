@@ -134,3 +134,31 @@ def test_unlink_command_and_web_unlink_stop_access(db):
     assert unlink_user(actor.user_id) == 1
     _say(api, 8, "/my")
     assert "not linked" in api.sent[-1][1]
+
+
+def test_overdue_escalates_to_issuer_then_manager_once(db):
+    from datetime import UTC, datetime, timedelta
+
+    from backend.meetings.reminders import send_escalations
+
+    actor, item = _setup(db)
+    chair = User(org_id=actor.org_id, email="c@acme.kz", full_name="Chair", role="executive")
+    boss = User(org_id=actor.org_id, email="b@acme.kz", full_name="Boss", role="manager")
+    db.add_all([chair, boss])
+    db.flush()
+    db.get(User, actor.user_id).manager_id = chair.id
+    now = datetime.now(UTC)
+    item.assigned_by_id, item.due_date = boss.id, now - timedelta(days=1, hours=1)
+    db.commit()
+    api = FakeAPI()
+    for chat, user in ((8, boss), (9, chair)):
+        _say(api, chat, f"/start {new_link_code(OrgUser(actor.org_id, user.id, user.role))}")
+    api.sent.clear()
+
+    assert send_escalations(api, now) == 1 and api.sent[-1][0] == "8"  # issuer only at +1 day
+    assert send_escalations(api, now) == 0
+    assert send_escalations(api, now + timedelta(days=2)) == 1 and api.sent[-1][0] == "9"  # manager at +3
+    assert send_escalations(api, now + timedelta(days=5)) == 0
+    item.status = "done"
+    db.commit()
+    assert send_escalations(api, now + timedelta(days=9)) == 0
