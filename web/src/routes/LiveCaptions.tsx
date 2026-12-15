@@ -81,12 +81,14 @@ export function CaptionList({
   lang,
   languages,
   scale = 1,
+  sideBySide = false,
 }: {
   captions: Caption[];
   partial: string;
   lang: string | null;
   languages: LiveLanguage[];
   scale?: number;
+  sideBySide?: boolean;
 }) {
   const { t } = useTranslation();
   const end = useRef<HTMLDivElement>(null);
@@ -110,16 +112,27 @@ export function CaptionList({
           return (
             <div key={c.segment_id}>
               {showTranslation ? (
-                <>
-                  <p dir={rtl ? 'rtl' : 'ltr'} className="text-[1.111em] leading-[1.4] font-medium">
+                <div className={sideBySide ? 'grid grid-cols-2 gap-6' : undefined}>
+                  <p
+                    dir={rtl ? 'rtl' : 'ltr'}
+                    className={`text-[1.111em] leading-[1.4] font-medium ${sideBySide ? 'order-2' : ''}`}
+                  >
                     {c.translation ?? (
                       <span className="text-muted-foreground italic">
                         {c.translationFailed ? t('live.translationFailed') : t('live.translating')}
                       </span>
                     )}
                   </p>
-                  <p className="text-[0.778em] leading-[1.4] text-muted-foreground">{c.text}</p>
-                </>
+                  <p
+                    className={
+                      sideBySide
+                        ? 'order-1 text-[1.111em] leading-[1.4]'
+                        : 'text-[0.778em] leading-[1.4] text-muted-foreground'
+                    }
+                  >
+                    {c.text}
+                  </p>
+                </div>
               ) : (
                 <p className="text-[1.111em] leading-[1.4]">{c.text}</p>
               )}
