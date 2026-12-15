@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from ..database import GlossaryTerm
 
 MAX_ALIASES = 20
 MAX_TERM_LENGTH = 100
-ASR_PROMPT_CHARS = 600  # Whisper keeps roughly the last 224 tokens of its prompt; stay under that
-EXTRACTION_HINT_TERMS = 80
+ASR_PROMPT_CHARS = 400  # Whisper keeps ~224 tokens; Cyrillic runs 2-3 chars/token, so 400 chars stays inside
+EXTRACTION_HINT_CHARS = 4000
+MIN_ALIAS_LENGTH = 2  # search ignores queries shorter than this, so shorter aliases would match everything
 
 
 class GlossaryError(ValueError):
@@ -32,8 +34,8 @@ def add_term(db: Session, org_id: str, term: str, aliases: list[str] | None = No
     cleaned: list[str] = []
     for alias in aliases or []:
         alias = _clean(alias)
-        if not alias or len(alias) > MAX_TERM_LENGTH:
-            raise GlossaryError(f"An alias needs 1-{MAX_TERM_LENGTH} characters")
+        if not MIN_ALIAS_LENGTH <= len(alias) <= MAX_TERM_LENGTH:
+            raise GlossaryError(f"An alias needs {MIN_ALIAS_LENGTH}-{MAX_TERM_LENGTH} characters")
         if alias.casefold() not in seen:
             seen.add(alias.casefold())
             cleaned.append(alias)
@@ -44,7 +46,11 @@ def add_term(db: Session, org_id: str, term: str, aliases: list[str] | None = No
         raise GlossaryError("This term is already in the glossary")
     row = GlossaryTerm(org_id=org_id, term=term, term_key=key, aliases=cleaned)
     db.add(row)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:  # a concurrent add of the same term won the race
+        db.rollback()
+        raise GlossaryError("This term is already in the glossary") from exc
     return row
 
 
@@ -58,7 +64,7 @@ def remove_term(db: Session, org_id: str, term_id: str) -> bool:
 
 
 def asr_prompt(db: Session, org_id: str) -> str | None:
-    """Canonical terms only, newest last so truncation keeps the whole terms that fit; None when empty."""
+    """Canonical terms, alphabetical, cut at the last whole term that fits the cap; None when empty."""
     out: list[str] = []
     length = 0
     for row in list_terms(db, org_id):
@@ -71,9 +77,14 @@ def asr_prompt(db: Session, org_id: str) -> str | None:
 
 def extraction_hint(db: Session, org_id: str) -> str:
     """A fixed-frame sentence for the extraction prompt; admin-curated text, never transcript text."""
-    parts = []
-    for row in list_terms(db, org_id)[:EXTRACTION_HINT_TERMS]:
-        parts.append(f"{row.term} (also: {', '.join(row.aliases)})" if row.aliases else row.term)
+    parts: list[str] = []
+    length = 0
+    for row in list_terms(db, org_id):
+        part = f"{row.term} (also: {', '.join(row.aliases)})" if row.aliases else row.term
+        length += len(part) + 2
+        if length > EXTRACTION_HINT_CHARS:
+            break
+        parts.append(part)
     if not parts:
         return ""
     return (

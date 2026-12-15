@@ -83,3 +83,11 @@ def test_only_admins_edit_everyone_reads(data_dir, role, write):
             assert client.post("/api/glossary", json={"term": "есэдо"}).status_code == 422
             assert client.delete(f"/api/glossary/{posted.json()['id']}").status_code == 204
             assert client.delete("/api/glossary/nope").status_code in (403, 404)
+
+
+def test_hint_is_capped_and_short_aliases_refused(db, org):
+    for i in range(300):
+        glossary.add_term(db, org.id, f"Term{i:03d}", ["alias-" + "x" * 40])
+    assert len(glossary.extraction_hint(db, org.id)) < glossary.EXTRACTION_HINT_CHARS + 300
+    with pytest.raises(glossary.GlossaryError, match="alias"):
+        glossary.add_term(db, org.id, "Short", ["b"])
