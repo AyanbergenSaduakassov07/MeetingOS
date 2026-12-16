@@ -3,6 +3,16 @@ import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, type ChairItem, type MyWorkPerson, api } from '@/lib/api';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 import { ErrorNotice } from './ErrorNotice';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -123,6 +133,66 @@ function ChairRow({
   );
 }
 
+function CloseMeeting({ meetingId }: { meetingId: string }) {
+  const { t } = useTranslation();
+  const message = useMessage();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const close = useMutation({
+    mutationFn: (force: boolean) => api.closeMeeting(meetingId, force),
+    onSuccess: () => {
+      setOpen(false);
+      return queryClient.invalidateQueries({ queryKey: ['chair', meetingId] });
+    },
+  });
+  const blocked = close.error instanceof ApiError && close.error.status === 409;
+  const count = queryClient.getQueryData<{ unconfirmed: number }>(['chair', meetingId])?.unconfirmed ?? 0;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="sm" disabled={close.isPending} onClick={() => close.mutate(false)}>
+          {close.isPending ? t('chair.closing') : t('chair.close')}
+        </Button>
+        {/* The web client does not know the caller's role; a non-admin gets 403 from the server. */}
+        {blocked && (
+          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+            {t('chair.closeAnyway')}
+          </Button>
+        )}
+      </div>
+      {close.isSuccess && <output className="block text-sm">{t('chair.closed')}</output>}
+      {blocked ? (
+        <p role="alert" className="text-sm text-destructive">
+          {t('chair.closeBlocked', { count })}
+        </p>
+      ) : (
+        close.error && <ErrorNotice message={message(close.error)} error={close.error} />
+      )}
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('chair.closeAnywayTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('chair.closeAnywayBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={close.isPending}>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={close.isPending}
+              onClick={(event) => {
+                event.preventDefault(); // keep the dialog open until the call settles
+                close.mutate(true);
+              }}
+            >
+              {close.isPending ? t('chair.closing') : t('chair.closeAnyway')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 export function ChairPanel({ meetingId }: { meetingId: string }) {
   const { t } = useTranslation();
   const message = useMessage();
@@ -152,6 +222,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
           ))}
         </ul>
       )}
+      <CloseMeeting meetingId={meetingId} />
     </div>
   );
 }

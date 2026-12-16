@@ -317,6 +317,7 @@ class Meeting(Base):
     summary = Column(Text, nullable=True)
     sentiment_score = Column(Float, nullable=True)
     processing_error = Column(Text, nullable=True)
+    closed_at = Column(DateTime(timezone=True), nullable=True)  # set by the chair close step
 
     # When the uploader confirmed every participant agreed to be recorded, and
     # how ("verbal at start", "calendar notice"). Uploads without it are refused.

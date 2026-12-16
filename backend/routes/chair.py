@@ -3,14 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import asdict
-from datetime import datetime
+from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..database import UserRole
+from ..database import Meeting, UserRole
 from ..meetings import chair, ledger
+from ..meetings.audit import AccessEvent
 from .scoping import actor_name, request_db
 
 router = APIRouter(tags=["chair"])
@@ -56,3 +58,30 @@ def confirm(meeting_id: str, body: ConfirmIn, db: Session = Depends(request_db))
     except chair.ChairError as exc:
         raise HTTPException(422, str(exc)) from exc
     return asdict(item)
+
+
+class CloseIn(BaseModel):
+    force: bool = False
+
+
+@router.post("/api/meetings/{meeting_id}/close")
+def close_meeting(meeting_id: str, request: Request, body: CloseIn | None = None, db: Session = Depends(request_db)):
+    """Finalize a meeting. Meetings are already `completed` by processing, so this only stamps `closed_at`."""
+    actor = db.info["actor"]
+    force = bool(body and body.force)
+    meeting = db.get(Meeting, meeting_id)
+    is_admin = actor.user_id is None or actor.role == UserRole.ADMIN.value  # shared key acts as admin
+    if force and not is_admin:
+        raise HTTPException(403, "Only an administrator can close a meeting with unconfirmed items")
+    if not is_admin and meeting.created_by_id != actor.user_id:
+        raise HTTPException(403, "Only the organiser or an administrator can close this meeting")
+    if meeting.closed_at is None:
+        pending = chair.unconfirmed(db, actor.org_id, meeting_id)
+        if pending and not force:
+            return JSONResponse(
+                {"detail": "chair_unconfirmed", "unconfirmed": [asdict(i) for i in pending]}, status_code=409
+            )
+        meeting.closed_at = datetime.now(UTC)
+        db.commit()
+        request.state.access_event = AccessEvent("close_forced" if pending else "close", "meeting", meeting_id)
+    return {"meeting_id": meeting_id, "closed_at": meeting.closed_at.isoformat()}

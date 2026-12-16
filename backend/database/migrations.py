@@ -76,6 +76,7 @@ def run_migrations(engine) -> None:
     _ensure_column(engine, inspector, tables, "agreed_point_sets", "revoked_at", "revoked_at DATETIME")
     _migrate_record_event_chain(engine, inspector, tables)
     _migrate_sent_once(engine, tables)
+    _ensure_column(engine, inspector, tables, "meetings", "closed_at", "closed_at DATETIME")
 
 
 def _migrate_sent_once(engine, tables: set[str]) -> None:
