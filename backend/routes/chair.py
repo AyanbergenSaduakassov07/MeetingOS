@@ -35,12 +35,13 @@ def get_chair(meeting_id: str, require_confirmed: bool = False, db: Session = De
 def _may_confirm(db: Session, actor, meeting_id: str, record_id: str) -> bool:
     if actor.user_id is None or actor.role == UserRole.ADMIN.value:
         return True
-    for kind in ("decision", "action_item", "commitment"):  # kind only picks the table; poruchenie is an action_item row
+    # action_item and poruchenie share a table but are looked up by their own kind
+    for kind in ("decision", "action_item", "poruchenie", "commitment"):
         try:
             return ledger.may_confirm_vague(db, actor.org_id, kind, record_id, actor_name(db))
         except ledger.RecordNotFoundError:
             continue
-    return False  # unknown record: the confirm below answers 404
+    return False  # unknown record: a non-admin gets 403, which does not reveal whether the id exists
 
 
 @router.post("/api/meetings/{meeting_id}/chair/confirm")

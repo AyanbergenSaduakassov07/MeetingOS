@@ -7,8 +7,18 @@ from fastapi.testclient import TestClient
 
 from backend.app import create_app
 from backend.auth import API_KEY_ENV
-from backend.database import ActionItem, Decision, Evidence, EvidenceCitation, Meeting, OffRecordGap, Organization
-from backend.database import TranscriptSegment, User, ensure_default_org
+from backend.database import (
+    ActionItem,
+    Decision,
+    Evidence,
+    EvidenceCitation,
+    Meeting,
+    OffRecordGap,
+    Organization,
+    TranscriptSegment,
+    User,
+    ensure_default_org,
+)
 from backend.database.models import Commitment
 
 KEY = "test-key-0123456789abcdef"
@@ -89,7 +99,10 @@ def test_off_record_content_is_not_listed(env, db):
     db.add(EvidenceCitation(evidence_id=evidence.id, segment_id=seg.id))
     db.add(Commitment(org_id=org.id, meeting_id=meeting.id, text="Leaked promise", evidence_id=evidence.id))
     db.commit()
-    texts = lambda: [i["text"] for i in client.get(f"/api/meetings/{meeting.id}/chair", headers=AUTH).json()["items"]]
+
+    def texts():
+        return [i["text"] for i in client.get(f"/api/meetings/{meeting.id}/chair", headers=AUTH).json()["items"]]
+
     assert "Leaked promise" in texts()
     db.add(OffRecordGap(org_id=org.id, meeting_id=meeting.id, start_s=0.5, end_s=3.0))
     db.commit()
@@ -120,7 +133,11 @@ def test_chair_reason_cannot_be_spoofed_through_ledger_routes(env, db):
     other = Decision(org_id=org.id, meeting_id=meeting.id, title="Other")
     db.add(other)
     db.commit()
-    r = client.post(f"/api/ledger/decision/{other.id}/supersede", json={"new_id": decision.id, "reason": "chair_confirmed"}, headers=AUTH)
+    r = client.post(
+        f"/api/ledger/decision/{other.id}/supersede",
+        json={"new_id": decision.id, "reason": "chair_confirmed"},
+        headers=AUTH,
+    )
     assert r.status_code == 422
     assert client.get(f"/api/meetings/{meeting.id}/chair", headers=AUTH).json()["unconfirmed"] == 3
 
@@ -157,13 +174,15 @@ def test_member_who_is_not_reviewer_gets_403(env, db, monkeypatch):
     from backend.meetings import approvals
     from backend.meetings.accounts import issue_credential
 
-    client, meeting, owner, decision, _, org = env
+    client, meeting, owner, decision, task, org = env
     monkeypatch.setenv("SAIDKEEP_TEAMS", "1")
     member = User(org_id=org.id, email="m@x.kz", full_name="Mira", role="employee")
     reviewer = User(org_id=org.id, email="r@x.kz", full_name="Rena", role="employee")
     db.add_all([member, reviewer])
     db.flush()
-    headers = {u.id: {"Authorization": f"Bearer {issue_credential(db, org.id, u.id, 'api')[1]}"} for u in (member, reviewer)}
+    headers = {
+        u.id: {"Authorization": f"Bearer {issue_credential(db, org.id, u.id, 'api')[1]}"} for u in (member, reviewer)
+    }
     meeting.visibility = "org"
     draft = approvals.save_draft(db, org.id, meeting.id, "AI text")
     approvals.submit_for_review(db, draft.id, ["Rena"])
@@ -172,3 +191,6 @@ def test_member_who_is_not_reviewer_gets_403(env, db, monkeypatch):
     body = {"record_id": decision.id, "owner_id": owner.id}
     assert client.post(url, json=body, headers=headers[member.id]).status_code == 403
     assert client.post(url, json=body, headers=headers[reviewer.id]).status_code == 200
+    task_body = {"record_id": task.id, "owner_id": owner.id, "deadline": "2027-01-15T00:00:00+00:00"}
+    assert client.post(url, json=task_body, headers=headers[member.id]).status_code == 403
+    assert client.post(url, json=task_body, headers=headers[reviewer.id]).status_code == 200
