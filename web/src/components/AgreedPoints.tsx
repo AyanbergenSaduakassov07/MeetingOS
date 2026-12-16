@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type AgreedSet, ApiError, api } from '@/lib/api';
+import { utc } from '@/lib/time';
 import { ErrorNotice } from './ErrorNotice';
 import { Badge } from './ui/badge';
 import {
@@ -15,9 +16,6 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog';
 import { Button } from './ui/button';
-
-/** The backend sends naive ISO stamps that are UTC; add the zone so the browser does not read them as local. */
-const utc = (stamp: string) => new Date(/(Z|[+-]\d\d:?\d\d)$/.test(stamp) ? stamp : `${stamp}Z`);
 
 function SetCard({ meetingId, set, language }: { meetingId: string; set: AgreedSet; language: string }) {
   const { t, i18n } = useTranslation();

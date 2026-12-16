@@ -908,6 +908,7 @@
     "locked": "This meeting is closed. An admin can reopen it.",
     "reopen": "Reopen meeting",
     "reopenConfirm": "Reopen this meeting? Its decisions, title and speakers become editable again.",
+    "badge": "Closed",
     "reopenDone": "Meeting reopened."
   }
 }

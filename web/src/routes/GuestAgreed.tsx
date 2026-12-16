@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { ApiError, request } from '@/lib/api';
+import { utc } from '@/lib/time';
 
 export interface AgreedPoint {
   id: string;
@@ -40,7 +41,7 @@ export function errorKey(error: unknown): string {
 
 const api = (token: string) => `/api/guest/agreed/${encodeURIComponent(token)}`;
 const fmt = (iso: string, lang: string) => {
-  const d = new Date(iso);
+  const d = utc(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleString(lang);
 };
 

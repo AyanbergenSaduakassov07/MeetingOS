@@ -32,6 +32,7 @@ import { MeetingRecordPane, useRecordPane } from '@/components/MeetingRecordPane
 import { PlayerBar } from '@/components/PlayerBar';
 import { RecordInspector } from '@/components/RecordInspector';
 import { MINUTES_LANGUAGES, MinutesDialog, SummaryPanel } from '@/components/SummaryPanel';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/use-toast';
@@ -321,6 +322,11 @@ function RecordHeader({
             )}
             {t(isProcessed ? 'record.processed' : 'status.analyzing')}
           </span>
+          {data.closed_at && (
+            <Badge variant="secondary" className="ml-2" data-testid="meeting-closed-badge">
+              {t('closed.badge')}
+            </Badge>
+          )}
         </MetaItem>
         {data.language && (
           <MetaItem label={t('consent.languageLabel')}>

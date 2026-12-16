@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, type ChairItem, isMeetingClosedError, type MyWorkPerson, api } from '@/lib/api';
 import {
@@ -137,7 +137,17 @@ function ChairRow({
   );
 }
 
-function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; canForce: boolean; closedAt: string | null }) {
+function CloseMeeting({
+  meetingId,
+  canForce,
+  closedAt,
+  unconfirmed,
+}: {
+  meetingId: string;
+  canForce: boolean;
+  closedAt: string | null;
+  unconfirmed: number;
+}) {
   const { t } = useTranslation();
   const message = useMessage();
   const queryClient = useQueryClient();
@@ -162,9 +172,14 @@ function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; ca
       );
     },
   });
-  const blocked = close.error instanceof ApiError && close.error.status === 409;
+  const conflict = close.error instanceof ApiError && close.error.status === 409;
+  const blocked = conflict && unconfirmed > 0;
   const forbidden = close.error instanceof ApiError && close.error.status === 403;
-  const count = queryClient.getQueryData<{ unconfirmed: number }>(['chair', meetingId])?.unconfirmed ?? 0;
+  // A 409 / force offer describes the old count; drop it when confirming changes the count.
+  const { reset: resetClose } = close;
+  useEffect(() => {
+    resetClose();
+  }, [unconfirmed, resetClose]);
 
   return (
     <div className="space-y-2">
@@ -197,10 +212,10 @@ function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; ca
       {!open &&
         (blocked ? (
           <p role="alert" className="text-sm text-destructive">
-            {t('chair.closeBlocked', { count })}
+            {t('chair.closeBlocked', { count: unconfirmed })}
           </p>
         ) : (
-          close.error && <ErrorNotice message={message(close.error)} error={close.error} />
+          close.error && !conflict && <ErrorNotice message={message(close.error)} error={close.error} />
         ))}
       <AlertDialog open={reopenOpen} onOpenChange={setReopenOpen}>
         <AlertDialogContent>
@@ -290,7 +305,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
           ))}
         </ul>
       )}
-      <CloseMeeting meetingId={meetingId} canForce={canForce} closedAt={closedAt} />
+      <CloseMeeting meetingId={meetingId} canForce={canForce} closedAt={closedAt} unconfirmed={unconfirmed} />
     </div>
   );
 }
