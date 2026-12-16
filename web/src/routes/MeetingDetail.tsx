@@ -32,6 +32,7 @@ import { MeetingRecordPane, useRecordPane } from '@/components/MeetingRecordPane
 import { PlayerBar } from '@/components/PlayerBar';
 import { RecordInspector } from '@/components/RecordInspector';
 import { MINUTES_LANGUAGES, MinutesDialog, SummaryPanel } from '@/components/SummaryPanel';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/use-toast';
@@ -46,6 +47,7 @@ import {
   type TranscriptSegment,
 } from '@/lib/api';
 import { formatTimestamp, usePlayback } from '@/lib/playback';
+import { utc } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
@@ -291,7 +293,7 @@ function RecordHeader({
       <dl className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
         <MetaItem label={t('meetings.recorded')}>
           {data.created_at
-            ? new Date(data.created_at).toLocaleDateString(i18n.language, { dateStyle: 'long' })
+            ? utc(data.created_at).toLocaleDateString(i18n.language, { dateStyle: 'long' })
             : '—'}
         </MetaItem>
         <MetaItem label={t('meetings.duration')} testId="meeting-duration">
@@ -321,6 +323,11 @@ function RecordHeader({
             )}
             {t(isProcessed ? 'record.processed' : 'status.analyzing')}
           </span>
+          {data.closed_at && (
+            <Badge variant="secondary" className="ml-2" data-testid="meeting-closed-badge">
+              {t('closed.badge')}
+            </Badge>
+          )}
         </MetaItem>
         {data.language && (
           <MetaItem label={t('consent.languageLabel')}>

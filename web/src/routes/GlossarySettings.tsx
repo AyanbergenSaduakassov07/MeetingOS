@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type QueryClient, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/EmptyState';
@@ -25,11 +25,17 @@ const parseAliases = (text: string) =>
     .map((a) => a.trim())
     .filter(Boolean);
 
+const isForbidden = (error: unknown) => error instanceof ApiError && error.status === 403;
+
+function refreshSessionOnForbidden(queryClient: QueryClient, error: unknown) {
+  if (isForbidden(error)) void queryClient.invalidateQueries({ queryKey: ['session'] });
+}
+
 /** Why a write failed: 403 means the caller is not an admin (a race with a role change), 422 a bad or duplicate term. */
 function useWriteError(error: unknown) {
   const { t } = useTranslation();
   if (!error) return null;
-  if (error instanceof ApiError && error.status === 403) return t('glossary.adminOnly');
+  if (isForbidden(error)) return t('glossary.adminOnly');
   if (error instanceof ApiError && error.status === 422) {
     return /already/i.test(error.message) ? t('glossary.duplicate') : error.message; // detail is English-only
   }
@@ -124,6 +130,7 @@ function TermRow({ item, canEdit }: { item: GlossaryTerm; canEdit: boolean }) {
       closeForm();
     },
     onError: async (error) => {
+      refreshSessionOnForbidden(queryClient, error);
       if (error instanceof ApiError && error.status === 404) {
         await refresh(); // the term was deleted elsewhere
         closeForm();
@@ -137,20 +144,27 @@ function TermRow({ item, canEdit }: { item: GlossaryTerm; canEdit: boolean }) {
       await refresh();
     },
     onError: async (error) => {
+      refreshSessionOnForbidden(queryClient, error);
       if (error instanceof ApiError && error.status === 404) {
         setConfirming(false); // already gone
         await refresh();
       }
     },
   });
-  const removeMessage =
-    remove.error instanceof ApiError && remove.error.status === 403
-      ? t('glossary.adminOnly')
-      : t('glossary.deleteFailed');
+  useEffect(() => {
+    if (!canEdit) {
+      setEditing(false);
+      setConfirming(false);
+      update.reset();
+      remove.reset();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when edit rights are lost
+  }, [canEdit]);
+  const removeMessage = isForbidden(remove.error) ? t('glossary.adminOnly') : t('glossary.deleteFailed');
 
   return (
     <li className="py-3" data-testid="glossary-term">
-      {editing ? (
+      {canEdit && editing ? (
         <TermForm
           initial={item}
           submitLabel={t('glossary.save')}
@@ -200,7 +214,10 @@ function TermRow({ item, canEdit }: { item: GlossaryTerm; canEdit: boolean }) {
           )}
         </div>
       )}
-      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+      {!canEdit && (isForbidden(update.error) || isForbidden(remove.error)) && (
+        <p role="alert" className="text-sm text-destructive">{t('glossary.adminOnly')}</p>
+      )}
+      <AlertDialog open={canEdit && confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('glossary.deleteTitle')}</AlertDialogTitle>
@@ -240,6 +257,7 @@ export function GlossarySettings() {
       add.reset();
       setFormKey((k) => k + 1);
     },
+    onError: (error) => refreshSessionOnForbidden(queryClient, error),
   });
 
   return (
@@ -261,6 +279,9 @@ export function GlossarySettings() {
         <p className="mt-4 text-sm text-muted-foreground" data-testid="glossary-readonly">
           {t('glossary.readOnly')}
         </p>
+      )}
+      {!isAdmin && isForbidden(add.error) && (
+        <p role="alert" className="text-sm text-destructive">{t('glossary.adminOnly')}</p>
       )}
       <div className="mt-6">
         {terms.isError ? (
