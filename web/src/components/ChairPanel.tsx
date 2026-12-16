@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, type ChairItem, isMeetingClosedError, type MyWorkPerson, api } from '@/lib/api';
 import {
@@ -14,6 +14,7 @@ import {
   AlertDialogTitle,
 } from './ui/alert-dialog';
 import { useSession } from '@/lib/session';
+import { utc } from '@/lib/time';
 import { ErrorNotice } from './ErrorNotice';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -158,6 +159,12 @@ function CloseMeeting({
       setOpen(false);
       return queryClient.invalidateQueries({ queryKey: ['chair', meetingId] });
     },
+    // A 409 means the panel's count is stale; refetch so the blocked notice and force offer can show.
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409) {
+        return queryClient.invalidateQueries({ queryKey: ['chair', meetingId] });
+      }
+    },
   });
   const { isAdmin } = useSession();
   const [reopenOpen, setReopenOpen] = useState(false);
@@ -175,11 +182,13 @@ function CloseMeeting({
   const conflict = close.error instanceof ApiError && close.error.status === 409;
   const blocked = conflict && unconfirmed > 0;
   const forbidden = close.error instanceof ApiError && close.error.status === 403;
-  // A 409 / force offer describes the old count; drop it when confirming changes the count.
-  const { reset: resetClose } = close;
+  // A 409 / force offer describes the old count; drop it when confirming lowers the count.
+  const { reset: resetClose, isPending: closePending } = close;
+  const prevUnconfirmed = useRef(unconfirmed);
   useEffect(() => {
-    resetClose();
-  }, [unconfirmed, resetClose]);
+    if (unconfirmed < prevUnconfirmed.current && !closePending) resetClose();
+    prevUnconfirmed.current = unconfirmed;
+  }, [unconfirmed, closePending, resetClose]);
 
   return (
     <div className="space-y-2">
@@ -187,7 +196,7 @@ function CloseMeeting({
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="secondary" data-testid="chair-closed">
             <Check aria-hidden="true" className="mr-1 size-3" />
-            {t('chair.closedOn', { date: new Date(closedAt).toLocaleDateString() })}
+            {t('chair.closedOn', { date: utc(closedAt).toLocaleDateString() })}
           </Badge>
           {isAdmin && (
             <Button type="button" size="sm" variant="outline" onClick={() => setReopenOpen(true)}>
@@ -215,7 +224,7 @@ function CloseMeeting({
             {t('chair.closeBlocked', { count: unconfirmed })}
           </p>
         ) : (
-          close.error && !conflict && <ErrorNotice message={message(close.error)} error={close.error} />
+          close.error && <ErrorNotice message={message(close.error)} error={close.error} />
         ))}
       <AlertDialog open={reopenOpen} onOpenChange={setReopenOpen}>
         <AlertDialogContent>

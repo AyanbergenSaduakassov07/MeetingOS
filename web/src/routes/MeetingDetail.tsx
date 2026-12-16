@@ -47,6 +47,7 @@ import {
   type TranscriptSegment,
 } from '@/lib/api';
 import { formatTimestamp, usePlayback } from '@/lib/playback';
+import { utc } from '@/lib/time';
 import { cn } from '@/lib/utils';
 
 const isNotFound = (error: unknown) => error instanceof ApiError && error.status === 404;
@@ -292,7 +293,7 @@ function RecordHeader({
       <dl className="mt-2 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[15px] text-muted-foreground">
         <MetaItem label={t('meetings.recorded')}>
           {data.created_at
-            ? new Date(data.created_at).toLocaleDateString(i18n.language, { dateStyle: 'long' })
+            ? utc(data.created_at).toLocaleDateString(i18n.language, { dateStyle: 'long' })
             : '—'}
         </MetaItem>
         <MetaItem label={t('meetings.duration')} testId="meeting-duration">

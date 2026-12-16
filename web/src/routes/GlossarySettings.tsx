@@ -151,6 +151,15 @@ function TermRow({ item, canEdit }: { item: GlossaryTerm; canEdit: boolean }) {
       }
     },
   });
+  useEffect(() => {
+    if (!canEdit) {
+      setEditing(false);
+      setConfirming(false);
+      update.reset();
+      remove.reset();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reset only when edit rights are lost
+  }, [canEdit]);
   const removeMessage = isForbidden(remove.error) ? t('glossary.adminOnly') : t('glossary.deleteFailed');
 
   return (
