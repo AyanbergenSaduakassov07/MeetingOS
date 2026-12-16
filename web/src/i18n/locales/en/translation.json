@@ -192,12 +192,7 @@
     "vagueTitle": "Needs sharpening before approval",
     "vagueConfirm": "Confirm as written",
     "vagueConfirmFailed": "Could not confirm. Try again.",
-    "vague": {
-      "no_owner": "No owner named",
-      "no_deadline": "No deadline",
-      "vague_verb": "Vague wording (\"look into\", \"consider\")",
-      "vague_time": "Vague timing (\"soon\")"
-    },
+    "vague": {"no_owner": "No owner named", "no_deadline": "No deadline", "vague_verb": "Vague wording (\"look into\", \"consider\")", "vague_time": "Vague timing (\"soon\")"},
     "noApprovals": "No approvals recorded.",
     "approvedBy": "Approved by {{name}}",
     "agreedBy": "Agreement recorded by {{name}}",
@@ -806,6 +801,7 @@
     "limit": "Too many responses from this link. Try again later.",
     "rejected": "The response was rejected. Check the name and comment length.",
     "failed": "Could not send. Try again.",
+    "refreshFailed": "Saved, but the list could not be refreshed. Reload the page to see it.",
     "loading": "Loading...",
     "expires": "Link valid until {{when}}",
     "empty": "No points to review."

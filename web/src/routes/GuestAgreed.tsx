@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
@@ -57,25 +57,48 @@ export function GuestAgreed() {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; key: string } | null>(null);
 
-  const load = () =>
+  const [stale, setStale] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
+  const noticeRef = useRef<HTMLDivElement>(null);
+  const commentRef = useRef<HTMLTextAreaElement>(null);
+
+  // Only the first load is fatal; a failed refresh keeps the current view.
+  const load = (first: boolean) =>
     request<AgreedView>(api(token))
-      .then(setView)
-      .catch((e) => setFatal(errorKey(e)));
+      .then((v) => {
+        setView(v);
+        setStale(false);
+      })
+      .catch((e) => (first ? setFatal(errorKey(e)) : setStale(true)));
   // biome-ignore lint/correctness/useExhaustiveDependencies: load only depends on token.
   useEffect(() => {
-    load();
+    load(true);
   }, [token]);
+  // The page is long on mobile: bring feedback into view (name errors focus the input instead).
+  useEffect(() => {
+    if (notice && notice.key !== 'guestAgreed.nameRequired') noticeRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [notice, stale]);
+  useEffect(() => {
+    if (commenting) commentRef.current?.focus();
+  }, [commenting]);
 
   if (fatal) return <Page title={t('guestAgreed.title')}><p role="alert">{t(fatal)}</p></Page>;
   if (!view) return <Page title={t('guestAgreed.title')}><p>{t('guestAgreed.loading')}</p></Page>;
 
   const languages = presentLanguages(view.points);
   const active = (shown ?? languages.slice(0, 2)).filter((l) => languages.includes(l));
-  const toggleLang = (l: string) =>
+  const toggleLang = (l: string) => {
+    if (active.includes(l) && active.length === 1) return; // keep at least one language
     setShown(active.includes(l) ? active.filter((x) => x !== l) : [...active, l]);
+  };
 
   const send = async (pointId: string | null, status: 'confirmed' | 'commented') => {
-    if (!name.trim()) return setNotice({ ok: false, key: 'guestAgreed.nameRequired' });
+    if (!name.trim()) {
+      setNotice({ ok: false, key: 'guestAgreed.nameRequired' });
+      nameRef.current?.focus();
+      nameRef.current?.scrollIntoView({ block: 'center' });
+      return;
+    }
     setBusy(true);
     setNotice(null);
     try {
@@ -92,7 +115,7 @@ export function GuestAgreed() {
       setCommenting(null);
       setComment('');
       setNotice({ ok: true, key: 'guestAgreed.sent' });
-      await load();
+      await load(false);
     } catch (e) {
       setNotice({ ok: false, key: errorKey(e) });
     } finally {
@@ -122,6 +145,7 @@ export function GuestAgreed() {
         <Label htmlFor="guest-name">{t('guestAgreed.name')}</Label>
         <Input
           id="guest-name"
+          ref={nameRef}
           value={name}
           maxLength={100}
           required
@@ -147,11 +171,14 @@ export function GuestAgreed() {
           ))}
         </fieldset>
       )}
-      {notice && (
-        <p role={notice.ok ? 'status' : 'alert'} className={notice.ok ? 'text-sm' : 'text-sm text-destructive'}>
-          {t(notice.key)}
-        </p>
-      )}
+      <div ref={noticeRef} className="space-y-1">
+        {notice && (
+          <p role={notice.ok ? 'status' : 'alert'} className={notice.ok ? 'text-sm' : 'text-sm text-destructive'}>
+            {t(notice.key)}
+          </p>
+        )}
+        {stale && <p role="status" className="text-xs text-muted-foreground">{t('guestAgreed.refreshFailed')}</p>}
+      </div>
       {view.points.length === 0 && <p>{t('guestAgreed.empty')}</p>}
       <ol className="space-y-4">
         {view.points.map((p) => (
@@ -169,7 +196,7 @@ export function GuestAgreed() {
             {commenting === p.id ? (
               <div className="space-y-2">
                 <Label htmlFor={`c-${p.id}`}>{t('guestAgreed.commentLabel')}</Label>
-                <Textarea id={`c-${p.id}`} value={comment} maxLength={2000} onChange={(e) => setComment(e.target.value)} />
+                <Textarea id={`c-${p.id}`} ref={commentRef} value={comment} maxLength={2000} onChange={(e) => setComment(e.target.value)} />
                 <div className="flex gap-2">
                   <Button type="button" size="sm" disabled={busy || !comment.trim()} onClick={() => send(p.id, 'commented')}>
                     {t('guestAgreed.send')}
