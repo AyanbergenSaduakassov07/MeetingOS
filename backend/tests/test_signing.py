@@ -163,3 +163,38 @@ def test_real_cms_rejects_tampered_signed_attributes():
     der[index] ^= 0x01
     with pytest.raises(signing.SignatureError):
         signing.verify_cms(b"minutes", bytes(der))
+
+
+def test_retention_purge_removes_signed_approvals(db):
+    from backend.database import Approval
+    from backend.meetings import retention
+
+    org = Organization(name="KZ2", slug="kz2", retention_days=30)
+    db.add(org)
+    db.flush()
+    old = Meeting(org_id=org.id, title="old", status="completed", created_at=datetime.now(UTC) - timedelta(days=90))
+    keep = Meeting(org_id=org.id, title="new", status="completed")
+    db.add_all([old, keep])
+    db.commit()
+    ids = {}
+    for key, meeting, artifact in (
+        ("minutes", old, old.id),
+        ("followup", old, f"{old.id}:followup:x"),
+        ("other", keep, keep.id),
+    ):
+        row = approvals.save_draft(db, org.id, artifact, "Text")
+        ids[key] = row.id
+        db.add(
+            ApprovalSignature(
+                approval_id=row.id, org_id=org.id, cms="Y21z", content_sha256="0", cert_serial="ab",
+                cert_not_after=datetime(2030, 1, 1, tzinfo=UTC),
+            )
+        )
+    db.commit()
+
+    retention.purge_expired(db, commit=True)
+
+    assert db.query(Approval).filter(Approval.id.in_([ids["minutes"], ids["followup"]])).count() == 0
+    assert db.query(ApprovalSignature).filter_by(approval_id=ids["minutes"]).count() == 0
+    assert db.query(ApprovalSignature).filter_by(approval_id=ids["followup"]).count() == 0
+    assert db.get(Approval, ids["other"]) and db.get(ApprovalSignature, ids["other"])
