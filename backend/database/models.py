@@ -1188,6 +1188,38 @@ class LiveJoinToken(Base):
     created_at = Column(DateTime(timezone=True), default=_utcnow)
 
 
+class AgreedPointSet(Base):
+    """Bilingual agreed points of a negotiation, confirmed by the counterparty through a guest link.
+
+    Only the token hash is stored. ``points`` is a list of ``{"id": str, "text": {lang: text}}``.
+    """
+
+    __tablename__ = "agreed_point_sets"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    org_id = Column(String, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True)
+    meeting_id = Column(String, ForeignKey("meetings.id", ondelete="CASCADE"), nullable=False, index=True)
+    points = Column(JSON, nullable=False)
+    token_hash = Column(String, nullable=False, unique=True)
+    expires_at = Column(DateTime(timezone=True), nullable=False)
+    created_by = Column(String, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
+class AgreedPointConfirmation(Base):
+    """A counterparty's confirmation or comment. ``point_id`` is None for the whole set."""
+
+    __tablename__ = "agreed_point_confirmations"
+
+    id = Column(String, primary_key=True, default=_uuid)
+    set_id = Column(String, ForeignKey("agreed_point_sets.id", ondelete="CASCADE"), nullable=False, index=True)
+    point_id = Column(String, nullable=True)
+    status = Column(String, nullable=False)  # "confirmed" | "commented"
+    comment = Column(Text, nullable=True)
+    guest_name = Column(String, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=_utcnow)
+
+
 class SegmentTranslation(Base):
     """One translation of one final segment. The source text is never replaced."""
 

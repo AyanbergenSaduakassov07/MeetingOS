@@ -44,7 +44,7 @@ PROTECTED_PREFIXES = ("/api", "/mcp", "/docs", "/redoc", "/openapi.json")
 # Login has to be reachable without credentials, or nobody can log in.
 PUBLIC_PATHS = frozenset({"/api/session", "/api/session/magic", "/api/session/magic/consume"})
 # Guest caption viewers: these routes accept a join token or the key, and check it themselves.
-SELF_CHECKED_PREFIXES = ("/api/live/view/",)
+SELF_CHECKED_PREFIXES = ("/api/live/view/", "/api/guest/agreed/")
 
 
 def configured_key() -> str | None:

@@ -1,0 +1,108 @@
+"""Agreed points: hash-only token, no-account guest confirmation, expiry, cap, org scoping."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app import create_app
+from backend.auth import API_KEY_ENV
+from backend.database import Meeting, Organization, ensure_default_org
+from backend.database.models import AgreedPointConfirmation, AgreedPointSet
+from backend.meetings import agreed_points as svc
+
+KEY = "test-key-0123456789abcdef"
+AUTH = {"Authorization": f"Bearer {KEY}"}
+POINTS = [{"text": {"en": "Delivery in Q3", "ru": "Поставка в 3 квартале"}}]
+
+
+@pytest.fixture
+def env(monkeypatch, data_dir, db):
+    monkeypatch.setenv(API_KEY_ENV, KEY)
+    ensure_default_org()
+    org = db.query(Organization).first()
+    meeting = Meeting(org_id=org.id, title="Talks", status="ended")
+    db.add(meeting)
+    db.commit()
+    with TestClient(create_app()) as client:
+        yield client, meeting, org
+
+
+def _create(client, meeting):
+    r = client.post(f"/api/meetings/{meeting.id}/agreed-points", json={"points": POINTS}, headers=AUTH)
+    assert r.status_code == 201, r.text
+    return r.json(), r.json()["guest_url"].rsplit("/", 1)[1]
+
+
+def test_create_stores_only_hash_and_guest_works_without_key(env, db):
+    client, meeting, _ = env
+    body, token = _create(client, meeting)
+    row = db.get(AgreedPointSet, body["set_id"])
+    assert token not in (row.token_hash, str(row.points)) and len(row.token_hash) == 64
+    page = client.get(f"/api/guest/agreed/{token}")  # no Authorization header
+    assert page.status_code == 200 and page.json()["points"][0]["text"]["en"] == "Delivery in Q3"
+    point_id = page.json()["points"][0]["id"]
+    ok = client.post(f"/api/guest/agreed/{token}/confirm", json={"point_id": point_id, "status": "confirmed", "guest_name": "Ivan"})
+    assert ok.status_code == 201 and ok.json()["at"]
+    assert client.get(f"/api/guest/agreed/{token}").json()["confirmations"][0]["guest_name"] == "Ivan"
+    listed = client.get(f"/api/meetings/{meeting.id}/agreed-points", headers=AUTH).json()
+    assert listed[0]["confirmations"][0]["at"] and token not in str(listed)
+
+
+def test_authenticated_routes_still_need_the_key(env):
+    client, meeting, _ = env
+    assert client.post(f"/api/meetings/{meeting.id}/agreed-points", json={"points": POINTS}).status_code == 401
+
+
+def test_wrong_and_expired_token_are_both_404(env, db):
+    client, meeting, _ = env
+    body, token = _create(client, meeting)
+    assert client.get("/api/guest/agreed/nope").status_code == 404
+    row = db.get(AgreedPointSet, body["set_id"])
+    row.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+    db.commit()
+    assert client.get(f"/api/guest/agreed/{token}").status_code == 404
+    assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "x"}).status_code == 404
+
+
+def test_twenty_first_confirmation_is_429(env):
+    client, meeting, _ = env
+    _, token = _create(client, meeting)
+    for _ in range(20):
+        assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "x"}).status_code == 201
+    assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "x"}).status_code == 429
+
+
+def test_token_for_one_set_cannot_touch_another(env, db):
+    client, meeting, _ = env
+    a, token_a = _create(client, meeting)
+    b, token_b = _create(client, meeting)
+    point_a = client.get(f"/api/guest/agreed/{token_a}").json()["points"][0]["id"]
+    r = client.post(f"/api/guest/agreed/{token_b}/confirm", json={"point_id": point_a, "status": "confirmed", "guest_name": "x"})
+    assert r.status_code == 422  # point ids belong to their own set
+    client.post(f"/api/guest/agreed/{token_a}/confirm", json={"status": "confirmed", "guest_name": "x"})
+    assert client.get(f"/api/guest/agreed/{token_b}").json()["confirmations"] == []
+    assert db.query(AgreedPointConfirmation).filter_by(set_id=b["set_id"]).count() == 0
+
+
+def test_commented_needs_text_and_points_need_two_languages(env):
+    client, meeting, _ = env
+    _, token = _create(client, meeting)
+    assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "commented", "guest_name": "x"}).status_code == 422
+    bad = client.post(f"/api/meetings/{meeting.id}/agreed-points", json={"points": [{"text": {"en": "only"}}]}, headers=AUTH)
+    assert bad.status_code == 422
+
+
+def test_org_cannot_create_for_another_orgs_meeting(db):
+    mine = Organization(name="A", slug="a")
+    other = Organization(name="B", slug="b")
+    db.add(mine)
+    db.add(other)
+    db.flush()
+    foreign = Meeting(org_id=other.id, title="Theirs", status="ended")
+    db.add(foreign)
+    db.commit()
+    with pytest.raises(svc.AgreedPointsNotFoundError):
+        svc.create_set(db, mine.id, foreign.id, POINTS, None)
