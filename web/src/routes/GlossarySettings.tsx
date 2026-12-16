@@ -16,6 +16,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ApiError, api, type GlossaryTerm } from '@/lib/api';
+import { useSession } from '@/lib/session';
 
 const KEY = ['glossary'];
 const parseAliases = (text: string) =>
@@ -24,7 +25,7 @@ const parseAliases = (text: string) =>
     .map((a) => a.trim())
     .filter(Boolean);
 
-/** Why a write failed: 403 means the caller is not an admin (the session does not expose the role), 422 a bad or duplicate term. */
+/** Why a write failed: 403 means the caller is not an admin (a race with a role change), 422 a bad or duplicate term. */
 function useWriteError(error: unknown) {
   const { t } = useTranslation();
   if (!error) return null;
@@ -97,7 +98,7 @@ function TermForm({
   );
 }
 
-function TermRow({ item }: { item: GlossaryTerm }) {
+function TermRow({ item, canEdit }: { item: GlossaryTerm; canEdit: boolean }) {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -170,29 +171,33 @@ function TermRow({ item }: { item: GlossaryTerm }) {
               <p className="text-sm text-muted-foreground">{item.aliases.join(', ')}</p>
             )}
           </div>
-          <Button
-            ref={editRef}
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label={t('glossary.editTerm', { term: item.term })}
-            onClick={() => setEditing(true)}
-          >
-            {t('glossary.edit')}
-          </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            aria-label={t('glossary.deleteTerm', { term: item.term })}
-            disabled={remove.isPending}
-            onClick={() => {
-              remove.reset();
-              setConfirming(true);
-            }}
-          >
-            {t('glossary.delete')}
-          </Button>
+          {canEdit && (
+              <>
+              <Button
+                ref={editRef}
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={t('glossary.editTerm', { term: item.term })}
+                onClick={() => setEditing(true)}
+              >
+                {t('glossary.edit')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={t('glossary.deleteTerm', { term: item.term })}
+                disabled={remove.isPending}
+                onClick={() => {
+                  remove.reset();
+                  setConfirming(true);
+                }}
+              >
+                {t('glossary.delete')}
+              </Button>
+              </>
+          )}
         </div>
       )}
       <AlertDialog open={confirming} onOpenChange={setConfirming}>
@@ -225,6 +230,7 @@ export function GlossarySettings() {
   const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [formKey, setFormKey] = useState(0); // remounting clears the add form after a save
+  const { isAdmin } = useSession();
   const terms = useQuery({ queryKey: KEY, queryFn: api.listGlossary });
   const add = useMutation({
     mutationFn: ({ term, aliases }: { term: string; aliases: string[] }) =>
@@ -240,16 +246,22 @@ export function GlossarySettings() {
     <div className="mx-auto max-w-4xl px-6 py-6" data-testid="glossary-settings">
       <h2 className="font-display text-xl font-semibold">{t('glossary.title')}</h2>
       <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{t('glossary.help')}</p>
-      <div className="mt-4">
-        <TermForm
-          key={formKey}
-          submitLabel={t('glossary.add')}
-          pendingLabel={t('glossary.adding')}
-          pending={add.isPending}
-          error={add.error}
-          onSubmit={(term, aliases) => add.mutate({ term, aliases })}
-        />
-      </div>
+      {isAdmin ? (
+        <div className="mt-4">
+          <TermForm
+            key={formKey}
+            submitLabel={t('glossary.add')}
+            pendingLabel={t('glossary.adding')}
+            pending={add.isPending}
+            error={add.error}
+            onSubmit={(term, aliases) => add.mutate({ term, aliases })}
+          />
+        </div>
+      ) : (
+        <p className="mt-4 text-sm text-muted-foreground" data-testid="glossary-readonly">
+          {t('glossary.readOnly')}
+        </p>
+      )}
       <div className="mt-6">
         {terms.isError ? (
           <ErrorNotice message={t('glossary.loadFailed')} error={terms.error} onRetry={() => terms.refetch()} />
@@ -260,7 +272,7 @@ export function GlossarySettings() {
         ) : (
           <ul className="divide-y divide-border rounded-lg border border-border bg-card px-4">
             {terms.data.map((item) => (
-              <TermRow key={item.id} item={item} />
+              <TermRow key={item.id} item={item} canEdit={isAdmin} />
             ))}
           </ul>
         )}

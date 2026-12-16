@@ -786,6 +786,7 @@
     "saveFailed": "Could not save the term.",
     "deleteFailed": "Could not delete the term.",
     "adminOnly": "Only an administrator can change the glossary.",
+    "readOnly": "The glossary is read-only for your role. Ask an administrator to add or change terms.",
     "duplicate": "This term is already in the glossary.",
     "editTerm": "Edit {{term}}",
     "deleteTerm": "Delete {{term}}"

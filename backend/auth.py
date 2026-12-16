@@ -28,6 +28,7 @@ from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from .database import new_session
+from .database.models import UserRole
 from .meetings.accounts import OrgUser, authenticate, legacy_actor, teams_enabled
 from .meetings.audit import record_access
 
@@ -194,6 +195,7 @@ class SessionOut(BaseModel):
     authenticated: bool
     teams: bool | None = None
     role: str | None = None
+    is_admin: bool | None = None  # same rule as require_admin: the shared-key caller (no user_id) counts as admin
 
 
 @router.get("", response_model=SessionOut, response_model_exclude_none=True)
@@ -203,12 +205,14 @@ async def session_status(request: Request) -> SessionOut:
             actor = await current_org_user(request)
         except HTTPException:
             return SessionOut(auth_required=True, authenticated=False, teams=True)
-        return SessionOut(auth_required=True, authenticated=True, teams=True, role=actor.role)
+        admin = actor.user_id is None or actor.role == UserRole.ADMIN.value
+        return SessionOut(auth_required=True, authenticated=True, teams=True, role=actor.role, is_admin=admin)
     key = configured_key()
     if key is None:
-        return SessionOut(auth_required=False, authenticated=True)
+        return SessionOut(auth_required=False, authenticated=True, is_admin=True)
     headers = {k.lower(): v for k, v in request.headers.raw}
-    return SessionOut(auth_required=True, authenticated=is_authenticated(headers, key))
+    ok = is_authenticated(headers, key)
+    return SessionOut(auth_required=True, authenticated=ok, is_admin=True if ok else None)
 
 
 @router.post("", status_code=status.HTTP_204_NO_CONTENT)

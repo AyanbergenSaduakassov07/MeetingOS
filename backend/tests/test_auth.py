@@ -56,7 +56,7 @@ def test_login_sets_cookie_that_authenticates_later_requests(keyed):
     assert cookie and KEY not in cookie  # cookie is derived from the key, never the key itself
 
     assert keyed.get("/api/meetings").status_code == 200
-    assert keyed.get("/api/session").json() == {"auth_required": True, "authenticated": True}
+    assert keyed.get("/api/session").json() == {"auth_required": True, "authenticated": True, "is_admin": True}
 
 
 def test_login_with_wrong_key_is_refused(keyed):

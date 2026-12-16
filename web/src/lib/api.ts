@@ -584,6 +584,9 @@ export interface GlossaryTerm {
 export interface Session {
   auth_required: boolean;
   authenticated: boolean;
+  teams?: boolean;
+  role?: string;
+  is_admin?: boolean;
 }
 
 export interface MinuteLine {
