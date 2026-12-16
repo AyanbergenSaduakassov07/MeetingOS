@@ -528,6 +528,28 @@ export interface DecisionConflict {
   low_confidence: boolean;
 }
 
+export interface ChairItem {
+  id: string;
+  kind: string;
+  text: string;
+  owner_id: string | null;
+  deadline: string | null;
+  confirmed: boolean;
+  missing: ('owner' | 'deadline')[];
+}
+export interface ChairList {
+  items: ChairItem[];
+  unconfirmed: number;
+  can_close: boolean;
+}
+export interface AgreedSet {
+  set_id: string;
+  points: { id?: string; text: Record<string, string> }[];
+  expires_at: string | null;
+  revoked_at: string | null;
+  confirmations: { point_id: string | null; status: string; comment: string | null; guest_name: string; at: string }[];
+}
+
 const get = <T>(path: string) => request<T>(path);
 const sendJson = <T>(method: string, path: string, body: unknown) =>
   request<T>(path, {
@@ -737,6 +759,17 @@ export const api = {
       cms_base64: cmsBase64,
     }),
   listEntities: () => get<{ id: string; name: string; aliases: string[] }[]>('/api/entities'),
+  getChair: (meetingId: string) => get<ChairList>(`/api/meetings/${encodeURIComponent(meetingId)}/chair`),
+  confirmChair: (meetingId: string, body: { record_id: string; owner_id?: string; deadline?: string }) =>
+    sendJson<ChairItem>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/chair/confirm`, body),
+  listAgreedSets: (meetingId: string) =>
+    get<AgreedSet[]>(`/api/meetings/${encodeURIComponent(meetingId)}/agreed-points`),
+  revokeAgreedSet: (meetingId: string, setId: string) =>
+    sendJson<{ set_id: string; revoked_at: string }>(
+      'POST',
+      `/api/meetings/${encodeURIComponent(meetingId)}/agreed-points/${encodeURIComponent(setId)}/revoke`,
+      {},
+    ),
   draftFollowup: (meetingId: string, entityId: string, language: string) =>
     sendJson<Approval>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/followup`, {
       entity_id: entityId,

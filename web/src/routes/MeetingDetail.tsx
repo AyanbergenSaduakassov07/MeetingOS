@@ -22,6 +22,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { Breadcrumb } from '@/components/Breadcrumb';
+import { AgreedPoints } from '@/components/AgreedPoints';
+import { ChairPanel } from '@/components/ChairPanel';
 import { CitationTime } from '@/components/CitationTime';
 import { FollowUpLetter } from '@/components/FollowUpLetter';
 import { ItemCard, type ItemKind } from '@/components/ItemCard';
@@ -472,6 +474,16 @@ function useRecordSections({
       id: 'followupLetter',
       label: t('followupLetter.title'),
       content: <FollowUpLetter meetingId={data.id} language={language} />,
+    });
+    sections.push({
+      id: 'chair',
+      label: t('chair.title'),
+      content: <ChairPanel meetingId={data.id} />,
+    });
+    sections.push({
+      id: 'agreedStaff',
+      label: t('agreedStaff.title'),
+      content: <AgreedPoints meetingId={data.id} language={language} />,
     });
   }
   // Commitments and topics appear only when the record has them.

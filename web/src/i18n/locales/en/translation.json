@@ -826,5 +826,41 @@
     "reviewerHint": "Must match your signed-in name if you are signed in.",
     "newLetter": "New letter",
     "entitiesFailed": "Could not load counterparties."
+  },
+  "chair": {
+    "title": "Chair",
+    "hint": "Confirm the owner and deadline of each decision and instruction before closing the meeting. A decision needs an owner only.",
+    "unconfirmed_one": "{{count}} unconfirmed",
+    "unconfirmed_other": "{{count}} unconfirmed",
+    "confirmed": "Confirmed",
+    "owner": "Owner",
+    "chooseOwner": "Choose owner",
+    "deadline": "Deadline",
+    "confirm": "Confirm",
+    "confirming": "Confirming...",
+    "empty": "No decisions or instructions to confirm.",
+    "peopleFailed": "Could not load the list of people.",
+    "failed": "Could not load or confirm.",
+    "kind": {
+      "decision": "Decision",
+      "action_item": "Action item",
+      "poruchenie": "Instruction",
+      "commitment": "Commitment"
+    }
+  },
+  "agreedStaff": {
+    "title": "Agreed points",
+    "empty": "No agreed-points links for this meeting.",
+    "active": "Active",
+    "expires": "Expires {{date}}",
+    "confirmations_one": "{{count}} confirmation",
+    "confirmations_other": "{{count}} confirmations",
+    "revokedAt": "Revoked {{date}}",
+    "revoke": "Revoke",
+    "revoking": "Revoking...",
+    "revokeTitle": "Revoke this link?",
+    "revokeBody": "The guest link stops working at once. Existing confirmations are kept.",
+    "notFound": "This set no longer exists.",
+    "failed": "Could not load or revoke."
   }
 }
