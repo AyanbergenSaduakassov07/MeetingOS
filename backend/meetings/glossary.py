@@ -36,6 +36,8 @@ def _validate(term: str, aliases: list[str] | None) -> tuple[str, list[str]]:
         alias = _clean(alias)
         if not MIN_ALIAS_LENGTH <= len(alias) <= MAX_TERM_LENGTH:
             raise GlossaryError(f"An alias needs {MIN_ALIAS_LENGTH}-{MAX_TERM_LENGTH} characters")
+        if "," in alias:  # the settings form edits aliases as one comma-separated field
+            raise GlossaryError("An alias cannot contain a comma")
         if alias.casefold() not in seen:
             seen.add(alias.casefold())
             cleaned.append(alias)

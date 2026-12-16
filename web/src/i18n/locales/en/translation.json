@@ -787,7 +787,8 @@
     "deleteFailed": "Could not delete the term.",
     "adminOnly": "Only an administrator can change the glossary.",
     "duplicate": "This term is already in the glossary.",
-    "readOnlyNote": "Administrators edit the glossary."
+    "editTerm": "Edit {{term}}",
+    "deleteTerm": "Delete {{term}}"
   },
   "integrations": {
     "title": "Connect an AI client",

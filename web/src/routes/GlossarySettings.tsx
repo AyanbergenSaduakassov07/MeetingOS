@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { EmptyState } from '@/components/EmptyState';
 import { ErrorNotice } from '@/components/ErrorNotice';
@@ -29,7 +29,9 @@ function useWriteError(error: unknown) {
   const { t } = useTranslation();
   if (!error) return null;
   if (error instanceof ApiError && error.status === 403) return t('glossary.adminOnly');
-  if (error instanceof ApiError && error.status === 422) return error.message;
+  if (error instanceof ApiError && error.status === 422) {
+    return /already/i.test(error.message) ? t('glossary.duplicate') : error.message; // detail is English-only
+  }
   return t('glossary.saveFailed');
 }
 
@@ -54,8 +56,11 @@ function TermForm({
   const [term, setTerm] = useState(initial?.term ?? '');
   const [aliases, setAliases] = useState(initial?.aliases.join(', ') ?? '');
   const message = useWriteError(error);
+  const errorId = useId();
+  const invalid = message ? { 'aria-invalid': true, 'aria-describedby': errorId } : {};
   const submit = (event: FormEvent) => {
     event.preventDefault();
+    if (pending) return; // Enter bypasses the disabled button
     onSubmit(term, parseAliases(aliases));
   };
   return (
@@ -68,6 +73,7 @@ function TermForm({
           placeholder={t('glossary.term')}
           maxLength={100}
           className="min-w-40 flex-1"
+          {...invalid}
         />
         <Input
           value={aliases}
@@ -75,6 +81,7 @@ function TermForm({
           aria-label={t('glossary.aliases')}
           placeholder={t('glossary.aliases')}
           className="min-w-56 flex-[2]"
+          {...invalid}
         />
         <Button type="submit" disabled={pending || !term.trim()}>
           {pending ? pendingLabel : submitLabel}
@@ -85,7 +92,7 @@ function TermForm({
           </Button>
         )}
       </div>
-      {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
+      {message && <p id={errorId} role="alert" className="text-sm text-destructive">{message}</p>}
     </form>
   );
 }
@@ -95,13 +102,31 @@ function TermRow({ item }: { item: GlossaryTerm }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const editRef = useRef<HTMLButtonElement>(null);
+  const [restoreFocus, setRestoreFocus] = useState(false);
+  useEffect(() => {
+    if (!editing && restoreFocus) {
+      editRef.current?.focus();
+      setRestoreFocus(false);
+    }
+  }, [editing, restoreFocus]);
+  const closeForm = () => {
+    setEditing(false);
+    setRestoreFocus(true);
+  };
   const refresh = () => queryClient.invalidateQueries({ queryKey: KEY });
   const update = useMutation({
     mutationFn: ({ term, aliases }: { term: string; aliases: string[] }) =>
       api.updateGlossaryTerm(item.id, term, aliases),
     onSuccess: async () => {
       await refresh();
-      setEditing(false);
+      closeForm();
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 404) {
+        await refresh(); // the term was deleted elsewhere
+        closeForm();
+      }
     },
   });
   const remove = useMutation({
@@ -109,6 +134,12 @@ function TermRow({ item }: { item: GlossaryTerm }) {
     onSuccess: async () => {
       setConfirming(false);
       await refresh();
+    },
+    onError: async (error) => {
+      if (error instanceof ApiError && error.status === 404) {
+        setConfirming(false); // already gone
+        await refresh();
+      }
     },
   });
   const removeMessage =
@@ -128,7 +159,7 @@ function TermRow({ item }: { item: GlossaryTerm }) {
           onSubmit={(term, aliases) => update.mutate({ term, aliases })}
           onCancel={() => {
             update.reset();
-            setEditing(false);
+            closeForm();
           }}
         />
       ) : (
@@ -139,13 +170,21 @@ function TermRow({ item }: { item: GlossaryTerm }) {
               <p className="text-sm text-muted-foreground">{item.aliases.join(', ')}</p>
             )}
           </div>
-          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+          <Button
+            ref={editRef}
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-label={t('glossary.editTerm', { term: item.term })}
+            onClick={() => setEditing(true)}
+          >
             {t('glossary.edit')}
           </Button>
           <Button
             type="button"
             size="sm"
             variant="outline"
+            aria-label={t('glossary.deleteTerm', { term: item.term })}
             disabled={remove.isPending}
             onClick={() => {
               remove.reset();
@@ -192,6 +231,7 @@ export function GlossarySettings() {
       api.addGlossaryTerm(term, aliases),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: KEY });
+      add.reset();
       setFormKey((k) => k + 1);
     },
   });

@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..meetings import glossary
+from ..meetings.glossary import MAX_ALIASES
 from .scoping import request_db as get_db, require_admin
 
 router = APIRouter(tags=["glossary"])
@@ -14,7 +15,7 @@ router = APIRouter(tags=["glossary"])
 
 class TermIn(BaseModel):
     term: str
-    aliases: list[str] = Field(default_factory=list)
+    aliases: list[str] = Field(default_factory=list, max_length=MAX_ALIASES + 20)  # cap payload; dedupe may still trim
 
 
 class TermOut(BaseModel):
