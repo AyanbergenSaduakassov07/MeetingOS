@@ -534,6 +534,7 @@ def patch_speaker(
     org_id: str = Query(min_length=1),
     db: Session = Depends(get_db),
 ) -> SpeakerRename:
+    ensure_meeting_open(db, meeting_id)
     speaker = rename_speaker(
         db, org_id=org_id, meeting_id=meeting_id, speaker_id=speaker_id, display_label=payload.display_label
     )

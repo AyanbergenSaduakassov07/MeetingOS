@@ -112,11 +112,18 @@ def close_meeting(meeting_id: str, request: Request, body: CloseIn | None = None
 @router.post("/api/meetings/{meeting_id}/reopen")
 def reopen_meeting(meeting_id: str, request: Request, db: Session = Depends(request_db)):
     """Admin only: clear ``closed_at`` so records can change again. No-op when not closed."""
+    meeting = db.get(Meeting, meeting_id)
     if not _is_admin(db.info["actor"]):
         raise HTTPException(403, "Only an administrator can reopen a meeting")
-    meeting = db.get(Meeting, meeting_id)
     if meeting.closed_at is not None:
-        meeting.closed_at = None
+        # Conditional update: of two concurrent reopeners only one audits.
+        won = (
+            db.query(Meeting).filter(Meeting.id == meeting_id, Meeting.closed_at.is_not(None)).update(
+                {"closed_at": None}, synchronize_session=False
+            )
+            == 1
+        )
         db.commit()
-        request.state.access_event = AccessEvent("reopen", "meeting", meeting_id)
+        if won:
+                request.state.access_event = AccessEvent("reopen", "meeting", meeting_id)
     return {"meeting_id": meeting_id, "closed_at": None}

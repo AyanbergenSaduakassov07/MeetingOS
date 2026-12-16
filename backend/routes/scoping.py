@@ -87,7 +87,7 @@ def require_admin(db: Session, message: str) -> None:
 
 
 def ensure_meeting_open(db: Session, meeting_id: str | None) -> None:
-    """409 ``meeting_closed`` when the meeting was closed: closing finalizes the minutes."""
+    """409 ``meeting_closed`` when the meeting was closed: closing locks records (decisions, chair confirmation, title, agreed points, speaker names), not the minutes text."""
     if meeting_id and (meeting := db.get(Meeting, meeting_id)) is not None and meeting.closed_at is not None:
         raise HTTPException(409, "meeting_closed")
 

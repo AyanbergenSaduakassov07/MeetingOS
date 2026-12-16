@@ -168,7 +168,8 @@ async def verify_record(
 async def change_status(
     kind: str, record_id: str, body: StatusIn, org_id: str | None = Query(None), db: Session = Depends(get_db)
 ) -> RecordOut:
-    ensure_record_open(db, kind, record_id)
+    if kind == "decision":  # assignees must still be able to mark work done after close
+        ensure_record_open(db, kind, record_id)
     view = _call(
         ledger.update_status,
         db,
@@ -203,7 +204,7 @@ async def confirm_vague(
 async def supersede_decision(
     record_id: str, body: SupersedeIn, org_id: str | None = Query(None), db: Session = Depends(get_db)
 ) -> RecordOut:
-    ensure_record_open(db, "decision", record_id)
+    ensure_record_open(db, "decision", body.new_id)  # the superseding decision's meeting must be open
     view = _call(
         ledger.supersede,
         db,
