@@ -540,6 +540,7 @@ export interface ChairItem {
 }
 export interface ChairList {
   items: ChairItem[];
+  truncated: boolean;
   unconfirmed: number;
   can_close: boolean;
   can_force: boolean;
@@ -783,7 +784,7 @@ export const api = {
   confirmChair: (meetingId: string, body: { record_id: string; owner_id?: string; deadline?: string }) =>
     sendJson<ChairItem>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/chair/confirm`, body),
   listAgreedSets: (meetingId: string) =>
-    get<AgreedSet[]>(`/api/meetings/${encodeURIComponent(meetingId)}/agreed-points`),
+    get<{ sets: AgreedSet[]; truncated: boolean }>(`/api/meetings/${encodeURIComponent(meetingId)}/agreed-points`).then(({ sets }) => sets),
   revokeAgreedSet: (meetingId: string, setId: string) =>
     sendJson<{ set_id: string; revoked_at: string }>(
       'POST',

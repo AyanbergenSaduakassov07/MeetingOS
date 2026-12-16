@@ -28,15 +28,16 @@ class ConfirmIn(BaseModel):
 @router.get("/api/meetings/{meeting_id}/chair")
 def get_chair(meeting_id: str, require_confirmed: bool = False, db: Session = Depends(request_db)) -> dict:
     org_id = db.info["actor"].org_id
-    items = chair.list_items(db, org_id, meeting_id)
-    pending = [i for i in items if not i.confirmed]
+    items, truncated = chair.list_items(db, org_id, meeting_id)
+    pending = len(chair.unconfirmed(db, org_id, meeting_id)) if truncated else sum(not i.confirmed for i in items)
     if require_confirmed and pending:
-        raise HTTPException(409, f"{len(pending)} item(s) need the chair's owner/deadline confirmation")
+        raise HTTPException(409, f"{pending} item(s) need the chair's owner/deadline confirmation")
     actor = db.info["actor"]
     meeting = db.get(Meeting, meeting_id)
     return {
         "items": [asdict(i) for i in items],
-        "unconfirmed": len(pending),
+        "truncated": truncated,
+        "unconfirmed": pending,
         "can_close": not pending,
         "can_force": _is_admin(actor),
         "closed_at": meeting.closed_at.isoformat() if meeting and meeting.closed_at else None,

@@ -15,6 +15,7 @@ from ..database.models import AgreedPointConfirmation, AgreedPointSet, Meeting
 
 TOKEN_TTL = timedelta(days=14)
 MAX_CONFIRMATIONS = 20
+AGREED_MAX_SETS = 200
 STATUSES = ("confirmed", "commented")
 
 
@@ -68,6 +69,17 @@ def create_set(
     db.add(row)
     db.commit()
     return row, token
+
+
+def list_sets(db: Session, org_id: str, meeting_id: str) -> tuple[list[AgreedPointSet], bool]:
+    query = (
+        select(AgreedPointSet)
+        .where(AgreedPointSet.org_id == org_id, AgreedPointSet.meeting_id == meeting_id)
+        .order_by(AgreedPointSet.created_at.desc(), AgreedPointSet.id.desc())
+        .limit(AGREED_MAX_SETS + 1)
+    )
+    rows = list(db.scalars(query))
+    return rows[:AGREED_MAX_SETS], len(rows) > AGREED_MAX_SETS
 
 
 def resolve(db: Session, token: str) -> AgreedPointSet:

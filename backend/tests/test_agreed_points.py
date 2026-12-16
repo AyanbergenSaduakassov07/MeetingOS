@@ -48,7 +48,7 @@ def test_create_stores_only_hash_and_guest_works_without_key(env, db):
     assert ok.status_code == 201 and ok.json()["at"]
     assert client.get(f"/api/guest/agreed/{token}").json()["confirmations"][0]["guest_name"] == "Ivan"
     listed = client.get(f"/api/meetings/{meeting.id}/agreed-points", headers=AUTH).json()
-    assert listed[0]["confirmations"][0]["at"] and token not in str(listed)
+    assert listed["sets"][0]["confirmations"][0]["at"] and token not in str(listed)
 
 
 def test_authenticated_routes_still_need_the_key(env):
@@ -143,7 +143,7 @@ def test_revoke_makes_guest_link_404_but_staff_still_sees_confirmations(env, db)
     assert client.get(f"/api/guest/agreed/{token}").status_code == 404
     assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "Olga"}).status_code == 404
     listed = client.get(f"/api/meetings/{meeting.id}/agreed-points", headers=AUTH).json()
-    assert listed[0]["confirmations"][0]["guest_name"] == "Ivan" and listed[0]["revoked_at"]
+    assert listed["sets"][0]["confirmations"][0]["guest_name"] == "Ivan" and listed["sets"][0]["revoked_at"]
     assert db.query(AuditLog).filter_by(object_type="agreed_points", action="revoke", org_id=org.id).count() == 1
 
 
