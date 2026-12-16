@@ -192,7 +192,12 @@
     "vagueTitle": "Needs sharpening before approval",
     "vagueConfirm": "Confirm as written",
     "vagueConfirmFailed": "Could not confirm. Try again.",
-    "vague": {"no_owner": "No owner named", "no_deadline": "No deadline", "vague_verb": "Vague wording (\"look into\", \"consider\")", "vague_time": "Vague timing (\"soon\")"},
+    "vague": {
+      "no_owner": "No owner named",
+      "no_deadline": "No deadline",
+      "vague_verb": "Vague wording (\"look into\", \"consider\")",
+      "vague_time": "Vague timing (\"soon\")"
+    },
     "noApprovals": "No approvals recorded.",
     "approvedBy": "Approved by {{name}}",
     "agreedBy": "Agreement recorded by {{name}}",
@@ -780,5 +785,29 @@
     "telegramUnlink": "Unlink Telegram",
     "telegramUnlinked": "Telegram unlinked",
     "telegramFailed": "Telegram is available for team accounts only."
+  },
+  "guestAgreed": {
+    "title": "Agreed points",
+    "intro": "Review the points agreed in the meeting. Confirm them or leave a comment.",
+    "name": "Your name",
+    "namePlaceholder": "Full name",
+    "nameRequired": "Enter your name first.",
+    "languages": "Languages",
+    "confirm": "Confirm",
+    "comment": "Comment",
+    "confirmAll": "Confirm all",
+    "commentLabel": "Your comment",
+    "send": "Send",
+    "cancel": "Cancel",
+    "confirmedBy": "Confirmed by {{name}}, {{when}}",
+    "commentedBy": "Comment from {{name}}, {{when}}",
+    "sent": "Thank you, your response was saved.",
+    "invalid": "This link is not available.",
+    "limit": "Too many responses from this link. Try again later.",
+    "rejected": "The response was rejected. Check the name and comment length.",
+    "failed": "Could not send. Try again.",
+    "loading": "Loading...",
+    "expires": "Link valid until {{when}}",
+    "empty": "No points to review."
   }
 }
