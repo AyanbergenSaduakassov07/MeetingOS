@@ -141,3 +141,10 @@ def test_reopen_race_loser_writes_no_audit(env, db, monkeypatch):
     monkeypatch.setattr(Session, "get", get_then_lose_race)
     assert client.post(f"/api/meetings/{meeting.id}/reopen", headers=admin).status_code == 200
     assert [a for a in db.query(AuditLog).filter_by(object_id=meeting.id) if a.action == "reopen"] == []
+
+
+def test_meeting_detail_exposes_closed_at(env, db):
+    client, meeting, other, admin, organiser, rows = env
+    assert client.get(f"/api/meetings/{meeting.id}", headers=admin).json()["closed_at"] is None
+    _close(db, meeting)
+    assert client.get(f"/api/meetings/{meeting.id}", headers=admin).json()["closed_at"] is not None

@@ -48,6 +48,7 @@ export interface MeetingDetail extends MeetingSummary {
   consent_confirmed_at: string | null;
   consent_note: string | null;
   updated_at: string | null;
+  closed_at: string | null;
 }
 
 export interface ExtractedItem {
@@ -431,6 +432,10 @@ export class ApiError extends Error {
   }
 }
 
+/** 409 "meeting_closed": a closed meeting is read-only until an admin reopens it. */
+export const isMeetingClosedError = (error: unknown) =>
+  error instanceof ApiError && error.status === 409 && error.message === 'meeting_closed';
+
 /** Fired on any 401 so the app can drop back to the sign-in screen. */
 export const UNAUTHORIZED_EVENT = 'saidkeep:unauthorized';
 
@@ -780,6 +785,8 @@ export const api = {
   getChair: (meetingId: string) => get<ChairList>(`/api/meetings/${encodeURIComponent(meetingId)}/chair`),
   closeMeeting: (meetingId: string, force = false) =>
     sendJson<{ meeting_id: string; closed_at: string }>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/close`, { force }),
+  reopenMeeting: (meetingId: string) =>
+    sendJson<{ meeting_id: string }>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/reopen`, {}),
   confirmChair: (meetingId: string, body: { record_id: string; owner_id?: string; deadline?: string }) =>
     sendJson<ChairItem>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/chair/confirm`, body),
   listAgreedSets: (meetingId: string) =>
