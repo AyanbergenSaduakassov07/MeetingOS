@@ -542,6 +542,8 @@ export interface ChairList {
   items: ChairItem[];
   unconfirmed: number;
   can_close: boolean;
+  can_force: boolean;
+  closed_at: string | null;
 }
 export interface AgreedSet {
   set_id: string;
@@ -773,6 +775,8 @@ export const api = {
     }),
   listEntities: () => get<{ id: string; name: string; aliases: string[] }[]>('/api/entities'),
   getChair: (meetingId: string) => get<ChairList>(`/api/meetings/${encodeURIComponent(meetingId)}/chair`),
+  closeMeeting: (meetingId: string, force = false) =>
+    sendJson<{ meeting_id: string; closed_at: string }>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/close`, { force }),
   confirmChair: (meetingId: string, body: { record_id: string; owner_id?: string; deadline?: string }) =>
     sendJson<ChairItem>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/chair/confirm`, body),
   listAgreedSets: (meetingId: string) =>

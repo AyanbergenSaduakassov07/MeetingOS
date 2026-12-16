@@ -3,6 +3,16 @@ import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ApiError, type ChairItem, type MyWorkPerson, api } from '@/lib/api';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './ui/alert-dialog';
 import { ErrorNotice } from './ErrorNotice';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -123,6 +133,79 @@ function ChairRow({
   );
 }
 
+function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; canForce: boolean; closedAt: string | null }) {
+  const { t } = useTranslation();
+  const message = useMessage();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const close = useMutation({
+    mutationFn: (force: boolean) => api.closeMeeting(meetingId, force),
+    onSuccess: () => {
+      setOpen(false);
+      return queryClient.invalidateQueries({ queryKey: ['chair', meetingId] });
+    },
+  });
+  const blocked = close.error instanceof ApiError && close.error.status === 409;
+  const forbidden = close.error instanceof ApiError && close.error.status === 403;
+  const count = queryClient.getQueryData<{ unconfirmed: number }>(['chair', meetingId])?.unconfirmed ?? 0;
+
+  return (
+    <div className="space-y-2">
+      {closedAt ? (
+        <Badge variant="secondary" data-testid="chair-closed">
+          <Check aria-hidden="true" className="mr-1 size-3" />
+          {t('chair.closedOn', { date: new Date(closedAt).toLocaleDateString() })}
+        </Badge>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" disabled={close.isPending} onClick={() => close.mutate(false)}>
+            {close.isPending ? t('chair.closing') : t('chair.close')}
+          </Button>
+          {blocked && canForce && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+              {t('chair.closeAnyway')}
+            </Button>
+          )}
+        </div>
+      )}
+      {close.isSuccess && <output className="block text-sm">{t('chair.closed')}</output>}
+      {!open &&
+        (blocked ? (
+          <p role="alert" className="text-sm text-destructive">
+            {t('chair.closeBlocked', { count })}
+          </p>
+        ) : (
+          close.error && <ErrorNotice message={message(close.error)} error={close.error} />
+        ))}
+      <AlertDialog open={open} onOpenChange={setOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('chair.closeAnywayTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('chair.closeAnywayBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          {close.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {forbidden ? t('chair.closeForbidden') : message(close.error)}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={close.isPending}>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={close.isPending}
+              onClick={(event) => {
+                event.preventDefault(); // keep the dialog open until the call settles
+                close.mutate(true);
+              }}
+            >
+              {close.isPending ? t('chair.closing') : t('chair.closeAnyway')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
 export function ChairPanel({ meetingId }: { meetingId: string }) {
   const { t } = useTranslation();
   const message = useMessage();
@@ -134,7 +217,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
     return <ErrorNotice message={message(chair.error)} error={chair.error} onRetry={() => chair.refetch()} />;
   }
   if (!chair.data) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
-  const { items, unconfirmed } = chair.data;
+  const { items, unconfirmed, can_force: canForce, closed_at: closedAt } = chair.data;
 
   return (
     <div className="space-y-3" data-testid="chair-panel">
@@ -152,6 +235,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
           ))}
         </ul>
       )}
+      <CloseMeeting meetingId={meetingId} canForce={canForce} closedAt={closedAt} />
     </div>
   );
 }
