@@ -119,3 +119,54 @@ def test_russian_not_recording_does_not_resume_and_idiom_opens_gap(db, meeting, 
     rt, translator = asyncio.run(_run(meeting, lines, tmp_path))
     assert translator.texts == []
     assert [e.data["marker"] for e in _events(rt, "caption.marker")] == ["off_record", "resume"]
+
+
+def test_gap_row_exists_while_open_and_is_updated_not_duplicated(db, meeting, tmp_path, monkeypatch):
+    import backend.live.session as session
+
+    seen = {}
+    real_finish = session._finish_gap
+
+    def spy(gap_id, start_ms, end_ms):  # before the resume update the row must already exist
+        seen["before"] = [(g.start_s, g.end_s, g.reason) for g in consent.list_gaps(db, meeting.id, meeting.org_id)]
+        real_finish(gap_id, start_ms, end_ms)
+
+    monkeypatch.setattr(session, "_finish_gap", spy)
+    asyncio.run(_run(meeting, ["Hello.", "Off the record.", "Secret.", "Back on the record."], tmp_path))
+    assert seen["before"] == [(1.0, 1.9, session.GAP_OPEN_REASON)]
+    db.expire_all()
+    (gap,) = consent.list_gaps(db, meeting.id, meeting.org_id)
+    assert (gap.start_s, gap.end_s, gap.reason) == (1.0, 3.9, session.GAP_REASON)
+
+
+def test_open_gap_row_survives_a_crash_and_recovery_extends_it(db, meeting, tmp_path, monkeypatch):
+    import backend.live.session as session
+    from backend.database.models import LiveSession
+
+    async def go():
+        rt = LiveRuntime(
+            session_id="s1",
+            meeting_id=meeting.id,
+            source_language="en",
+            asr=ScriptedASR(["Off the record."]),
+            translator=None,
+            recording_path=tmp_path / "a.wav",
+        )
+        await rt.start()
+        await rt._tasks[0]  # no end(): the process "dies" here
+        rt._wav.writeframes(bytes(32_000 * 5))
+        rt._wav.close()
+        rt._tasks[1].cancel()
+
+    asyncio.run(go())
+    (gap,) = consent.list_gaps(db, meeting.id, meeting.org_id)
+    assert (gap.start_s, gap.end_s) == (0.0, 0.9)
+    db.add(LiveSession(id="s1", meeting_id=meeting.id, org_id=meeting.org_id, state="live"))
+    db.commit()
+    monkeypatch.setattr(session.config, "get_recordings_dir", lambda: tmp_path)
+    monkeypatch.setattr(session, "_spawn", lambda coro: coro.close())
+    (tmp_path / f"{meeting.id}.wav").write_bytes((tmp_path / "a.wav").read_bytes())
+    session.recover_interrupted()
+    db.expire_all()
+    (gap,) = consent.list_gaps(db, meeting.id, meeting.org_id)
+    assert (gap.end_s, gap.reason) == (5.0, session.GAP_REASON)
