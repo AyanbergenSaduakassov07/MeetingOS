@@ -13,7 +13,7 @@ from ..database import new_session
 from ..database.models import AuditLog
 from .accounts import OrgUser
 
-AuditAction = Literal["view", "listen", "export", "approve", "sign", "push", "configure", "handover"]
+AuditAction = Literal["view", "listen", "export", "approve", "sign", "push", "configure", "handover", "confirm"]
 
 
 @dataclass(frozen=True)

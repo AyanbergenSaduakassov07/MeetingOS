@@ -4,14 +4,17 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import new_session
-from ..database.models import AgreedPointSet
+from ..database.models import AgreedPointSet, UserRole
 from ..meetings import agreed_points as svc
+from ..meetings.accounts import OrgUser
+from ..meetings.audit import AccessEvent
+from .limits import limit_live_view
 from .scoping import request_db
 
 router = APIRouter(prefix="/api/meetings/{meeting_id}/agreed-points", tags=["agreed-points"])
@@ -61,18 +64,26 @@ async def list_sets(meeting_id: str, db: Session = Depends(request_db)) -> list[
     ]
 
 
-@guest_router.get("/{token}")
-async def guest_view(token: str) -> dict:
+def _audit(request: Request, row: AgreedPointSet, action: str) -> None:
+    """Record the link holder's access against the set's org. They are anonymous and read-only."""
+    request.state.org_user = OrgUser(row.org_id, role=UserRole.AUDITOR.value)
+    request.state.guest = True
+    request.state.access_event = AccessEvent(action, "agreed_points", row.id)  # type: ignore[arg-type]
+
+
+@guest_router.get("/{token}", dependencies=[Depends(limit_live_view)])
+async def guest_view(request: Request, token: str) -> dict:
     with new_session() as db:
         try:
             row = svc.resolve(db, token)
         except svc.AgreedPointsNotFoundError as exc:
             raise HTTPException(404, "Link not found") from exc
+        _audit(request, row, "view")
         return {"points": row.points, "expires_at": row.expires_at, "confirmations": _confirmations(db, row.id)}
 
 
-@guest_router.post("/{token}/confirm", status_code=201)
-async def guest_confirm(token: str, body: ConfirmIn) -> dict:
+@guest_router.post("/{token}/confirm", status_code=201, dependencies=[Depends(limit_live_view)])
+async def guest_confirm(request: Request, token: str, body: ConfirmIn) -> dict:
     with new_session() as db:
         try:
             item = svc.confirm(db, token, body.point_id, body.status, body.comment, body.guest_name)
@@ -82,4 +93,5 @@ async def guest_confirm(token: str, body: ConfirmIn) -> dict:
             raise HTTPException(429, str(exc)) from exc
         except svc.AgreedPointsError as exc:
             raise HTTPException(422, str(exc)) from exc
+        _audit(request, svc.resolve(db, token), "confirm")
         return {"status": item.status, "at": item.created_at}
