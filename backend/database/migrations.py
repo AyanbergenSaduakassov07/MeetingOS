@@ -71,6 +71,7 @@ def run_migrations(engine) -> None:
         "owner_speaker_id VARCHAR REFERENCES speakers(id) ON DELETE SET NULL",
     )
     _migrate_legal_hold(engine, inspector, tables)
+    _ensure_column(engine, inspector, tables, "agreed_point_sets", "revoked_at", "revoked_at DATETIME")
     _migrate_record_event_chain(engine, inspector, tables)
 
 

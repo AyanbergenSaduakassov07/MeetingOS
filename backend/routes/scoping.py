@@ -8,6 +8,7 @@ from starlette.requests import HTTPConnection
 
 from ..auth import current_org_user
 from ..database.models import (
+    AgreedPointSet,
     Approval,
     Decision,
     Document,
@@ -31,6 +32,7 @@ _PATH_OBJECTS = {
     "session_id": LiveSession,
     "speaker_id": Speaker,
     "approval_id": Approval,
+    "set_id": AgreedPointSet,
     "term_id": GlossaryTerm,
     "entity_id": Entity,
     # Ledger paths: the handler checks these against the caller's org itself.

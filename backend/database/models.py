@@ -1204,6 +1204,7 @@ class AgreedPointSet(Base):
     expires_at = Column(DateTime(timezone=True), nullable=False)
     created_by = Column(String, nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow)
+    revoked_at = Column(DateTime(timezone=True), nullable=True)  # set: the guest link is dead
 
 
 class AgreedPointConfirmation(Base):

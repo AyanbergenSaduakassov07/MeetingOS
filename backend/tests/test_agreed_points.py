@@ -127,3 +127,66 @@ def test_guest_access_is_audited_without_a_key(env, db):
     client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "Ivan"})
     rows = db.query(AuditLog).filter(AuditLog.object_type == "agreed_points").all()
     assert sorted(r.action for r in rows) == ["confirm", "view"] and all(r.org_id == org.id for r in rows)
+
+
+def _revoke(client, meeting_id, set_id):
+    return client.post(f"/api/meetings/{meeting_id}/agreed-points/{set_id}/revoke", headers=AUTH)
+
+
+def test_revoke_makes_guest_link_404_but_staff_still_sees_confirmations(env, db):
+    from backend.database.models import AuditLog
+
+    client, meeting, org = env
+    body, token = _create(client, meeting)
+    client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "Ivan"})
+    assert _revoke(client, meeting.id, body["set_id"]).status_code == 200
+    assert client.get(f"/api/guest/agreed/{token}").status_code == 404
+    assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "Olga"}).status_code == 404
+    listed = client.get(f"/api/meetings/{meeting.id}/agreed-points", headers=AUTH).json()
+    assert listed[0]["confirmations"][0]["guest_name"] == "Ivan" and listed[0]["revoked_at"]
+    assert db.query(AuditLog).filter_by(object_type="agreed_points", action="revoke", org_id=org.id).count() == 1
+
+
+def test_revoke_is_idempotent(env, db):
+    client, meeting, _ = env
+    body, _ = _create(client, meeting)
+    first = _revoke(client, meeting.id, body["set_id"]).json()["revoked_at"]
+    second = _revoke(client, meeting.id, body["set_id"])
+    assert second.status_code == 200 and second.json()["revoked_at"] == first
+
+
+def test_revoke_unknown_set_other_meeting_or_no_key(env, db):
+    client, meeting, org = env
+    body, token = _create(client, meeting)
+    other = Meeting(org_id=org.id, title="Other", status="ended")
+    db.add(other)
+    db.commit()
+    assert _revoke(client, meeting.id, "nope").status_code == 404
+    assert _revoke(client, other.id, body["set_id"]).status_code == 404  # set belongs to another meeting
+    assert client.post(f"/api/meetings/{meeting.id}/agreed-points/{body['set_id']}/revoke").status_code == 401
+    assert client.get(f"/api/guest/agreed/{token}").status_code == 200  # nothing was revoked
+
+
+def test_other_org_cannot_revoke(env, db):
+    client, meeting, _ = env
+    body, token = _create(client, meeting)
+    other_org = Organization(name="B", slug="b")
+    db.add(other_org)
+    db.flush()
+    foreign = Meeting(org_id=other_org.id, title="Theirs", status="ended")
+    db.add(foreign)
+    db.commit()
+    with pytest.raises(svc.AgreedPointsNotFoundError):
+        svc.revoke(db, other_org.id, meeting.id, body["set_id"])
+    with pytest.raises(svc.AgreedPointsNotFoundError):
+        svc.revoke(db, other_org.id, foreign.id, body["set_id"])
+    assert client.get(f"/api/guest/agreed/{token}").status_code == 200
+
+
+def test_confirmation_cap_has_distinct_detail_from_rate_limit(env):
+    client, meeting, _ = env
+    _, token = _create(client, meeting)
+    for i in range(20):
+        client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": f"g{i}"})
+    r = client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "g20"})
+    assert r.status_code == 429 and r.json()["detail"] == "confirmation_limit" and "Retry-After" not in r.headers

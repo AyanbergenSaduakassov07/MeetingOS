@@ -59,9 +59,19 @@ async def create_set(meeting_id: str, body: SetIn, db: Session = Depends(request
 async def list_sets(meeting_id: str, db: Session = Depends(request_db)) -> list[dict]:
     rows = db.scalars(select(AgreedPointSet).where(AgreedPointSet.meeting_id == meeting_id).order_by(AgreedPointSet.created_at))
     return [
-        {"set_id": r.id, "points": r.points, "expires_at": r.expires_at, "confirmations": _confirmations(db, r.id)}
+        {"set_id": r.id, "points": r.points, "expires_at": r.expires_at, "revoked_at": r.revoked_at, "confirmations": _confirmations(db, r.id)}
         for r in rows
     ]
+
+
+@router.post("/{set_id}/revoke")
+async def revoke_set(request: Request, meeting_id: str, set_id: str, db: Session = Depends(request_db)) -> dict:
+    try:
+        row = svc.revoke(db, db.info["actor"].org_id, meeting_id, set_id)
+    except svc.AgreedPointsNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    request.state.access_event = AccessEvent("revoke", "agreed_points", set_id)
+    return {"set_id": row.id, "revoked_at": row.revoked_at}
 
 
 def _audit(request: Request, row: AgreedPointSet, action: str) -> None:
@@ -90,7 +100,7 @@ async def guest_confirm(request: Request, token: str, body: ConfirmIn) -> dict:
         except svc.AgreedPointsNotFoundError as exc:
             raise HTTPException(404, "Link not found") from exc
         except svc.ConfirmationLimitError as exc:
-            raise HTTPException(429, str(exc)) from exc
+            raise HTTPException(429, "confirmation_limit") from exc
         except svc.AgreedPointsError as exc:
             raise HTTPException(422, str(exc)) from exc
         _audit(request, svc.resolve(db, token), "confirm")
