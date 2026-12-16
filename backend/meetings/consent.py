@@ -21,6 +21,7 @@ JURISDICTIONS = ("KZ", "RU", "EU", "US", "default")
 LANGS = ("en", "ru", "kk")
 NOTICE_VERSION = "v1"
 MAX_COMMAND_WORDS = 6  # a command is a short utterance; a long sentence that mentions it is not one
+MAX_EXTRA_WORDS = 3  # words around the phrase ("please", "let's go"); more means it is part of a sentence
 
 _NOTICES: dict[str, dict[str, str]] = {
     "KZ": {
@@ -195,7 +196,10 @@ def _is_command(table: dict[str, tuple[str, ...]], text: str, lang: str | None) 
     if len(lowered.split()) > MAX_COMMAND_WORDS:
         return False
     phrases = table.get(lang or "") or [p for group in table.values() for p in group]
-    return any(re.search(rf"(?<!\w){re.escape(p)}(?!\w)", lowered) for p in phrases)
+    return any(
+        re.search(rf"(?<!\w){re.escape(p)}(?!\w)", lowered) and len(lowered.split()) - len(p.split()) <= MAX_EXTRA_WORDS
+        for p in phrases
+    )
 
 
 def is_off_record_command(text: str, lang: str | None = None) -> bool:
