@@ -16,6 +16,7 @@ router = APIRouter(tags=["my-work"])
 class PersonOut(BaseModel):
     id: str
     name: str | None = None
+    is_active: bool = True
 
 
 class ApprovalPendingOut(BaseModel):

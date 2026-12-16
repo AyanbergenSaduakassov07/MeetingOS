@@ -152,3 +152,13 @@ def test_endpoints(data_dir, db, org, people):
     assert work["person"]["name"] == "Айгерим"
     assert [r["text"] for r in work["owe"]] == ["Подготовить справку"]
     assert hits[0]["type"] == "record" and hits[0]["kind"] == "poruchenie"
+
+
+def test_people_flag_inactive_users(db, org, people):
+    me, boss = people
+    boss.is_active = False
+    db.commit()
+
+    result = my_work.my_work(db, org.id, None, now=NOW)
+
+    assert {p.name: p.is_active for p in result.people} == {"Айгерим": True, "Boss": False}

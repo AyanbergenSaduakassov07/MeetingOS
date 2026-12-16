@@ -40,6 +40,7 @@ MIN_QUERY = 2
 class Person:
     id: str
     name: str | None
+    is_active: bool = True
 
 
 @dataclass
@@ -152,7 +153,7 @@ def my_work(db: Session, org_id: str, person_id: str | None, *, now: datetime | 
     """Everything one person owes, waits on and must approve. No person → only shared sections."""
     now = now or datetime.now(UTC)
     people = [
-        Person(id=u.id, name=u.full_name)
+        Person(id=u.id, name=u.full_name, is_active=u.is_active is not False)
         for u in db.query(User).filter(User.org_id == org_id).order_by(User.full_name).all()
     ]
     person = db.query(User).filter(User.org_id == org_id, User.id == person_id).first() if person_id else None
