@@ -103,5 +103,6 @@ async def guest_confirm(request: Request, token: str, body: ConfirmIn) -> dict:
             raise HTTPException(429, "confirmation_limit") from exc
         except svc.AgreedPointsError as exc:
             raise HTTPException(422, str(exc)) from exc
-        _audit(request, svc.resolve(db, token), "confirm")
+        # Load by id: a revoke between confirm and here must not turn a stored confirmation into a 500.
+        _audit(request, db.get(AgreedPointSet, item.set_id), "confirm")
         return {"status": item.status, "at": item.created_at}

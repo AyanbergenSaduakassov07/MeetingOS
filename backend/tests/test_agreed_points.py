@@ -190,3 +190,25 @@ def test_confirmation_cap_has_distinct_detail_from_rate_limit(env):
         client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": f"g{i}"})
     r = client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "g20"})
     assert r.status_code == 429 and r.json()["detail"] == "confirmation_limit" and "Retry-After" not in r.headers
+
+
+def test_revoke_between_confirm_and_audit_still_returns_201_and_audits(env, db, monkeypatch):
+    from datetime import UTC, datetime
+
+    from backend.database.models import AuditLog
+    from backend.meetings import agreed_points as svc
+
+    client, meeting, _ = env
+    body, token = _create(client, meeting)
+    real = svc.confirm
+
+    def confirm_then_revoke(session, *args):
+        item = real(session, *args)
+        session.get(AgreedPointSet, body["set_id"]).revoked_at = datetime.now(UTC)
+        session.commit()
+        return item
+
+    monkeypatch.setattr(svc, "confirm", confirm_then_revoke)
+    r = client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "Ivan"})
+    assert r.status_code == 201
+    assert db.query(AuditLog).filter_by(object_type="agreed_points", action="confirm").count() == 1

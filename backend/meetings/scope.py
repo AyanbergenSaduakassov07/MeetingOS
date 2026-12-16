@@ -5,11 +5,30 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import and_, event, exists, false, func, or_, select
+from sqlalchemy import Integer, and_, event, exists, false, func, or_, select
+from sqlalchemy.sql.expression import FunctionElement
+from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
 
 from ..database import models as m, new_session
 from .accounts import OrgUser
+
+
+class _position(FunctionElement):
+    """1-based index of a substring: SQLite ``instr``, PostgreSQL ``strpos``."""
+
+    type = Integer()
+    inherit_cache = True
+
+
+@compiles(_position)
+def _position_default(element, compiler, **kw):
+    return f"instr({compiler.process(element.clauses, **kw)})"
+
+
+@compiles(_position, "postgresql")
+def _position_pg(element, compiler, **kw):
+    return f"strpos({compiler.process(element.clauses, **kw)})"
 
 
 def meeting_ids(actor: OrgUser):
@@ -29,6 +48,7 @@ def meeting_ids(actor: OrgUser):
         if actor.department
         else false()
     )
+    # shortcut: the ACL check below (json_each/json_type) is SQLite-only; port it when Postgres is wired.
     acl = func.json_each(meetings.c.source_acl_user_ids).table_valued("value")
     return visible.where(
         or_(
@@ -111,7 +131,7 @@ def _criteria(actor: OrgUser):
         or_(
             m.Approval.artifact_type.not_in(("minutes", "followup")),
             and_(m.Approval.artifact_type == "minutes", art.in_(meetings)),
-            and_(m.Approval.artifact_type == "followup", func.substr(art, 1, func.instr(art, ":") - 1).in_(meetings)),
+            and_(m.Approval.artifact_type == "followup", func.substr(art, 1, _position(art, ":") - 1).in_(meetings)),
         ),
     )
     conditions[m.LedgerNote] = and_(m.LedgerNote.org_id == org_id, visible_parent(m.LedgerNote))

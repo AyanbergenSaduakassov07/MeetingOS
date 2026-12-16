@@ -38,11 +38,13 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     LargeBinary,
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import declarative_base, relationship
 
@@ -1277,6 +1279,9 @@ class ReminderSent(Base):
     sent_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
 
+SENT_ONCE_INDEX = "uq_agent_runs_sent_once"
+
+
 class AgentRun(Base):
     """One automated action (chaser, agenda, report...) and the record that triggered it.
 
@@ -1285,6 +1290,17 @@ class AgentRun(Base):
     """
 
     __tablename__ = "agent_runs"
+    # One "sent" per (agent, trigger): the atomic claim that stops a double send. Existing DBs get it in migrations.
+    __table_args__ = (
+        Index(
+            SENT_ONCE_INDEX,
+            "agent",
+            "trigger_id",
+            unique=True,
+            sqlite_where=text("action = 'sent'"),
+            postgresql_where=text("action = 'sent'"),
+        ),
+    )
 
     id = Column(String, primary_key=True, default=_uuid)
     org_id = Column(String, ForeignKey("organizations.id"), nullable=False, index=True)
