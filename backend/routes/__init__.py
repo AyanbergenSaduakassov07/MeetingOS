@@ -40,6 +40,7 @@ def register_routers(app: FastAPI) -> None:
     from .documents import router as documents_router
     from .entities import router as entities_router
     from .execution_report import router as execution_report_router
+    from .followup import router as followup_router
     from .glossary import router as glossary_router
     from .handover import router as handover_router
     from .health import router as health_router
@@ -70,6 +71,7 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(privacy_router)
     app.include_router(live_router)
     app.include_router(approvals_router)
+    app.include_router(followup_router)
     app.include_router(legal_hold_router)
     app.include_router(my_work_router)
     app.include_router(agenda_router)

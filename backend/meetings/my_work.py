@@ -107,7 +107,11 @@ def _approvals(db: Session, org_id: str, person: User | None) -> list[PendingApp
     """Minutes in review where this person is a reviewer, or no reviewer was named."""
     rows = (
         db.query(Approval)
-        .filter(Approval.org_id == org_id, Approval.state == ApprovalState.IN_REVIEW.value)
+        .filter(
+            Approval.org_id == org_id,
+            Approval.artifact_type == "minutes",
+            Approval.state == ApprovalState.IN_REVIEW.value,
+        )
         .order_by(Approval.created_at.desc())
         .all()
     )

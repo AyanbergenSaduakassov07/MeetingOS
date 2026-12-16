@@ -94,6 +94,7 @@ REVIEWED_CALL_SITES = {
     "meetings/ingestion.py": "n/a - audio upload, not text; redaction cannot apply",
     "meetings/board.py": "assembled minutes redacted before polish",
     "meetings/changes.py": "diff values redacted",
+    "meetings/followup.py": "agreed points and commitments redacted before wording",
     "meetings/prepare.py": "assembled material redacted",
     "memory/org_copilot.py": "excerpts and question redacted",
     "memory/comparator.py": "both claims and both meeting titles redacted",

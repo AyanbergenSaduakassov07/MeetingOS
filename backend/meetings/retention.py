@@ -32,6 +32,7 @@ import logging
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from .. import config
@@ -186,7 +187,9 @@ def purge_expired(
                 ):
                     db.query(model).filter_by(meeting_id=meeting.id).delete(synchronize_session=False)
                 # Minutes versions hold the meeting's text; translations point at originals, so they go first.
-                approvals = db.query(Approval).filter_by(artifact_id=meeting.id)
+                approvals = db.query(Approval).filter(
+                    or_(Approval.artifact_id == meeting.id, Approval.artifact_id.like(f"{meeting.id}:%"))
+                )
                 approvals.filter(Approval.translation_of_id.is_not(None)).delete(synchronize_session=False)
                 approvals.delete(synchronize_session=False)
                 db.query(Meeting).filter_by(id=meeting.id).delete(synchronize_session=False)
