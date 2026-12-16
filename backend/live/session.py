@@ -97,7 +97,8 @@ class LiveRuntime:
         if self.ending or not pcm16:
             return
         pcm16 = pcm16[: len(pcm16) // 2 * 2]
-        self._wav.writeframes(pcm16)
+        # shortcut: silence starts when the command's final arrives, so audio spoken before that stays in the file
+        self._wav.writeframes(bytes(len(pcm16)) if self._gap_start_ms is not None else pcm16)
         self._audio_ms += len(pcm16) // 32
         self._last_audio = time.monotonic()
         await self.asr.send(pcm16)
@@ -112,6 +113,7 @@ class LiveRuntime:
         except Exception:  # whatever broke, the file, rows and viewers below must still be closed
             logger.exception("live %s: error while draining", self.session_id)
         finally:
+            self._gap_end_ms = max(self._gap_end_ms, self._audio_ms)  # unfinalised trailing audio is off the record too
             self._close_gap()
             self._wav.close()
             has_transcript = self._sequence > 0
@@ -183,7 +185,8 @@ class LiveRuntime:
     async def _consume(self) -> None:
         async for event in self.asr.events():
             if event.kind == "partial":
-                self.log.publish("transcript.partial", {"text": event.text, "language": event.language})
+                if self._gap_start_ms is None:
+                    self.log.publish("transcript.partial", {"text": event.text, "language": event.language})
                 continue
             await self._commit_all(self._segmenter.on_event(event))
 
@@ -224,7 +227,7 @@ class LiveRuntime:
     def _off_record(self, sentence: Sentence, language: str | None) -> bool:
         """Track off-the-record state; True when the sentence must not be stored, translated or published."""
         if self._gap_start_ms is None:
-            if not consent.is_off_record_command(sentence.text, language):
+            if not consent.is_off_record_command(sentence.text):  # any language: kk/ru switching is routine
                 return False
             self._gap_start_ms = sentence.t_audio_start_ms
             self._marker("off_record", consent.MARKER_OFF_RECORD)

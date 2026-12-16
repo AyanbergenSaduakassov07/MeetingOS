@@ -31,6 +31,7 @@ class ScriptedASR:
 
     async def events(self):
         for i, text in enumerate(self.lines):
+            yield AsrEvent("partial", text, i * 1000, i * 1000 + 900, "en")
             yield AsrEvent("final", text, i * 1000, i * 1000 + 900, "en")
 
 
@@ -105,3 +106,16 @@ def test_normal_and_false_positive_sentences_are_unaffected(db, meeting, tmp_pat
     assert db.query(TranscriptSegment).filter_by(meeting_id=meeting.id).count() == 2
     assert translator.texts == lines
     assert not _events(rt, "caption.marker") and not consent.list_gaps(db, meeting.id, meeting.org_id)
+
+
+def test_partials_inside_gap_are_not_published(db, meeting, tmp_path):
+    rt, _ = asyncio.run(_run(meeting, ["Hello.", "Off the record.", "Secret words.", "Back on the record."], tmp_path))
+    shown = [e.data["text"] for e in _events(rt, "transcript.partial")]
+    assert "Secret words." not in shown and "Hello." in shown
+
+
+def test_russian_not_recording_does_not_resume_and_idiom_opens_gap(db, meeting, tmp_path):
+    lines = ["Это не для записи.", "Мы же не записываем?", "Секрет.", "Снова записываем."]
+    rt, translator = asyncio.run(_run(meeting, lines, tmp_path))
+    assert translator.texts == []
+    assert [e.data["marker"] for e in _events(rt, "caption.marker")] == ["off_record", "resume"]
