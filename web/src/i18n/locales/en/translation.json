@@ -581,6 +581,7 @@
     "current": "Current",
     "audit": "Access log",
     "integrations": "Integrations",
+    "glossary": "Glossary",
     "appearance": "Appearance",
     "appearanceHelp": "System follows your device and switches with it.",
     "themeSystem": "System",
@@ -764,6 +765,30 @@
       "assumption": "Assumption",
       "open_question": "Open question"
     }
+  },
+  "glossary": {
+    "title": "Glossary",
+    "help": "Terms and names your organisation uses. They guide transcription, extraction and search; an alias is another spelling that maps to the term.",
+    "term": "Term",
+    "aliases": "Aliases (comma separated)",
+    "add": "Add term",
+    "adding": "Adding…",
+    "edit": "Edit",
+    "save": "Save",
+    "saving": "Saving…",
+    "delete": "Delete",
+    "deleting": "Deleting…",
+    "deleteTitle": "Delete this term?",
+    "deleteBody": "“{{term}}” stops guiding transcription and search. Existing records are not changed.",
+    "emptyTitle": "No terms yet.",
+    "emptyHint": "Add product names, abbreviations and people's names that are often misheard.",
+    "loadFailed": "Could not load the glossary.",
+    "saveFailed": "Could not save the term.",
+    "deleteFailed": "Could not delete the term.",
+    "adminOnly": "Only an administrator can change the glossary.",
+    "duplicate": "This term is already in the glossary.",
+    "editTerm": "Edit {{term}}",
+    "deleteTerm": "Delete {{term}}"
   },
   "integrations": {
     "title": "Connect an AI client",

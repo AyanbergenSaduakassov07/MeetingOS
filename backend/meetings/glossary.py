@@ -26,7 +26,7 @@ def list_terms(db: Session, org_id: str) -> list[GlossaryTerm]:
     return db.query(GlossaryTerm).filter(GlossaryTerm.org_id == org_id).order_by(GlossaryTerm.term_key).all()
 
 
-def add_term(db: Session, org_id: str, term: str, aliases: list[str] | None = None) -> GlossaryTerm:
+def _validate(term: str, aliases: list[str] | None) -> tuple[str, list[str]]:
     term = _clean(term)
     if not term or len(term) > MAX_TERM_LENGTH:
         raise GlossaryError(f"A term needs 1-{MAX_TERM_LENGTH} characters")
@@ -36,21 +36,46 @@ def add_term(db: Session, org_id: str, term: str, aliases: list[str] | None = No
         alias = _clean(alias)
         if not MIN_ALIAS_LENGTH <= len(alias) <= MAX_TERM_LENGTH:
             raise GlossaryError(f"An alias needs {MIN_ALIAS_LENGTH}-{MAX_TERM_LENGTH} characters")
+        if "," in alias:  # the settings form edits aliases as one comma-separated field
+            raise GlossaryError("An alias cannot contain a comma")
         if alias.casefold() not in seen:
             seen.add(alias.casefold())
             cleaned.append(alias)
     if len(cleaned) > MAX_ALIASES:
         raise GlossaryError(f"At most {MAX_ALIASES} aliases per term")
+    return term, cleaned
+
+
+def _commit(db: Session) -> None:
+    try:
+        db.commit()
+    except IntegrityError as exc:  # a concurrent write of the same term won the race
+        db.rollback()
+        raise GlossaryError("This term is already in the glossary") from exc
+
+
+def add_term(db: Session, org_id: str, term: str, aliases: list[str] | None = None) -> GlossaryTerm:
+    term, cleaned = _validate(term, aliases)
     key = term.casefold()
     if db.query(GlossaryTerm).filter_by(org_id=org_id, term_key=key).first():
         raise GlossaryError("This term is already in the glossary")
     row = GlossaryTerm(org_id=org_id, term=term, term_key=key, aliases=cleaned)
     db.add(row)
-    try:
-        db.commit()
-    except IntegrityError as exc:  # a concurrent add of the same term won the race
-        db.rollback()
-        raise GlossaryError("This term is already in the glossary") from exc
+    _commit(db)
+    return row
+
+
+def update_term(db: Session, org_id: str, term_id: str, term: str, aliases: list[str] | None = None) -> GlossaryTerm | None:
+    row = db.query(GlossaryTerm).filter_by(org_id=org_id, id=term_id).first()
+    if row is None:
+        return None
+    term, cleaned = _validate(term, aliases)
+    key = term.casefold()
+    clash = db.query(GlossaryTerm).filter(GlossaryTerm.org_id == org_id, GlossaryTerm.term_key == key, GlossaryTerm.id != term_id)
+    if clash.first():
+        raise GlossaryError("This term is already in the glossary")
+    row.term, row.term_key, row.aliases = term, key, cleaned
+    _commit(db)
     return row
 
 

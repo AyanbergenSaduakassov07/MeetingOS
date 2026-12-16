@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from ..meetings import glossary
+from ..meetings.glossary import MAX_ALIASES
 from .scoping import request_db as get_db, require_admin
 
 router = APIRouter(tags=["glossary"])
@@ -14,7 +15,7 @@ router = APIRouter(tags=["glossary"])
 
 class TermIn(BaseModel):
     term: str
-    aliases: list[str] = Field(default_factory=list)
+    aliases: list[str] = Field(default_factory=list, max_length=MAX_ALIASES + 20)  # cap payload; dedupe may still trim
 
 
 class TermOut(BaseModel):
@@ -35,6 +36,18 @@ async def add_term(body: TermIn, db: Session = Depends(get_db)) -> TermOut:
         row = glossary.add_term(db, db.info["actor"].org_id, body.term, body.aliases)
     except glossary.GlossaryError as exc:
         raise HTTPException(422, str(exc)) from exc
+    return TermOut(id=row.id, term=row.term, aliases=row.aliases)
+
+
+@router.put("/api/glossary/{term_id}", response_model=TermOut)
+async def update_term(term_id: str, body: TermIn, db: Session = Depends(get_db)) -> TermOut:
+    require_admin(db, "Only an administrator can edit the glossary")
+    try:
+        row = glossary.update_term(db, db.info["actor"].org_id, term_id, body.term, body.aliases)
+    except glossary.GlossaryError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if row is None:
+        raise HTTPException(404, "Term not found")
     return TermOut(id=row.id, term=row.term, aliases=row.aliases)
 
 
