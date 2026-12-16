@@ -47,7 +47,7 @@ from ..meetings.scope import rename_meeting, require_record, resolve_org, update
 from ..meetings.speakers import owner_display_name, rename_speaker, transcript_segments
 from .approvals import ApprovalOut
 from .limits import limit_ask, limit_upload
-from .scoping import request_db as get_db
+from .scoping import ensure_meeting_open, request_db as get_db
 
 logger = logging.getLogger(__name__)
 
@@ -875,6 +875,7 @@ async def update_meeting(meeting_id: str, payload: MeetingUpdate, db: Session = 
     """Rename a meeting or change who can read it and its records."""
     fields = set(payload.model_fields_set)
     if fields == {"title"} and payload.title is not None:
+        ensure_meeting_open(db, meeting_id)
         return rename_meeting(db, db.info["actor"], meeting_id, payload.title)
     if fields == {"visibility"} and payload.visibility is not None:
         return update_visibility(db, db.info["actor"], meeting_id, payload.visibility)

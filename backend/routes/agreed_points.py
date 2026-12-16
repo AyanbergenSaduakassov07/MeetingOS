@@ -15,7 +15,7 @@ from ..meetings import agreed_points as svc
 from ..meetings.accounts import OrgUser
 from ..meetings.audit import AccessEvent
 from .limits import limit_live_view
-from .scoping import request_db
+from .scoping import ensure_meeting_open, request_db
 
 router = APIRouter(prefix="/api/meetings/{meeting_id}/agreed-points", tags=["agreed-points"])
 guest_router = APIRouter(prefix="/api/guest/agreed", tags=["agreed-points"])
@@ -45,6 +45,7 @@ def _confirmations(db: Session, set_id: str) -> list[dict]:
 
 @router.post("", status_code=201)
 async def create_set(meeting_id: str, body: SetIn, db: Session = Depends(request_db)) -> dict:
+    ensure_meeting_open(db, meeting_id)
     actor = db.info["actor"]
     try:
         row, token = svc.create_set(db, actor.org_id, meeting_id, [p.model_dump() for p in body.points], actor.user_id)

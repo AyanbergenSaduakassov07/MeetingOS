@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from ..database import UserRole
 from ..meetings import ledger
-from .scoping import actor_name, request_db as get_db
+from .scoping import actor_name, ensure_record_open, request_db as get_db
 
 router = APIRouter(prefix="/api/ledger", tags=["ledger"])
 
@@ -168,6 +168,7 @@ async def verify_record(
 async def change_status(
     kind: str, record_id: str, body: StatusIn, org_id: str | None = Query(None), db: Session = Depends(get_db)
 ) -> RecordOut:
+    ensure_record_open(db, kind, record_id)
     view = _call(
         ledger.update_status,
         db,
@@ -186,6 +187,7 @@ async def change_status(
 async def confirm_vague(
     kind: str, record_id: str, org_id: str | None = Query(None), db: Session = Depends(get_db)
 ) -> RecordOut:
+    ensure_record_open(db, kind, record_id)
     org = _org_id(db, org_id)
     actor = db.info["actor"]
     is_admin = actor.user_id is None or actor.role == UserRole.ADMIN.value
@@ -201,6 +203,7 @@ async def confirm_vague(
 async def supersede_decision(
     record_id: str, body: SupersedeIn, org_id: str | None = Query(None), db: Session = Depends(get_db)
 ) -> RecordOut:
+    ensure_record_open(db, "decision", record_id)
     view = _call(
         ledger.supersede,
         db,
@@ -217,6 +220,7 @@ async def supersede_decision(
 async def add_dissent(
     record_id: str, body: DissentIn, org_id: str | None = Query(None), db: Session = Depends(get_db)
 ) -> RecordOut:
+    ensure_record_open(db, "decision", record_id)
     view = _call(
         ledger.add_dissent,
         db,
