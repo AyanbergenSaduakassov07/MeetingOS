@@ -805,5 +805,22 @@
     "loading": "Loading...",
     "expires": "Link valid until {{when}}",
     "empty": "No points to review."
+  },
+  "followupLetter": {
+    "title": "Follow-up letter",
+    "hint": "Draft an AI-labelled letter to a counterparty from the agreed points and open commitments. A named person must approve it before it can be sent.",
+    "counterparty": "Counterparty",
+    "choose": "Choose",
+    "language": "Language",
+    "draft": "Draft letter",
+    "drafting": "Drafting...",
+    "approve": "Approve",
+    "send": "Send",
+    "needsApproval": "Approve the draft to enable sending.",
+    "sent": "Sent {{date}}",
+    "noEntities": "No counterparties yet. Add one first.",
+    "conflict": "Not approved yet, or nothing to follow up in this meeting.",
+    "notFound": "The meeting, counterparty or draft was not found.",
+    "failed": "Could not complete the request. Try again."
   }
 }
