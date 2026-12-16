@@ -129,3 +129,56 @@ def test_bad_language_and_empty_facts_are_409(env, db):
     db.commit()
     lonely = entities.create(db, org.id, "Lonely LLP")
     assert _draft(client, empty, lonely).status_code == 409
+
+
+def _employee(db, org, monkeypatch):
+    monkeypatch.setenv("SAIDKEEP_TEAMS", "1")
+    user = User(org_id=org.id, full_name="Eve", email="eve@example.test", role="employee")
+    db.add(user)
+    db.flush()
+    token = issue_credential(db, org.id, user.id, "api")[1]
+    db.commit()
+    return {"Authorization": f"Bearer {token}"}
+
+
+def test_private_meeting_followup_is_hidden_from_other_users(env, db, monkeypatch):
+    client, meeting, party, org, _ = env
+    approval_id = _draft(client, meeting, party).json()["id"]
+    _approve(client, approval_id)
+    eve = _employee(db, org, monkeypatch)
+    meeting.visibility = "private"
+    db.commit()
+    assert client.post(f"/api/followup/{approval_id}/send", headers=eve).status_code == 404
+    assert client.post(f"/api/approvals/{approval_id}/review", json={"reviewers": ["x"]}, headers=eve).status_code == 404
+
+
+def test_signed_followup_can_still_be_sent(env, db):
+    client, meeting, party, _, _ = env
+    approval_id = _draft(client, meeting, party).json()["id"]
+    _approve(client, approval_id)
+    client.post(f"/api/approvals/{approval_id}/sign", headers=AUTH)
+    assert client.post(f"/api/followup/{approval_id}/send", headers=AUTH).status_code == 200
+
+
+def test_followup_draft_not_listed_as_minutes_in_my_work(env, db):
+    from backend.meetings import my_work
+
+    client, meeting, party, org, _ = env
+    approval_id = _draft(client, meeting, party).json()["id"]
+    client.post(f"/api/approvals/{approval_id}/review", json={"reviewers": []}, headers=AUTH)
+    assert my_work._approvals(db, org.id, None) == []
+
+
+def test_retention_purge_removes_followup_approval(env, db):
+    from datetime import UTC, datetime, timedelta
+
+    from backend.database.models import Approval
+    from backend.meetings import retention
+
+    client, meeting, party, org, _ = env
+    _draft(client, meeting, party)
+    org.retention_days = 30
+    meeting.created_at = datetime.now(UTC) - timedelta(days=90)
+    db.commit()
+    retention.purge_expired(db, commit=True)
+    assert db.query(Approval).filter_by(artifact_type="followup").count() == 0

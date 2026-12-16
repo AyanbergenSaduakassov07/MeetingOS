@@ -120,7 +120,7 @@ def send(db: Session, approval_id: str) -> dict:
     row = db.get(Approval, approval_id)
     if row is None or row.artifact_type != ARTIFACT:
         raise FollowupNotFoundError("Follow-up draft not found")
-    if row.state != ApprovalState.APPROVED.value or not approvals.verify(row):
+    if row.state not in (ApprovalState.APPROVED.value, ApprovalState.SIGNED.value) or not approvals.verify(row):
         raise FollowupError("The follow-up must be approved by a person before it is sent")
     prior = _sent_run(db, approval_id)
     if prior is None:
@@ -128,7 +128,19 @@ def send(db: Session, approval_id: str) -> dict:
         prior = agent_runs.record_run(
             db, row.org_id, AGENT, "sent", trigger_kind="approval", trigger_id=approval_id, approver_id=row.approver_id
         )
-        db.commit()
+        db.flush()
+        # shortcut: re-check after the write lock is taken instead of a unique index (needs a migration);
+        # a concurrent sender that committed first wins and we return its record. Upgrade to a unique key.
+        first = db.scalars(
+            select(AgentRun)
+            .where(AgentRun.agent == AGENT, AgentRun.action == "sent", AgentRun.trigger_id == approval_id)
+            .order_by(AgentRun.created_at, AgentRun.id)
+        ).first()
+        if first is not None and first.id != prior.id:
+            db.rollback()
+            prior = first
+        else:
+            db.commit()
     sent_at = prior.created_at or datetime.now(UTC)
     return {
         "approval_id": row.id,

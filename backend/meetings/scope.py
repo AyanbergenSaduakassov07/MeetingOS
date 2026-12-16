@@ -104,9 +104,15 @@ def _criteria(actor: OrgUser):
         ),
     }
     conditions[m.RecordEvent] = m.RecordEvent.org_id == org_id
-    # Minutes approvals inherit their meeting's visibility.
+    # Minutes and follow-up approvals inherit their meeting's visibility (follow-up ids are "{meeting}:{entity}").
+    art = m.Approval.artifact_id
     conditions[m.Approval] = and_(
-        m.Approval.org_id == org_id, or_(m.Approval.artifact_type != "minutes", m.Approval.artifact_id.in_(meetings))
+        m.Approval.org_id == org_id,
+        or_(
+            m.Approval.artifact_type.not_in(("minutes", "followup")),
+            and_(m.Approval.artifact_type == "minutes", art.in_(meetings)),
+            and_(m.Approval.artifact_type == "followup", func.substr(art, 1, func.instr(art, ":") - 1).in_(meetings)),
+        ),
     )
     conditions[m.LedgerNote] = and_(m.LedgerNote.org_id == org_id, visible_parent(m.LedgerNote))
     for model in (m.Speaker, m.TranscriptSegment, m.Topic, m.ConsentRecord, m.OffRecordGap, m.AgreedPointSet):
