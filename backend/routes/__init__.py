@@ -29,6 +29,7 @@ def register_routers(app: FastAPI) -> None:
     from .accounts import router as accounts_router
     from .agenda import router as agenda_router
     from .agent_runs import router as agent_runs_router
+    from .agreed_points import guest_router as agreed_guest_router, router as agreed_router
     from .approvals import router as approvals_router
     from .commitments import router as commitments_router
     from .connectors import router as connectors_router, settings_router as connector_settings_router
@@ -61,6 +62,8 @@ def register_routers(app: FastAPI) -> None:
     app.include_router(ledger_router)
     app.include_router(consent_router)
     app.include_router(entities_router)
+    app.include_router(agreed_router)
+    app.include_router(agreed_guest_router)
     app.include_router(copilot_router)
     app.include_router(documents_router)
     app.include_router(dashboard_router)
