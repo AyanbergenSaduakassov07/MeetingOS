@@ -856,6 +856,7 @@
   "chair": {
     "title": "Chair",
     "hint": "Confirm the owner and deadline of each decision and instruction before closing the meeting. A decision needs an owner only.",
+    "truncated": "Showing the first {{count}} items; confirm these to see more.",
     "unconfirmed_one": "{{count}} unconfirmed",
     "unconfirmed_other": "{{count}} unconfirmed",
     "confirmed": "Confirmed",

@@ -217,7 +217,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
     return <ErrorNotice message={message(chair.error)} error={chair.error} onRetry={() => chair.refetch()} />;
   }
   if (!chair.data) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
-  const { items, unconfirmed, can_force: canForce, closed_at: closedAt } = chair.data;
+  const { items, truncated, unconfirmed, can_force: canForce, closed_at: closedAt } = chair.data;
 
   return (
     <div className="space-y-3" data-testid="chair-panel">
@@ -225,6 +225,11 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
       <output className="block text-sm font-medium" data-testid="chair-summary">
         {t('chair.unconfirmed', { count: unconfirmed })}
       </output>
+      {truncated && (
+        <p className="text-sm text-muted-foreground" data-testid="chair-truncated">
+          {t('chair.truncated', { count: items.length })}
+        </p>
+      )}
       {people.isError && <p className="text-sm text-destructive">{t('chair.peopleFailed')}</p>}
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('chair.empty')}</p>

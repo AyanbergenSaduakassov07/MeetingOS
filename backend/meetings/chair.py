@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from heapq import merge
 from itertools import islice
 
 from sqlalchemy.orm import Session
@@ -82,21 +83,26 @@ def _confirmed_ids(db: Session, org_id: str, record_ids: list[str]) -> set[str]:
 
 def _item(row, kind, owner_col, due_col, text_col, confirmed: set[str]) -> ChairItem:
     owner, due = getattr(row, owner_col), getattr(row, due_col) if due_col else None
-    missing = [name for name, value, needed in (("owner", owner, True), ("deadline", due, bool(due_col))) if needed and not value]
-    return ChairItem(row.id, kind or row.kind, getattr(row, text_col) or "", owner, due, row.id in confirmed and not missing, missing)
+    missing = [
+        name
+        for name, value, needed in (("owner", owner, True), ("deadline", due, bool(due_col)))
+        if needed and not value
+    ]
+    return ChairItem(
+        row.id, kind or row.kind, getattr(row, text_col) or "", owner, due, row.id in confirmed and not missing, missing
+    )
 
 
 def _list_items(db: Session, org_id: str, meeting_id: str, limit: int | None) -> list[ChairItem]:
     hidden = _gapped_evidence_ids(db, meeting_id)
-    visible = (
-        (row, spec)
-        for spec in _TRACKED
-        for row in db.query(spec[0])
-        .filter_by(org_id=org_id, meeting_id=meeting_id)
-        .order_by(spec[0].created_at, spec[0].id)
-        .yield_per(CHAIR_MAX_ITEMS)
-        if row.evidence_id not in hidden  # off-the-record material is never shown
-    )
+
+    def stream(spec):
+        query = db.query(spec[0]).filter_by(org_id=org_id, meeting_id=meeting_id)
+        for row in query.order_by(spec[0].created_at, spec[0].id).yield_per(CHAIR_MAX_ITEMS):
+            if row.evidence_id not in hidden:  # off-the-record material is never shown
+                yield row, spec
+
+    visible = merge(*(stream(spec) for spec in _TRACKED), key=lambda pair: (pair[0].created_at, pair[0].id))
     rows = list(islice(visible, limit))
     confirmed = _confirmed_ids(db, org_id, [row.id for row, _ in rows])
     return [_item(row, *spec[1:], confirmed) for row, spec in rows]

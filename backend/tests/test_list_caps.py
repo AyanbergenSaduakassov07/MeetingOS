@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from backend.app import create_app
 from backend.auth import API_KEY_ENV
-from backend.database import Decision, Meeting, Organization, ensure_default_org
+from backend.database import ActionItem, Commitment, Decision, Meeting, Organization, User, ensure_default_org
 from backend.database.models import AgreedPointSet
 from backend.meetings import agreed_points, chair
 
@@ -52,6 +52,45 @@ def test_chair_list_cap(
     assert body["truncated"] is truncated
     assert body["unconfirmed"] == 3
     assert body["can_close"] is False
+
+
+def test_truncated_chair_shows_unconfirmed_first(meeting_api, db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(chair, "CHAIR_MAX_ITEMS", 2)
+    monkeypatch.setattr(chair, "_confirmed_ids", lambda _db, _org, ids: {i for i in ids if i.startswith("ok")})
+    client, meeting = meeting_api
+    owner = User(org_id=meeting.org_id, email="o@x.kz", full_name="Olga")
+    db.add(owner)
+    db.flush()
+    db.add_all(
+        Decision(
+            id=id_,
+            org_id=meeting.org_id,
+            meeting_id=meeting.id,
+            title=id_,
+            decision_maker_id=owner.id,
+            created_at=NOW + timedelta(seconds=n),
+        )
+        for n, id_ in enumerate(("ok1", "ok2", "ok3", "todo1", "todo2"))
+    )
+    db.commit()
+
+    body = client.get(f"/api/meetings/{meeting.id}/chair", headers=AUTH).json()
+    assert body["truncated"] is True
+    assert [item["id"] for item in body["items"]] == ["todo1", "todo2"]
+    assert body["unconfirmed"] == 2
+
+
+def test_chair_cap_merges_tables_by_creation_time(meeting_api, db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(chair, "CHAIR_MAX_ITEMS", 3)
+    client, meeting = meeting_api
+    common = {"org_id": meeting.org_id, "meeting_id": meeting.id}
+    db.add_all(Decision(id=f"d{n}", title="d", created_at=NOW + timedelta(seconds=2 * n), **common) for n in range(4))
+    db.add(ActionItem(id="a0", title="a", created_at=NOW + timedelta(seconds=1), **common))
+    db.add(Commitment(id="m0", text="m", created_at=NOW + timedelta(seconds=3), **common))
+    db.commit()
+
+    body = client.get(f"/api/meetings/{meeting.id}/chair", headers=AUTH).json()
+    assert [item["id"] for item in body["items"]] == ["d0", "a0", "d1"]
 
 
 def test_close_gate_returns_every_unconfirmed_item(meeting_api, db: Session, monkeypatch: pytest.MonkeyPatch) -> None:
