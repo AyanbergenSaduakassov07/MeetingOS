@@ -72,8 +72,23 @@ def create_set(
 
 def resolve(db: Session, token: str) -> AgreedPointSet:
     row = db.scalar(select(AgreedPointSet).where(AgreedPointSet.token_hash == _hash(token)))
-    if row is None or _aware(row.expires_at) <= datetime.now(UTC):
+    if row is None or row.revoked_at is not None or _aware(row.expires_at) <= datetime.now(UTC):
         raise AgreedPointsNotFoundError("Link not found")
+    return row
+
+
+def revoke(db: Session, org_id: str, meeting_id: str, set_id: str) -> AgreedPointSet:
+    """Kill the guest link. Idempotent; confirmations stay readable to staff."""
+    row = db.scalar(
+        select(AgreedPointSet).where(
+            AgreedPointSet.id == set_id, AgreedPointSet.meeting_id == meeting_id, AgreedPointSet.org_id == org_id
+        )
+    )
+    if row is None:
+        raise AgreedPointsNotFoundError("Set not found")
+    if row.revoked_at is None:
+        row.revoked_at = datetime.now(UTC)
+        db.commit()
     return row
 
 
