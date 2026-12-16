@@ -23,6 +23,7 @@ from pathlib import Path
 from .. import config
 from ..database import Meeting, MeetingStatus, TranscriptSegment, new_session
 from ..database.models import LiveSession, SegmentTranslation
+from ..meetings import consent
 from .eventlog import EventLog
 from .segmenter import Segmenter
 from .types import Sentence, StreamingASR, Translator
@@ -77,6 +78,8 @@ class LiveRuntime:
         self._tasks: list[asyncio.Task] = []
         self._last_audio = time.monotonic()
         self.ending = False
+        self._gap_start_ms: int | None = None  # open off-the-record gap
+        self._gap_end_ms = 0
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -94,7 +97,8 @@ class LiveRuntime:
         if self.ending or not pcm16:
             return
         pcm16 = pcm16[: len(pcm16) // 2 * 2]
-        self._wav.writeframes(pcm16)
+        # shortcut: silence starts when the command's final arrives, so audio spoken before that stays in the file
+        self._wav.writeframes(bytes(len(pcm16)) if self._gap_start_ms is not None else pcm16)
         self._audio_ms += len(pcm16) // 32
         self._last_audio = time.monotonic()
         await self.asr.send(pcm16)
@@ -109,6 +113,8 @@ class LiveRuntime:
         except Exception:  # whatever broke, the file, rows and viewers below must still be closed
             logger.exception("live %s: error while draining", self.session_id)
         finally:
+            self._gap_end_ms = max(self._gap_end_ms, self._audio_ms)  # unfinalised trailing audio is off the record too
+            self._close_gap()
             self._wav.close()
             has_transcript = self._sequence > 0
             try:
@@ -179,7 +185,8 @@ class LiveRuntime:
     async def _consume(self) -> None:
         async for event in self.asr.events():
             if event.kind == "partial":
-                self.log.publish("transcript.partial", {"text": event.text, "language": event.language})
+                if self._gap_start_ms is None:
+                    self.log.publish("transcript.partial", {"text": event.text, "language": event.language})
                 continue
             await self._commit_all(self._segmenter.on_event(event))
 
@@ -204,8 +211,35 @@ class LiveRuntime:
         behind_ms = self._audio_ms - audio_end_ms  # audio already received after this sentence ended
         return max(0, int((time.monotonic() - self._last_audio) * 1000) + behind_ms)
 
+    def _marker(self, kind: str, table: dict[str, str]) -> None:
+        self.log.publish("caption.marker", {"marker": kind, "text": table["en"], "texts": table})
+
+    def _close_gap(self) -> None:
+        if self._gap_start_ms is None:
+            return
+        start_ms, self._gap_start_ms = self._gap_start_ms, None
+        try:
+            _store_gap(self.meeting_id, start_ms, self._gap_end_ms)
+        except Exception:  # the gap's lines were never stored; losing the row only loses the audit record
+            logger.exception("live %s: could not store the off-record gap", self.session_id)
+        self._marker("resume", consent.MARKER_RESUME)
+
+    def _off_record(self, sentence: Sentence, language: str | None) -> bool:
+        """Track off-the-record state; True when the sentence must not be stored, translated or published."""
+        if self._gap_start_ms is None:
+            if not consent.is_off_record_command(sentence.text):  # any language: kk/ru switching is routine
+                return False
+            self._gap_start_ms = sentence.t_audio_start_ms
+            self._marker("off_record", consent.MARKER_OFF_RECORD)
+        self._gap_end_ms = max(self._gap_end_ms, sentence.t_audio_end_ms)
+        if consent.is_resume_command(sentence.text, language):
+            self._close_gap()
+        return True
+
     async def _commit(self, sentence: Sentence) -> None:
         language = self._segmenter.language or self.source_language
+        if self._off_record(sentence, language):
+            return
         caption_lag = self._caption_lag_ms(sentence.t_audio_end_ms)
         self._sequence += 1
         segment_id = _store_segment(self.meeting_id, self._sequence, sentence, language)
@@ -285,6 +319,24 @@ def _store_segment(meeting_id: str, sequence: int, sentence: Sentence, language:
         db.add(row)
         db.commit()
         return row.id
+    finally:
+        db.close()
+
+
+def _store_gap(meeting_id: str, start_ms: int, end_ms: int) -> None:
+    db = new_session()
+    try:
+        meeting = db.query(Meeting).filter_by(id=meeting_id).first()
+        if meeting is not None:
+            consent.add_gap(
+                db,
+                org_id=meeting.org_id,
+                meeting_id=meeting_id,
+                start_s=start_ms / 1000,
+                end_s=end_ms / 1000,
+                reason="voice command",
+                created_by=None,
+            )
     finally:
         db.close()
 
