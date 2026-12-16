@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import Integer, and_, event, exists, false, func, or_, select
+from sqlalchemy import Integer, and_, case, event, exists, false, func, or_, select
 from sqlalchemy.sql.expression import FunctionElement
 from sqlalchemy.ext.compiler import compiles
 from sqlalchemy.orm import ORMExecuteState, Session, with_loader_criteria
@@ -29,6 +29,12 @@ def _position_default(element, compiler, **kw):
 @compiles(_position, "postgresql")
 def _position_pg(element, compiler, **kw):
     return f"strpos({compiler.process(element.clauses, **kw)})"
+
+
+def _followup_meeting_id(art):
+    """Meeting part of a "{meeting}:{entity}" id; empty when there is no ':' (Postgres substr rejects negative lengths)."""
+    pos = _position(art, ":")
+    return func.substr(art, 1, case((pos > 0, pos - 1), else_=0))
 
 
 def meeting_ids(actor: OrgUser):
@@ -131,7 +137,7 @@ def _criteria(actor: OrgUser):
         or_(
             m.Approval.artifact_type.not_in(("minutes", "followup")),
             and_(m.Approval.artifact_type == "minutes", art.in_(meetings)),
-            and_(m.Approval.artifact_type == "followup", func.substr(art, 1, _position(art, ":") - 1).in_(meetings)),
+            and_(m.Approval.artifact_type == "followup", _followup_meeting_id(art).in_(meetings)),
         ),
     )
     conditions[m.LedgerNote] = and_(m.LedgerNote.org_id == org_id, visible_parent(m.LedgerNote))

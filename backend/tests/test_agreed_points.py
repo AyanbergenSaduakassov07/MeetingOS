@@ -147,6 +147,25 @@ def test_revoke_makes_guest_link_404_but_staff_still_sees_confirmations(env, db)
     assert db.query(AuditLog).filter_by(object_type="agreed_points", action="revoke", org_id=org.id).count() == 1
 
 
+def test_teams_user_who_cannot_see_private_meeting_gets_404_on_revoke(env, db, monkeypatch):
+    from backend.database.models import User
+    from backend.meetings.accounts import issue_credential
+
+    client, meeting, org = env
+    body, _ = _create(client, meeting)
+    monkeypatch.setenv("SAIDKEEP_TEAMS", "1")
+    outsider = User(org_id=org.id, email="o@x.kz", full_name="Olga", role="employee")
+    db.add(outsider)
+    db.flush()
+    meeting.visibility = "private"
+    headers = {"Authorization": f"Bearer {issue_credential(db, org.id, outsider.id, 'api')[1]}"}
+    db.commit()
+    url = f"/api/meetings/{meeting.id}/agreed-points/{body['set_id']}/revoke"
+    assert client.post(url, headers=headers).status_code == 404
+    db.expire_all()
+    assert db.get(AgreedPointSet, body["set_id"]).revoked_at is None
+
+
 def test_revoke_is_idempotent(env, db):
     client, meeting, _ = env
     body, _ = _create(client, meeting)

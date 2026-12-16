@@ -113,6 +113,7 @@ async def draft(db: Session, org_id: str, meeting_id: str, entity_id: str, langu
 def _sent_run(db: Session, approval_id: str) -> AgentRun | None:
     return db.scalar(
         select(AgentRun).where(AgentRun.agent == AGENT, AgentRun.action == "sent", AgentRun.trigger_id == approval_id)
+        .order_by(AgentRun.created_at, AgentRun.id)
     )
 
 

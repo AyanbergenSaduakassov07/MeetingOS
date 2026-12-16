@@ -22,7 +22,7 @@ import logging
 import uuid
 
 from sqlalchemy import inspect, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .models import (
@@ -90,10 +90,14 @@ def _migrate_sent_once(engine, tables: set[str]) -> None:
                     "ON agent_runs (agent, trigger_id) WHERE action = 'sent'"
                 )
             )
+    except IntegrityError:
+        # Existing duplicate "sent" rows (append-only, so we do not delete them) block the index.
+        logger.warning(
+            "Could not create %s: duplicate sent runs exist; the send race guard is OFF until they are resolved by hand",
+            SENT_ONCE_INDEX,
+        )
     except SQLAlchemyError:
-        # Existing duplicate "sent" rows (append-only, so we do not delete them) block the index;
-        # followup.send still re-reads the first record, only the concurrent-send guarantee is missing.
-        logger.warning("Could not create %s: duplicate sent runs exist; resolve them by hand", SENT_ONCE_INDEX)
+        logger.exception("Could not create %s; the send race guard is OFF", SENT_ONCE_INDEX)
 
 
 def _migrate_record_event_chain(engine, inspector, tables: set[str]) -> None:

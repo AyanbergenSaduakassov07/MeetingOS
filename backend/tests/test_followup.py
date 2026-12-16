@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import inspect
 from fastapi.testclient import TestClient
 
 from backend.ai.base import Completion, ProviderConfig, Usage
@@ -215,6 +216,11 @@ def test_sent_once_migration_is_idempotent_and_tolerates_duplicates(env, db):
     engine = db.get_bind()
     migrations._migrate_sent_once(engine, {"agent_runs"})
     migrations._migrate_sent_once(engine, {"agent_runs"})  # repeat is a no-op
+
+    def index_names():
+        return {i["name"] for i in inspect(engine).get_indexes("agent_runs")}
+
+    assert SENT_ONCE_INDEX in index_names()
     with engine.begin() as conn:
         conn.exec_driver_sql(f"DROP INDEX {SENT_ONCE_INDEX}")
         org = db.query(Organization).first().id
@@ -224,6 +230,9 @@ def test_sent_once_migration_is_idempotent_and_tolerates_duplicates(env, db):
                 f"VALUES ('d{i}', '{org}', 'followup', 'sent', 'dup', CURRENT_TIMESTAMP)"
             )
     migrations._migrate_sent_once(engine, {"agent_runs"})  # duplicates: logged, not raised
+    assert SENT_ONCE_INDEX not in index_names()
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT count(*) FROM agent_runs WHERE trigger_id = 'dup'").scalar() == 2
 
 
 def test_position_compiles_per_dialect():
@@ -235,3 +244,14 @@ def test_position_compiles_per_dialect():
     expr = _position(column("a"), ":")
     assert str(expr.compile(dialect=sqlite.dialect())).startswith("instr(")
     assert str(expr.compile(dialect=postgresql.dialect())).startswith("strpos(")
+
+
+def test_followup_scope_guards_negative_substr_length():
+    from sqlalchemy import column
+    from sqlalchemy.dialects import postgresql, sqlite
+
+    from backend.meetings.scope import _followup_meeting_id
+
+    expr = _followup_meeting_id(column("a"))
+    assert "CASE WHEN (instr(" in str(expr.compile(dialect=sqlite.dialect()))
+    assert "CASE WHEN (strpos(" in str(expr.compile(dialect=postgresql.dialect()))
