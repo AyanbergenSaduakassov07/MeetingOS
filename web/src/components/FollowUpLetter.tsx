@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Send, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type Approval, ApiError, api } from '@/lib/api';
 import { AiLabel } from './MinutesApproval';
@@ -16,7 +16,7 @@ const LANGUAGES = ['en', 'ru', 'kk'] as const;
 function useMessage() {
   const { t } = useTranslation();
   return (error: unknown) => {
-    if (error instanceof ApiError && error.status === 409) return t('followupLetter.conflict');
+    if (error instanceof ApiError && error.status === 409) return error.message || t('followupLetter.conflict');
     if (error instanceof ApiError && error.status === 404) return t('followupLetter.notFound');
     return t('followupLetter.failed');
   };
@@ -34,33 +34,56 @@ export function FollowUpLetter({ meetingId, language }: { meetingId: string; lan
   const [approval, setApproval] = useState<Approval | null>(null);
   const [sentAt, setSentAt] = useState<string | null>(null);
 
+  // Results of in-flight calls are ignored when the selection or the letter changed meanwhile.
+  const selection = useRef('');
+  selection.current = `${entityId}|${lang}`;
+  const currentId = useRef<string | null>(null);
+  currentId.current = approval?.id ?? null;
+
   const draft = useMutation({
-    mutationFn: () => api.draftFollowup(meetingId, entityId, lang),
-    onSuccess: (row) => {
+    mutationFn: (vars: { key: string }) => api.draftFollowup(meetingId, entityId, lang).then((row) => ({ row, key: vars.key })),
+    onSuccess: ({ row, key }) => {
+      if (key !== selection.current) return;
       setApproval(row);
       setSentAt(null);
     },
   });
   // The draft starts in `draft`; a named reviewer must be set before the same person approves.
   const approve = useMutation({
-    mutationFn: async () => {
-      if (!approval) throw new Error('no draft');
-      const reviewer = name.trim();
-      if (approval.state === 'draft') await api.sendForReview(approval.id, [reviewer]);
-      return api.approveMinutes(approval.id, reviewer);
+    mutationFn: async (vars: { id: string; state: string; reviewer: string }) => {
+      let row: Approval | null = null;
+      // Keep the review step so a failed approve can be retried without a second sendForReview (409).
+      if (vars.state === 'draft') {
+        row = await api.sendForReview(vars.id, [vars.reviewer]);
+        if (currentId.current === vars.id) setApproval(row);
+      }
+      return api.approveMinutes(vars.id, vars.reviewer);
     },
-    onSuccess: setApproval,
+    onSuccess: (row, vars) => {
+      if (currentId.current === vars.id) setApproval(row);
+    },
   });
   const send = useMutation({
-    mutationFn: () => {
-      if (!approval) throw new Error('no draft');
-      return api.sendFollowup(approval.id);
+    mutationFn: (vars: { id: string }) => api.sendFollowup(vars.id),
+    onSuccess: (result, vars) => {
+      if (currentId.current === vars.id) setSentAt(result.sent_at);
     },
-    onSuccess: (result) => setSentAt(result.sent_at),
   });
 
+  const resetAll = () => {
+    draft.reset();
+    approve.reset();
+    send.reset();
+  };
+  const clearLetter = () => {
+    setApproval(null);
+    setSentAt(null);
+    resetAll();
+  };
+  const busy = draft.isPending || approve.isPending || send.isPending;
+
   const approved = approval?.state === 'approved' || approval?.state === 'signed';
-  const error = draft.error ?? approve.error ?? send.error;
+  const error = draft.error ?? approve.error ?? send.error; // reset() on each action leaves only the latest
 
   return (
     <div className="space-y-3" data-testid="followup-letter">
@@ -68,7 +91,13 @@ export function FollowUpLetter({ meetingId, language }: { meetingId: string; lan
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1.5">
           <Label htmlFor="followup-entity">{t('followupLetter.counterparty')}</Label>
-          <Select value={entityId} onValueChange={setEntityId}>
+          <Select
+            value={entityId}
+            onValueChange={(value) => {
+              setEntityId(value);
+              clearLetter();
+            }}
+          >
             <SelectTrigger id="followup-entity" className="w-52">
               <SelectValue placeholder={t('followupLetter.choose')} />
             </SelectTrigger>
@@ -83,7 +112,13 @@ export function FollowUpLetter({ meetingId, language }: { meetingId: string; lan
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="followup-language">{t('followupLetter.language')}</Label>
-          <Select value={lang} onValueChange={setLang}>
+          <Select
+            value={lang}
+            onValueChange={(value) => {
+              setLang(value);
+              clearLetter();
+            }}
+          >
             <SelectTrigger id="followup-language" className="w-28">
               <SelectValue />
             </SelectTrigger>
@@ -99,14 +134,22 @@ export function FollowUpLetter({ meetingId, language }: { meetingId: string; lan
         <Button
           type="button"
           size="sm"
-          disabled={!entityId || draft.isPending}
-          onClick={() => draft.mutate()}
+          disabled={!entityId || busy || sentAt !== null}
+          onClick={() => {
+            resetAll();
+            draft.mutate({ key: selection.current });
+          }}
         >
           <Sparkles aria-hidden="true" />
           {draft.isPending ? t('followupLetter.drafting') : t('followupLetter.draft')}
         </Button>
+        {sentAt !== null && (
+          <Button type="button" size="sm" variant="outline" onClick={clearLetter}>
+            {t('followupLetter.newLetter')}
+          </Button>
+        )}
       </div>
-      {entities.isError && <p className="text-sm text-destructive">{t('followupLetter.noEntities')}</p>}
+      {entities.isError && <p className="text-sm text-destructive">{t('followupLetter.entitiesFailed')}</p>}
       {entities.isSuccess && entities.data.length === 0 && (
         <p className="text-sm text-muted-foreground">{t('followupLetter.noEntities')}</p>
       )}
@@ -124,8 +167,9 @@ export function FollowUpLetter({ meetingId, language }: { meetingId: string; lan
             {!approved && (
               <>
                 <Input
-                  aria-label={t('approval.yourName')}
-                  placeholder={t('approval.yourName')}
+                  aria-label={t('followupLetter.reviewerName')}
+                  aria-describedby="followup-reviewer-hint"
+                  placeholder={t('followupLetter.reviewerName')}
                   className="h-8 w-44"
                   value={name}
                   onChange={(event) => setName(event.target.value)}
@@ -135,23 +179,34 @@ export function FollowUpLetter({ meetingId, language }: { meetingId: string; lan
                   size="sm"
                   variant="outline"
                   disabled={!name.trim() || approve.isPending}
-                  onClick={() => approve.mutate()}
+                  onClick={() => {
+                    resetAll();
+                    approve.mutate({ id: approval.id, state: approval.state, reviewer: name.trim() });
+                  }}
                 >
                   {t('followupLetter.approve')}
                 </Button>
+                <span id="followup-reviewer-hint" className="basis-full text-xs text-muted-foreground">
+                  {t('followupLetter.reviewerHint')}
+                </span>
               </>
             )}
             <Button
               type="button"
               size="sm"
-              disabled={!approved || send.isPending || sentAt !== null}
-              onClick={() => send.mutate()}
+              disabled={!approved || busy || sentAt !== null}
+              aria-describedby={!approved ? 'followup-needs-approval' : undefined}
+              onClick={() => {
+                resetAll();
+                send.mutate({ id: approval.id });
+              }}
             >
               <Send aria-hidden="true" />
               {t('followupLetter.send')}
             </Button>
             {!approved && (
-              <span className="text-xs text-muted-foreground">{t('followupLetter.needsApproval')}</span>
+              <span id="followup-needs-approval" className="text-xs text-muted-foreground">
+                {t('followupLetter.needsApproval')}</span>
             )}
           </div>
           {sentAt && (
