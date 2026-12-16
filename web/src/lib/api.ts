@@ -573,6 +573,12 @@ export interface AuditEntry {
   at: string;
 }
 
+export interface GlossaryTerm {
+  id: string;
+  term: string;
+  aliases: string[];
+}
+
 export interface Session {
   auth_required: boolean;
   authenticated: boolean;
@@ -649,6 +655,12 @@ export interface BriefOut {
 }
 
 export const api = {
+  listGlossary: () => get<GlossaryTerm[]>('/api/glossary'),
+  addGlossaryTerm: (term: string, aliases: string[]) =>
+    sendJson<GlossaryTerm>('POST', '/api/glossary', { term, aliases }),
+  updateGlossaryTerm: (id: string, term: string, aliases: string[]) =>
+    sendJson<GlossaryTerm>('PUT', `/api/glossary/${encodeURIComponent(id)}`, { term, aliases }),
+  deleteGlossaryTerm: (id: string) => request<void>(`/api/glossary/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   getSession: () => get<Session>('/api/session'),
   login: (apiKey: string) => sendJson<void>('POST', '/api/session', { api_key: apiKey }),
   logout: () => request<void>('/api/session', { method: 'DELETE' }),

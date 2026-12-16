@@ -14,6 +14,7 @@ import { Commitments } from './routes/Commitments';
 import { Dashboard } from './routes/Dashboard';
 import { DecisionRecord } from './routes/DecisionRecord';
 import { GuestAgreed } from './routes/GuestAgreed';
+import { GlossarySettings } from './routes/GlossarySettings';
 import { IntegrationsSettings } from './routes/IntegrationsSettings';
 import { Library } from './routes/Library';
 import { LiveHost } from './routes/LiveHost';
@@ -266,6 +267,7 @@ function Shell() {
                 <Route path="language" element={<LanguageSettings />} />
                 <Route path="privacy" element={<PrivacySettings />} />
                 <Route path="audit" element={<AuditLog />} />
+                <Route path="glossary" element={<GlossarySettings />} />
                 <Route path="integrations" element={<IntegrationsSettings />} />
               </Route>
               <Route path="/copilot" element={<OrgCopilot />} />

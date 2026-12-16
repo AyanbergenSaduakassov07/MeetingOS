@@ -38,6 +38,18 @@ async def add_term(body: TermIn, db: Session = Depends(get_db)) -> TermOut:
     return TermOut(id=row.id, term=row.term, aliases=row.aliases)
 
 
+@router.put("/api/glossary/{term_id}", response_model=TermOut)
+async def update_term(term_id: str, body: TermIn, db: Session = Depends(get_db)) -> TermOut:
+    require_admin(db, "Only an administrator can edit the glossary")
+    try:
+        row = glossary.update_term(db, db.info["actor"].org_id, term_id, body.term, body.aliases)
+    except glossary.GlossaryError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if row is None:
+        raise HTTPException(404, "Term not found")
+    return TermOut(id=row.id, term=row.term, aliases=row.aliases)
+
+
 @router.delete("/api/glossary/{term_id}", status_code=204)
 async def remove_term(term_id: str, db: Session = Depends(get_db)) -> None:
     require_admin(db, "Only an administrator can edit the glossary")

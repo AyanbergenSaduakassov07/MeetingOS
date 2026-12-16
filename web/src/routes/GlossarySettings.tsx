@@ -1,0 +1,230 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { type FormEvent, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { EmptyState } from '@/components/EmptyState';
+import { ErrorNotice } from '@/components/ErrorNotice';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { ApiError, api, type GlossaryTerm } from '@/lib/api';
+
+const KEY = ['glossary'];
+const parseAliases = (text: string) =>
+  text
+    .split(',')
+    .map((a) => a.trim())
+    .filter(Boolean);
+
+/** Why a write failed: 403 means the caller is not an admin (the session does not expose the role), 422 a bad or duplicate term. */
+function useWriteError(error: unknown) {
+  const { t } = useTranslation();
+  if (!error) return null;
+  if (error instanceof ApiError && error.status === 403) return t('glossary.adminOnly');
+  if (error instanceof ApiError && error.status === 422) return error.message;
+  return t('glossary.saveFailed');
+}
+
+function TermForm({
+  initial,
+  submitLabel,
+  pendingLabel,
+  onSubmit,
+  onCancel,
+  pending,
+  error,
+}: {
+  initial?: GlossaryTerm;
+  submitLabel: string;
+  pendingLabel: string;
+  onSubmit: (term: string, aliases: string[]) => void;
+  onCancel?: () => void;
+  pending: boolean;
+  error: unknown;
+}) {
+  const { t } = useTranslation();
+  const [term, setTerm] = useState(initial?.term ?? '');
+  const [aliases, setAliases] = useState(initial?.aliases.join(', ') ?? '');
+  const message = useWriteError(error);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    onSubmit(term, parseAliases(aliases));
+  };
+  return (
+    <form onSubmit={submit} className="space-y-2" data-testid="glossary-form">
+      <div className="flex flex-wrap gap-2">
+        <Input
+          value={term}
+          onChange={(e) => setTerm(e.target.value)}
+          aria-label={t('glossary.term')}
+          placeholder={t('glossary.term')}
+          maxLength={100}
+          className="min-w-40 flex-1"
+        />
+        <Input
+          value={aliases}
+          onChange={(e) => setAliases(e.target.value)}
+          aria-label={t('glossary.aliases')}
+          placeholder={t('glossary.aliases')}
+          className="min-w-56 flex-[2]"
+        />
+        <Button type="submit" disabled={pending || !term.trim()}>
+          {pending ? pendingLabel : submitLabel}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>
+            {t('common.cancel')}
+          </Button>
+        )}
+      </div>
+      {message && <p role="alert" className="text-sm text-destructive">{message}</p>}
+    </form>
+  );
+}
+
+function TermRow({ item }: { item: GlossaryTerm }) {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: KEY });
+  const update = useMutation({
+    mutationFn: ({ term, aliases }: { term: string; aliases: string[] }) =>
+      api.updateGlossaryTerm(item.id, term, aliases),
+    onSuccess: async () => {
+      await refresh();
+      setEditing(false);
+    },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.deleteGlossaryTerm(item.id),
+    onSuccess: async () => {
+      setConfirming(false);
+      await refresh();
+    },
+  });
+  const removeMessage =
+    remove.error instanceof ApiError && remove.error.status === 403
+      ? t('glossary.adminOnly')
+      : t('glossary.deleteFailed');
+
+  return (
+    <li className="py-3" data-testid="glossary-term">
+      {editing ? (
+        <TermForm
+          initial={item}
+          submitLabel={t('glossary.save')}
+          pendingLabel={t('glossary.saving')}
+          pending={update.isPending}
+          error={update.error}
+          onSubmit={(term, aliases) => update.mutate({ term, aliases })}
+          onCancel={() => {
+            update.reset();
+            setEditing(false);
+          }}
+        />
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{item.term}</p>
+            {item.aliases.length > 0 && (
+              <p className="text-sm text-muted-foreground">{item.aliases.join(', ')}</p>
+            )}
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(true)}>
+            {t('glossary.edit')}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={remove.isPending}
+            onClick={() => {
+              remove.reset();
+              setConfirming(true);
+            }}
+          >
+            {t('glossary.delete')}
+          </Button>
+        </div>
+      )}
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('glossary.deleteTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('glossary.deleteBody', { term: item.term })}</AlertDialogDescription>
+          </AlertDialogHeader>
+          {remove.error && <p role="alert" className="text-sm text-destructive">{removeMessage}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={remove.isPending}>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={remove.isPending}
+              onClick={(event) => {
+                event.preventDefault(); // stay open until the call settles
+                remove.mutate();
+              }}
+            >
+              {remove.isPending ? t('glossary.deleting') : t('glossary.delete')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </li>
+  );
+}
+
+/** Org glossary: terms and aliases that steer transcription, extraction and search. */
+export function GlossarySettings() {
+  const { t } = useTranslation();
+  const queryClient = useQueryClient();
+  const [formKey, setFormKey] = useState(0); // remounting clears the add form after a save
+  const terms = useQuery({ queryKey: KEY, queryFn: api.listGlossary });
+  const add = useMutation({
+    mutationFn: ({ term, aliases }: { term: string; aliases: string[] }) =>
+      api.addGlossaryTerm(term, aliases),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: KEY });
+      setFormKey((k) => k + 1);
+    },
+  });
+
+  return (
+    <div className="mx-auto max-w-4xl px-6 py-6" data-testid="glossary-settings">
+      <h2 className="font-display text-xl font-semibold">{t('glossary.title')}</h2>
+      <p className="mt-2 max-w-2xl text-sm text-muted-foreground">{t('glossary.help')}</p>
+      <div className="mt-4">
+        <TermForm
+          key={formKey}
+          submitLabel={t('glossary.add')}
+          pendingLabel={t('glossary.adding')}
+          pending={add.isPending}
+          error={add.error}
+          onSubmit={(term, aliases) => add.mutate({ term, aliases })}
+        />
+      </div>
+      <div className="mt-6">
+        {terms.isError ? (
+          <ErrorNotice message={t('glossary.loadFailed')} error={terms.error} onRetry={() => terms.refetch()} />
+        ) : !terms.data ? (
+          <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
+        ) : terms.data.length === 0 ? (
+          <EmptyState title={t('glossary.emptyTitle')} hint={t('glossary.emptyHint')} />
+        ) : (
+          <ul className="divide-y divide-border rounded-lg border border-border bg-card px-4">
+            {terms.data.map((item) => (
+              <TermRow key={item.id} item={item} />
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

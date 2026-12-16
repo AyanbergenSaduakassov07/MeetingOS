@@ -91,3 +91,18 @@ def test_hint_is_capped_and_short_aliases_refused(db, org):
     assert len(glossary.extraction_hint(db, org.id)) < glossary.EXTRACTION_HINT_CHARS + 300
     with pytest.raises(glossary.GlossaryError, match="alias"):
         glossary.add_term(db, org.id, "Short", ["b"])
+
+
+def test_update_term_renames_replaces_aliases_and_rejects_clashes(db, org):
+    a = glossary.add_term(db, org.id, "Bitrix24", ["битрикс"])
+    glossary.add_term(db, org.id, "ЕСЭДО")
+    row = glossary.update_term(db, org.id, a.id, "Bitrix 24", ["bitrix"])
+    assert (row.term, row.aliases) == ("Bitrix 24", ["bitrix"])
+    assert glossary.update_term(db, org.id, a.id, "Bitrix 24", ["x1"]).term == "Bitrix 24"  # same term keeps its own key
+    with pytest.raises(glossary.GlossaryError, match="already"):
+        glossary.update_term(db, org.id, a.id, "есэдо")
+    assert glossary.update_term(db, org.id, "missing", "Z") is None
+    other = Organization(name="B", slug="b")
+    db.add(other)
+    db.commit()
+    assert glossary.update_term(db, other.id, a.id, "Hijack") is None  # another org's term is invisible

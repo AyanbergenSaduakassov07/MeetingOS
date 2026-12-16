@@ -11,6 +11,7 @@ const SECTIONS = [
   { to: 'language', labelKey: 'settings.language' },
   { to: 'privacy', labelKey: 'settings.privacy' },
   { to: 'audit', labelKey: 'settings.audit' },
+  { to: 'glossary', labelKey: 'settings.glossary' },
   { to: 'integrations', labelKey: 'settings.integrations' },
 ] as const;
 
