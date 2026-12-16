@@ -96,11 +96,25 @@ def confirm(
         raise AgreedPointsError("Unknown point")
     if status == "commented" and not (comment or "").strip():
         raise AgreedPointsError("A comment needs text")
+    name = guest_name.strip()
+    if not name:
+        raise AgreedPointsError("Name is required")
+    if status == "confirmed":  # a repeat confirm (double click) must not use up the cap
+        again = db.scalar(
+            select(AgreedPointConfirmation).where(
+                AgreedPointConfirmation.set_id == row.id,
+                AgreedPointConfirmation.point_id.is_(point_id) if point_id is None else AgreedPointConfirmation.point_id == point_id,
+                AgreedPointConfirmation.guest_name == name,
+                AgreedPointConfirmation.status == "confirmed",
+            )
+        )
+        if again is not None:
+            return again
     count = db.scalar(select(func.count()).select_from(AgreedPointConfirmation).where(AgreedPointConfirmation.set_id == row.id))
-    if count >= MAX_CONFIRMATIONS:
+    if count >= max(MAX_CONFIRMATIONS, len(row.points)):
         raise ConfirmationLimitError("Confirmation limit reached")
     item = AgreedPointConfirmation(
-        set_id=row.id, point_id=point_id, status=status, comment=(comment or None), guest_name=guest_name.strip()
+        set_id=row.id, point_id=point_id, status=status, comment=(comment or None), guest_name=name
     )
     db.add(item)
     db.commit()

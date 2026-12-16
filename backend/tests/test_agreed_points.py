@@ -70,9 +70,9 @@ def test_wrong_and_expired_token_are_both_404(env, db):
 def test_twenty_first_confirmation_is_429(env):
     client, meeting, _ = env
     _, token = _create(client, meeting)
-    for _ in range(20):
-        assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "x"}).status_code == 201
-    assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "x"}).status_code == 429
+    for i in range(20):
+        assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": f"g{i}"}).status_code == 201
+    assert client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "g20"}).status_code == 429
 
 
 def test_token_for_one_set_cannot_touch_another(env, db):
@@ -106,3 +106,13 @@ def test_org_cannot_create_for_another_orgs_meeting(db):
     db.commit()
     with pytest.raises(svc.AgreedPointsNotFoundError):
         svc.create_set(db, mine.id, foreign.id, POINTS, None)
+
+
+def test_repeat_confirm_is_idempotent_and_blank_name_rejected(env):
+    client, meeting, _ = env
+    _, token = _create(client, meeting)
+    body = {"status": "confirmed", "guest_name": "Ivan"}
+    for _ in range(25):
+        assert client.post(f"/api/guest/agreed/{token}/confirm", json=body).status_code == 201
+    assert len(client.get(f"/api/guest/agreed/{token}").json()["confirmations"]) == 1
+    assert client.post(f"/api/guest/agreed/{token}/confirm", json={**body, "guest_name": "   "}).status_code == 422

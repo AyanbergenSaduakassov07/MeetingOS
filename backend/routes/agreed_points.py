@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Annotated
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -17,7 +19,7 @@ guest_router = APIRouter(prefix="/api/guest/agreed", tags=["agreed-points"])
 
 
 class PointIn(BaseModel):
-    text: dict[str, str] = Field(max_length=3)
+    text: dict[Annotated[str, Field(max_length=10)], Annotated[str, Field(max_length=2000)]] = Field(max_length=3)
 
 
 class SetIn(BaseModel):
