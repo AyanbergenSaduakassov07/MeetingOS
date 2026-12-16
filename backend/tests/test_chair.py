@@ -94,3 +94,81 @@ def test_off_record_content_is_not_listed(env, db):
     db.add(OffRecordGap(org_id=org.id, meeting_id=meeting.id, start_s=0.5, end_s=3.0))
     db.commit()
     assert "Leaked promise" not in texts() and "Approve budget" in texts()
+
+
+def _confirm(client, meeting, record_id, **body):
+    return client.post(f"/api/meetings/{meeting.id}/chair/confirm", json={"record_id": record_id, **body}, headers=AUTH)
+
+
+def test_confirm_with_owner_change_keeps_hash_chain_valid(env, db):
+    from backend.meetings import ledger
+
+    client, meeting, owner, _, task, org = env
+    assert _confirm(client, meeting, task.id, owner_id=owner.id, deadline="2027-01-15T00:00:00Z").status_code == 200
+    check = ledger.verify_history(db, org.id, "poruchenie", task.id)
+    assert check.valid and [e.seq for e in check.events] == [0, 1]
+    assert "deadline" in check.events[-1].reason  # old -> new deadline is audited
+
+
+def test_chair_reason_cannot_be_spoofed_through_ledger_routes(env, db):
+    client, meeting, owner, decision, task, org = env
+    for path, body in (
+        (f"/api/ledger/poruchenie/{task.id}/status", {"status": "in_progress", "reason": "chair_confirmed"}),
+        (f"/api/ledger/poruchenie/{task.id}/status", {"status": "in_progress", "reason": "chair_confirmed: x"}),
+    ):
+        assert client.post(path, json=body, headers=AUTH).status_code == 422
+    other = Decision(org_id=org.id, meeting_id=meeting.id, title="Other")
+    db.add(other)
+    db.commit()
+    r = client.post(f"/api/ledger/decision/{other.id}/supersede", json={"new_id": decision.id, "reason": "chair_confirmed"}, headers=AUTH)
+    assert r.status_code == 422
+    assert client.get(f"/api/meetings/{meeting.id}/chair", headers=AUTH).json()["unconfirmed"] == 3
+
+
+def test_confirmation_goes_stale_after_reassign(env, db):
+    from backend.meetings import ledger
+
+    client, meeting, owner, decision, _, org = env
+    other = User(org_id=org.id, email="b@x.kz", full_name="Bota")
+    db.add(other)
+    db.commit()
+    assert _confirm(client, meeting, decision.id, owner_id=owner.id).json()["confirmed"]
+    ledger.set_owner(db, org.id, "decision", decision.id, other.id, reason="handover")
+    items = client.get(f"/api/meetings/{meeting.id}/chair", headers=AUTH).json()["items"]
+    assert not next(i for i in items if i["id"] == decision.id)["confirmed"]
+
+
+def test_deadline_is_normalized_to_utc(env, db):
+    client, meeting, owner, _, task, _ = env
+    r = _confirm(client, meeting, task.id, owner_id=owner.id, deadline="2027-01-15T05:00:00+05:00")
+    assert r.status_code == 200
+    db.expire_all()
+    assert db.get(ActionItem, task.id).due_date.replace(tzinfo=None).isoformat() == "2027-01-15T00:00:00"
+
+
+def test_inactive_owner_rejected(env, db):
+    client, meeting, owner, decision, *_ = env
+    owner.is_active = False
+    db.commit()
+    assert _confirm(client, meeting, decision.id, owner_id=owner.id).status_code == 422
+
+
+def test_member_who_is_not_reviewer_gets_403(env, db, monkeypatch):
+    from backend.meetings import approvals
+    from backend.meetings.accounts import issue_credential
+
+    client, meeting, owner, decision, _, org = env
+    monkeypatch.setenv("SAIDKEEP_TEAMS", "1")
+    member = User(org_id=org.id, email="m@x.kz", full_name="Mira", role="employee")
+    reviewer = User(org_id=org.id, email="r@x.kz", full_name="Rena", role="employee")
+    db.add_all([member, reviewer])
+    db.flush()
+    headers = {u.id: {"Authorization": f"Bearer {issue_credential(db, org.id, u.id, 'api')[1]}"} for u in (member, reviewer)}
+    meeting.visibility = "org"
+    draft = approvals.save_draft(db, org.id, meeting.id, "AI text")
+    approvals.submit_for_review(db, draft.id, ["Rena"])
+    db.commit()
+    url = f"/api/meetings/{meeting.id}/chair/confirm"
+    body = {"record_id": decision.id, "owner_id": owner.id}
+    assert client.post(url, json=body, headers=headers[member.id]).status_code == 403
+    assert client.post(url, json=body, headers=headers[reviewer.id]).status_code == 200

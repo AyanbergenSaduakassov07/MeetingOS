@@ -9,8 +9,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
-from ..meetings import chair
-from .scoping import request_db
+from ..database import UserRole
+from ..meetings import chair, ledger
+from .scoping import actor_name, request_db
 
 router = APIRouter(tags=["chair"])
 
@@ -31,9 +32,22 @@ def get_chair(meeting_id: str, require_confirmed: bool = False, db: Session = De
     return {"items": [asdict(i) for i in items], "unconfirmed": len(pending), "can_close": not pending}
 
 
+def _may_confirm(db: Session, actor, meeting_id: str, record_id: str) -> bool:
+    if actor.user_id is None or actor.role == UserRole.ADMIN.value:
+        return True
+    for kind in ("decision", "action_item", "commitment"):  # kind only picks the table; poruchenie is an action_item row
+        try:
+            return ledger.may_confirm_vague(db, actor.org_id, kind, record_id, actor_name(db))
+        except ledger.RecordNotFoundError:
+            continue
+    return False  # unknown record: the confirm below answers 404
+
+
 @router.post("/api/meetings/{meeting_id}/chair/confirm")
 def confirm(meeting_id: str, body: ConfirmIn, db: Session = Depends(request_db)) -> dict:
     actor = db.info["actor"]
+    if not _may_confirm(db, actor, meeting_id, body.record_id):
+        raise HTTPException(403, "Only the chair (a named reviewer of the minutes) or an admin can confirm")
     try:
         item = chair.confirm(db, actor.org_id, meeting_id, body.record_id, body.owner_id, body.deadline, actor.user_id)
     except chair.ChairNotFoundError as exc:

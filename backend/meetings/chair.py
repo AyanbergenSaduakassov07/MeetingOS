@@ -7,14 +7,14 @@ No new table: the owner and deadline live on the record, and "confirmed" is a ha
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy.orm import Session
 
 from ..database import ActionItem, Commitment, Decision, EvidenceCitation, Meeting, RecordEvent, TranscriptSegment, User
 from . import consent, ledger
 
-CHAIR_CONFIRMED = "chair_confirmed"
+CHAIR_CONFIRMED = ledger.CHAIR_CONFIRMED
 # model -> (kind, owner column, deadline column or None, text column)
 _TRACKED = (
     (Decision, "decision", "decision_maker_id", None, "title"),
@@ -42,6 +42,10 @@ class ChairItem:
     missing: list[str] = field(default_factory=list)
 
 
+def _utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 def _gapped_evidence_ids(db: Session, meeting_id: str) -> set[str]:
     gaps = consent.list_gaps(db, meeting_id, db.query(Meeting.org_id).filter_by(id=meeting_id).scalar())
     if not gaps:
@@ -53,25 +57,43 @@ def _gapped_evidence_ids(db: Session, meeting_id: str) -> set[str]:
     return {r.evidence_id for r in rows}
 
 
-def _confirmed_ids(db: Session, org_id: str) -> set[str]:
-    rows = db.query(RecordEvent.record_id).filter_by(org_id=org_id, reason=CHAIR_CONFIRMED)
-    return {r.record_id for r in rows}
+def _confirmed_ids(db: Session, org_id: str, record_ids: list[str]) -> set[str]:
+    """Records whose latest owner/deadline-relevant event is a chair confirmation (a later edit makes it stale)."""
+    if not record_ids:
+        return set()
+    rows = (
+        db.query(RecordEvent.record_id, RecordEvent.reason)
+        .filter(
+            RecordEvent.org_id == org_id,
+            RecordEvent.record_id.in_(record_ids),
+            RecordEvent.from_status == RecordEvent.to_status,
+            RecordEvent.reason.is_not(None),
+        )
+        .order_by(RecordEvent.seq)
+    )
+    latest: dict[str, str] = {}
+    for record_id, reason in rows:
+        if reason != ledger.VAGUE_CONFIRMED:
+            latest[record_id] = reason
+    return {rid for rid, reason in latest.items() if reason.startswith(CHAIR_CONFIRMED)}
 
 
 def _item(row, kind, owner_col, due_col, text_col, confirmed: set[str]) -> ChairItem:
     owner, due = getattr(row, owner_col), getattr(row, due_col) if due_col else None
     missing = [name for name, value, needed in (("owner", owner, True), ("deadline", due, bool(due_col))) if needed and not value]
-    return ChairItem(row.id, kind or row.kind, getattr(row, text_col) or "", owner, due, row.id in confirmed, missing)
+    return ChairItem(row.id, kind or row.kind, getattr(row, text_col) or "", owner, due, row.id in confirmed and not missing, missing)
 
 
 def list_items(db: Session, org_id: str, meeting_id: str) -> list[ChairItem]:
-    hidden, confirmed = _gapped_evidence_ids(db, meeting_id), _confirmed_ids(db, org_id)
-    items = []
-    for model, kind, owner_col, due_col, text_col in _TRACKED:
-        for row in db.query(model).filter_by(org_id=org_id, meeting_id=meeting_id).order_by(model.created_at):
-            if row.evidence_id not in hidden:  # off-the-record material is never shown
-                items.append(_item(row, kind, owner_col, due_col, text_col, confirmed))
-    return items
+    hidden = _gapped_evidence_ids(db, meeting_id)
+    rows = [
+        (row, spec)
+        for spec in _TRACKED
+        for row in db.query(spec[0]).filter_by(org_id=org_id, meeting_id=meeting_id).order_by(spec[0].created_at)
+        if row.evidence_id not in hidden  # off-the-record material is never shown
+    ]
+    confirmed = _confirmed_ids(db, org_id, [row.id for row, _ in rows])
+    return [_item(row, *spec[1:], confirmed) for row, spec in rows]
 
 
 def unconfirmed(db: Session, org_id: str, meeting_id: str) -> list[ChairItem]:
@@ -96,18 +118,21 @@ def confirm(
     else:
         raise ChairNotFoundError(f"No decision or commitment {record_id} in this meeting")
     kind = kind or row.kind
-    if owner_id and not db.query(User.id).filter_by(id=owner_id, org_id=org_id).first():
+    if owner_id and not db.query(User.id).filter_by(id=owner_id, org_id=org_id, is_active=True).first():
         raise ChairError("Unknown owner")
     if deadline is not None and not due_col:
         raise ChairError("A decision has no deadline")
+    old_due = getattr(row, due_col) if due_col else None
     if owner_id:
         ledger.set_owner(db, org_id, kind, record_id, owner_id, actor_id=actor_id, reason="chair", commit=False)
     if deadline is not None:
+        deadline = _utc(deadline)
         setattr(row, due_col, deadline)
     item = _item(row, kind, owner_col, due_col, text_col, {record_id})
     if item.missing:
         db.rollback()
         raise ChairError(f"Still missing: {', '.join(item.missing)}")
-    ledger._log(db, org_id, kind, record_id, actor_id=actor_id, from_status=row.status, to_status=row.status, reason=CHAIR_CONFIRMED)
+    detail = f"deadline {old_due and old_due.isoformat()} -> {deadline.isoformat()}" if deadline is not None else None
+    ledger.mark_chair_confirmed(db, org_id, kind, record_id, actor_id=actor_id, detail=detail)
     db.commit()
     return item
