@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { Breadcrumb } from '@/components/Breadcrumb';
 import { CitationTime } from '@/components/CitationTime';
+import { FollowUpLetter } from '@/components/FollowUpLetter';
 import { ItemCard, type ItemKind } from '@/components/ItemCard';
 import { GLASS, MeetingRecordActions } from '@/components/MeetingRecordActions';
 import { MeetingRecordPane, useRecordPane } from '@/components/MeetingRecordPane';
@@ -466,6 +467,13 @@ function useRecordSections({
       }),
     ),
   ];
+  if (data.status === 'completed') {
+    sections.push({
+      id: 'followupLetter',
+      label: t('followupLetter.title'),
+      content: <FollowUpLetter meetingId={data.id} language={language} />,
+    });
+  }
   // Commitments and topics appear only when the record has them.
   if (intel?.topics.length) {
     sections.push({

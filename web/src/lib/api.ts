@@ -736,6 +736,18 @@ export const api = {
     sendJson<Approval>('POST', `/api/approvals/${encodeURIComponent(approvalId)}/sign`, {
       cms_base64: cmsBase64,
     }),
+  listEntities: () => get<{ id: string; name: string; aliases: string[] }[]>('/api/entities'),
+  draftFollowup: (meetingId: string, entityId: string, language: string) =>
+    sendJson<Approval>('POST', `/api/meetings/${encodeURIComponent(meetingId)}/followup`, {
+      entity_id: entityId,
+      language,
+    }),
+  sendFollowup: (approvalId: string) =>
+    sendJson<{ message: string; language: string; sent_at: string; approved_by: string | null }>(
+      'POST',
+      `/api/followup/${encodeURIComponent(approvalId)}/send`,
+      {},
+    ),
   ask: (id: string, question: string) =>
     sendJson<AskResponse>('POST', `/api/meetings/${id}/ask`, { question }),
   askStream,
