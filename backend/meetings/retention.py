@@ -39,6 +39,7 @@ from .. import config
 from ..database import (
     ActionItem,
     Approval,
+    ApprovalSignature,
     Commitment,
     ConsentRecord,
     Decision,
@@ -190,6 +191,9 @@ def purge_expired(
                 approvals = db.query(Approval).filter(
                     or_(Approval.artifact_id == meeting.id, Approval.artifact_id.like(f"{meeting.id}:%"))
                 )
+                db.query(ApprovalSignature).filter(
+                    ApprovalSignature.approval_id.in_(approvals.with_entities(Approval.id))
+                ).delete(synchronize_session=False)
                 approvals.filter(Approval.translation_of_id.is_not(None)).delete(synchronize_session=False)
                 approvals.delete(synchronize_session=False)
                 db.query(Meeting).filter_by(id=meeting.id).delete(synchronize_session=False)
