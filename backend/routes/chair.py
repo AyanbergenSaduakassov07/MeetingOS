@@ -28,15 +28,19 @@ class ConfirmIn(BaseModel):
 @router.get("/api/meetings/{meeting_id}/chair")
 def get_chair(meeting_id: str, require_confirmed: bool = False, db: Session = Depends(request_db)) -> dict:
     org_id = db.info["actor"].org_id
-    items = chair.list_items(db, org_id, meeting_id)
-    pending = [i for i in items if not i.confirmed]
+    items, truncated = chair.list_items(db, org_id, meeting_id)
+    todo = chair.unconfirmed(db, org_id, meeting_id) if truncated else [i for i in items if not i.confirmed]
+    pending = len(todo)
+    if truncated:  # every visible slot stays actionable: unconfirmed first
+        items = (todo + [i for i in items if i.confirmed])[: chair.CHAIR_MAX_ITEMS]
     if require_confirmed and pending:
-        raise HTTPException(409, f"{len(pending)} item(s) need the chair's owner/deadline confirmation")
+        raise HTTPException(409, f"{pending} item(s) need the chair's owner/deadline confirmation")
     actor = db.info["actor"]
     meeting = db.get(Meeting, meeting_id)
     return {
         "items": [asdict(i) for i in items],
-        "unconfirmed": len(pending),
+        "truncated": truncated,
+        "unconfirmed": pending,
         "can_close": not pending,
         "can_force": _is_admin(actor),
         "closed_at": meeting.closed_at.isoformat() if meeting and meeting.closed_at else None,
@@ -118,12 +122,12 @@ def reopen_meeting(meeting_id: str, request: Request, db: Session = Depends(requ
     if meeting.closed_at is not None:
         # Conditional update: of two concurrent reopeners only one audits.
         won = (
-            db.query(Meeting).filter(Meeting.id == meeting_id, Meeting.closed_at.is_not(None)).update(
-                {"closed_at": None}, synchronize_session=False
-            )
+            db.query(Meeting)
+            .filter(Meeting.id == meeting_id, Meeting.closed_at.is_not(None))
+            .update({"closed_at": None}, synchronize_session=False)
             == 1
         )
         db.commit()
         if won:
-                request.state.access_event = AccessEvent("reopen", "meeting", meeting_id)
+            request.state.access_event = AccessEvent("reopen", "meeting", meeting_id)
     return {"meeting_id": meeting_id, "closed_at": None}

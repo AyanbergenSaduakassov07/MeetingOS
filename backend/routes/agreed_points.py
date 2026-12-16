@@ -6,7 +6,6 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..database import new_session
@@ -57,12 +56,13 @@ async def create_set(meeting_id: str, body: SetIn, db: Session = Depends(request
 
 
 @router.get("")
-async def list_sets(meeting_id: str, db: Session = Depends(request_db)) -> list[dict]:
-    rows = db.scalars(select(AgreedPointSet).where(AgreedPointSet.meeting_id == meeting_id).order_by(AgreedPointSet.created_at))
-    return [
+async def list_sets(meeting_id: str, db: Session = Depends(request_db)) -> dict:
+    rows, truncated = svc.list_sets(db, db.info["actor"].org_id, meeting_id)
+    sets = [
         {"set_id": r.id, "points": r.points, "expires_at": r.expires_at, "revoked_at": r.revoked_at, "confirmations": _confirmations(db, r.id)}
         for r in rows
     ]
+    return {"sets": sets, "truncated": truncated}
 
 
 @router.post("/{set_id}/revoke")

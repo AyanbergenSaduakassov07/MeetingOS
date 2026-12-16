@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from heapq import merge
+from itertools import islice
 
 from sqlalchemy.orm import Session
 
@@ -15,6 +17,7 @@ from ..database import ActionItem, Commitment, Decision, EvidenceCitation, Meeti
 from . import consent, ledger
 
 CHAIR_CONFIRMED = ledger.CHAIR_CONFIRMED
+CHAIR_MAX_ITEMS = 500
 # model -> (kind, owner column, deadline column or None, text column)
 _TRACKED = (
     (Decision, "decision", "decision_maker_id", None, "title"),
@@ -80,25 +83,39 @@ def _confirmed_ids(db: Session, org_id: str, record_ids: list[str]) -> set[str]:
 
 def _item(row, kind, owner_col, due_col, text_col, confirmed: set[str]) -> ChairItem:
     owner, due = getattr(row, owner_col), getattr(row, due_col) if due_col else None
-    missing = [name for name, value, needed in (("owner", owner, True), ("deadline", due, bool(due_col))) if needed and not value]
-    return ChairItem(row.id, kind or row.kind, getattr(row, text_col) or "", owner, due, row.id in confirmed and not missing, missing)
-
-
-def list_items(db: Session, org_id: str, meeting_id: str) -> list[ChairItem]:
-    hidden = _gapped_evidence_ids(db, meeting_id)
-    rows = [
-        (row, spec)
-        for spec in _TRACKED
-        for row in db.query(spec[0]).filter_by(org_id=org_id, meeting_id=meeting_id).order_by(spec[0].created_at)
-        if row.evidence_id not in hidden  # off-the-record material is never shown
+    missing = [
+        name
+        for name, value, needed in (("owner", owner, True), ("deadline", due, bool(due_col)))
+        if needed and not value
     ]
+    return ChairItem(
+        row.id, kind or row.kind, getattr(row, text_col) or "", owner, due, row.id in confirmed and not missing, missing
+    )
+
+
+def _list_items(db: Session, org_id: str, meeting_id: str, limit: int | None) -> list[ChairItem]:
+    hidden = _gapped_evidence_ids(db, meeting_id)
+
+    def stream(spec):
+        query = db.query(spec[0]).filter_by(org_id=org_id, meeting_id=meeting_id)
+        for row in query.order_by(spec[0].created_at, spec[0].id).yield_per(CHAIR_MAX_ITEMS):
+            if row.evidence_id not in hidden:  # off-the-record material is never shown
+                yield row, spec
+
+    visible = merge(*(stream(spec) for spec in _TRACKED), key=lambda pair: (pair[0].created_at, pair[0].id))
+    rows = list(islice(visible, limit))
     confirmed = _confirmed_ids(db, org_id, [row.id for row, _ in rows])
     return [_item(row, *spec[1:], confirmed) for row, spec in rows]
 
 
+def list_items(db: Session, org_id: str, meeting_id: str) -> tuple[list[ChairItem], bool]:
+    items = _list_items(db, org_id, meeting_id, CHAIR_MAX_ITEMS + 1)
+    return items[:CHAIR_MAX_ITEMS], len(items) > CHAIR_MAX_ITEMS
+
+
 def unconfirmed(db: Session, org_id: str, meeting_id: str) -> list[ChairItem]:
     """Items the chair has not confirmed yet; the close step must refuse or warn while this is non-empty."""
-    return [i for i in list_items(db, org_id, meeting_id) if not i.confirmed]
+    return [i for i in _list_items(db, org_id, meeting_id, None) if not i.confirmed]
 
 
 def confirm(
