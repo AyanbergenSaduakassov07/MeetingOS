@@ -133,7 +133,7 @@ function ChairRow({
   );
 }
 
-function CloseMeeting({ meetingId }: { meetingId: string }) {
+function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; canForce: boolean; closedAt: string | null }) {
   const { t } = useTranslation();
   const message = useMessage();
   const queryClient = useQueryClient();
@@ -146,35 +146,48 @@ function CloseMeeting({ meetingId }: { meetingId: string }) {
     },
   });
   const blocked = close.error instanceof ApiError && close.error.status === 409;
+  const forbidden = close.error instanceof ApiError && close.error.status === 403;
   const count = queryClient.getQueryData<{ unconfirmed: number }>(['chair', meetingId])?.unconfirmed ?? 0;
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" disabled={close.isPending} onClick={() => close.mutate(false)}>
-          {close.isPending ? t('chair.closing') : t('chair.close')}
-        </Button>
-        {/* The web client does not know the caller's role; a non-admin gets 403 from the server. */}
-        {blocked && (
-          <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
-            {t('chair.closeAnyway')}
-          </Button>
-        )}
-      </div>
-      {close.isSuccess && <output className="block text-sm">{t('chair.closed')}</output>}
-      {blocked ? (
-        <p role="alert" className="text-sm text-destructive">
-          {t('chair.closeBlocked', { count })}
-        </p>
+      {closedAt ? (
+        <Badge variant="secondary" data-testid="chair-closed">
+          <Check aria-hidden="true" className="mr-1 size-3" />
+          {t('chair.closedOn', { date: new Date(closedAt).toLocaleDateString() })}
+        </Badge>
       ) : (
-        close.error && <ErrorNotice message={message(close.error)} error={close.error} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button type="button" size="sm" disabled={close.isPending} onClick={() => close.mutate(false)}>
+            {close.isPending ? t('chair.closing') : t('chair.close')}
+          </Button>
+          {blocked && canForce && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
+              {t('chair.closeAnyway')}
+            </Button>
+          )}
+        </div>
       )}
+      {close.isSuccess && <output className="block text-sm">{t('chair.closed')}</output>}
+      {!open &&
+        (blocked ? (
+          <p role="alert" className="text-sm text-destructive">
+            {t('chair.closeBlocked', { count })}
+          </p>
+        ) : (
+          close.error && <ErrorNotice message={message(close.error)} error={close.error} />
+        ))}
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{t('chair.closeAnywayTitle')}</AlertDialogTitle>
             <AlertDialogDescription>{t('chair.closeAnywayBody')}</AlertDialogDescription>
           </AlertDialogHeader>
+          {close.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {forbidden ? t('chair.closeForbidden') : message(close.error)}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={close.isPending}>{t('common.cancel')}</AlertDialogCancel>
             <AlertDialogAction
@@ -204,7 +217,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
     return <ErrorNotice message={message(chair.error)} error={chair.error} onRetry={() => chair.refetch()} />;
   }
   if (!chair.data) return <p className="text-sm text-muted-foreground">{t('common.loading')}</p>;
-  const { items, unconfirmed } = chair.data;
+  const { items, unconfirmed, can_force: canForce, closed_at: closedAt } = chair.data;
 
   return (
     <div className="space-y-3" data-testid="chair-panel">
@@ -222,7 +235,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
           ))}
         </ul>
       )}
-      <CloseMeeting meetingId={meetingId} />
+      <CloseMeeting meetingId={meetingId} canForce={canForce} closedAt={closedAt} />
     </div>
   );
 }

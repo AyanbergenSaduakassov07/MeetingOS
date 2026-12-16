@@ -88,3 +88,45 @@ def test_non_organiser_non_admin_is_403(env):
 def test_user_without_access_is_404(env):
     client, meeting, hdr, (*_, outsider), *_ = env
     assert _close(client, meeting, hdr[outsider]).status_code == 404
+
+
+def test_409_serializes_pending_deadline(env, db):
+    from datetime import UTC, datetime
+
+    client, meeting, hdr, (_, organiser, *_), _, task = env
+    db.get(ActionItem, task.id).due_date = datetime(2027, 1, 1, tzinfo=UTC)
+    db.commit()
+    r = _close(client, meeting, hdr[organiser])
+    assert r.status_code == 409
+    deadlines = [i["deadline"] for i in r.json()["unconfirmed"] if i["deadline"]]
+    assert deadlines and deadlines[0].startswith("2027-01-01")
+
+
+def test_close_race_loser_keeps_winner_stamp_and_single_audit(env, db, monkeypatch):
+    from datetime import UTC, datetime
+
+    from backend.routes import chair as chair_route
+
+    client, meeting, hdr, (admin, *_), *_ = env
+    stamp = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+
+    def winner_first(*_a, **_k):  # a concurrent request closes the meeting between our check and update
+        db.query(Meeting).filter_by(id=meeting.id).update({"closed_at": stamp})
+        db.commit()
+        return []
+
+    monkeypatch.setattr(chair_route.chair, "unconfirmed", winner_first)
+    r = _close(client, meeting, hdr[admin])
+    assert r.status_code == 200 and r.json()["closed_at"].startswith("2026-12-01T09:00")
+    assert _audit(db, meeting.id) == []  # the loser writes no audit row; the winner's request logs its own
+
+
+def test_chair_reports_can_force_and_closed_at(env, db):
+    client, meeting, hdr, (admin, organiser, *_), *_ = env
+    url = f"/api/meetings/{meeting.id}/chair"
+    a = client.get(url, headers=hdr[admin]).json()
+    o = client.get(url, headers=hdr[organiser]).json()
+    assert a["can_force"] is True and o["can_force"] is False
+    assert a["closed_at"] is None
+    _close(client, meeting, hdr[admin], force=True)
+    assert client.get(url, headers=hdr[organiser]).json()["closed_at"]

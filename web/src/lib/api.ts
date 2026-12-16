@@ -542,6 +542,8 @@ export interface ChairList {
   items: ChairItem[];
   unconfirmed: number;
   can_close: boolean;
+  can_force: boolean;
+  closed_at: string | null;
 }
 export interface AgreedSet {
   set_id: string;
