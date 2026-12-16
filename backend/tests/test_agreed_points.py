@@ -116,3 +116,14 @@ def test_repeat_confirm_is_idempotent_and_blank_name_rejected(env):
         assert client.post(f"/api/guest/agreed/{token}/confirm", json=body).status_code == 201
     assert len(client.get(f"/api/guest/agreed/{token}").json()["confirmations"]) == 1
     assert client.post(f"/api/guest/agreed/{token}/confirm", json={**body, "guest_name": "   "}).status_code == 422
+
+
+def test_guest_access_is_audited_without_a_key(env, db):
+    from backend.database.models import AuditLog
+
+    client, meeting, org = env
+    _, token = _create(client, meeting)
+    client.get(f"/api/guest/agreed/{token}")
+    client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "Ivan"})
+    rows = db.query(AuditLog).filter(AuditLog.object_type == "agreed_points").all()
+    assert sorted(r.action for r in rows) == ["confirm", "view"] and all(r.org_id == org.id for r in rows)
