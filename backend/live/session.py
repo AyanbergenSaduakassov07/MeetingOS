@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .. import config
 from ..database import Meeting, MeetingStatus, TranscriptSegment, new_session
-from ..database.models import LiveSession, SegmentTranslation
+from ..database.models import LiveSession, OffRecordGap, SegmentTranslation
 from ..meetings import consent
 from .eventlog import EventLog
 from .segmenter import Segmenter
@@ -80,6 +80,7 @@ class LiveRuntime:
         self.ending = False
         self._gap_start_ms: int | None = None  # open off-the-record gap
         self._gap_end_ms = 0
+        self._gap_id: str | None = None  # row written when the gap opens, so a crash still leaves it
 
     # -- lifecycle ---------------------------------------------------------
 
@@ -218,8 +219,12 @@ class LiveRuntime:
         if self._gap_start_ms is None:
             return
         start_ms, self._gap_start_ms = self._gap_start_ms, None
+        gap_id, self._gap_id = self._gap_id, None
         try:
-            _store_gap(self.meeting_id, start_ms, self._gap_end_ms)
+            if gap_id is None:  # the row at open failed; try once more with the full range
+                _store_gap(self.meeting_id, start_ms, self._gap_end_ms, GAP_REASON)
+            else:
+                _finish_gap(gap_id, start_ms, self._gap_end_ms)
         except Exception:  # the gap's lines were never stored; losing the row only loses the audit record
             logger.exception("live %s: could not store the off-record gap", self.session_id)
         self._marker("resume", consent.MARKER_RESUME)
@@ -230,6 +235,12 @@ class LiveRuntime:
             if not consent.is_off_record_command(sentence.text):  # any language: kk/ru switching is routine
                 return False
             self._gap_start_ms = sentence.t_audio_start_ms
+            try:  # provisional end: crash recovery widens it to the recovered audio length
+                self._gap_id = _store_gap(
+                    self.meeting_id, self._gap_start_ms, sentence.t_audio_end_ms, GAP_OPEN_REASON
+                )
+            except Exception:  # captioning goes on without the audit row
+                logger.exception("live %s: could not store the off-record gap", self.session_id)
             self._marker("off_record", consent.MARKER_OFF_RECORD)
         self._gap_end_ms = max(self._gap_end_ms, sentence.t_audio_end_ms)
         if consent.is_resume_command(sentence.text, language):
@@ -323,20 +334,36 @@ def _store_segment(meeting_id: str, sequence: int, sentence: Sentence, language:
         db.close()
 
 
-def _store_gap(meeting_id: str, start_ms: int, end_ms: int) -> None:
+GAP_REASON = "voice command"
+GAP_OPEN_REASON = "voice command (open)"  # marks a gap never closed; recover_interrupted extends it
+
+
+def _finish_gap(gap_id: str, start_ms: int, end_ms: int) -> None:
+    db = new_session()
+    try:
+        gap = db.query(OffRecordGap).filter_by(id=gap_id).first()
+        if gap is not None:
+            gap.end_s, gap.reason = max(end_ms, start_ms + 1) / 1000, GAP_REASON
+            db.commit()
+    finally:
+        db.close()
+
+
+def _store_gap(meeting_id: str, start_ms: int, end_ms: int, reason: str) -> str | None:
     db = new_session()
     try:
         meeting = db.query(Meeting).filter_by(id=meeting_id).first()
         if meeting is not None:
-            consent.add_gap(
+            return consent.add_gap(
                 db,
                 org_id=meeting.org_id,
                 meeting_id=meeting_id,
                 start_s=start_ms / 1000,
                 end_s=end_ms / 1000,
-                reason="voice command",
+                reason=reason,
                 created_by=None,
-            )
+            ).id
+        return None
     finally:
         db.close()
 
@@ -423,6 +450,9 @@ def recover_interrupted() -> int:
             wav = config.get_recordings_dir() / f"{meeting.id}.wav"
             if wav.exists():  # link it so playback works and retention can delete it
                 meeting.audio_duration_seconds = _repair_wav(wav)
+                for gap in db.query(OffRecordGap).filter_by(meeting_id=meeting.id, reason=GAP_OPEN_REASON):
+                    gap.end_s = max(gap.end_s, meeting.audio_duration_seconds)
+                    gap.reason = GAP_REASON
                 meeting.recording_path = config.to_storage_path(wav)
         db.commit()
         # A live meeting left mid-analysis by the restart, too.
