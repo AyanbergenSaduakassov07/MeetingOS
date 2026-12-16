@@ -289,6 +289,11 @@ def records_for_entity(
 
 
 VAGUE_CONFIRMED = "vague_confirmed"
+CHAIR_CONFIRMED = "chair_confirmed"
+
+
+def _reserved(reason: str | None) -> bool:
+    return bool(reason) and (reason == VAGUE_CONFIRMED or reason.startswith(CHAIR_CONFIRMED))
 
 
 def _clear_confirmed(db: Session, org_id: str, views: list[RecordView]) -> list[RecordView]:
@@ -515,7 +520,7 @@ def update_status(
     now: datetime | None = None,
 ) -> RecordView:
     """Move a record to ``status`` and append the change to its history."""
-    if reason == VAGUE_CONFIRMED:
+    if _reserved(reason):
         raise LedgerError("That reason is reserved for the chair's confirmation")
     row = _get(db, org_id, kind, record_id)
     if status not in STATUSES[kind]:
@@ -564,6 +569,8 @@ def set_owner(
     commit: bool = True,
 ) -> None:
     """Hand a record to another person; the change lands in its hash-chained history. ``commit=False`` lets a caller batch."""
+    if _reserved(reason):
+        raise LedgerError("That reason is reserved for the chair's confirmation")
     row = _get(db, org_id, kind, record_id)
     column = _owner_column(type(row)).key
     previous = getattr(row, column)
@@ -585,7 +592,7 @@ def supersede(
     reason: str | None = None,
 ) -> RecordView:
     """Record that decision ``new_id`` replaces ``old_id``. Refuses cycles."""
-    if reason == VAGUE_CONFIRMED:
+    if _reserved(reason):
         raise LedgerError("That reason is reserved for the chair's confirmation")
     if old_id == new_id:
         raise LedgerError("A decision cannot supersede itself")
@@ -662,6 +669,16 @@ def confirm_vague(db: Session, org_id: str, kind: str, record_id: str, *, actor_
     )
     db.commit()
     return get_record(db, org_id, kind, record_id)
+
+
+def mark_chair_confirmed(
+    db: Session, org_id: str, kind: str, record_id: str, *, actor_id: str | None, detail: str | None = None
+) -> None:
+    """Chain a chair confirmation after any pending edits (flushed first, so seq and prev hash are right)."""
+    db.flush()
+    status = _get(db, org_id, kind, record_id).status
+    reason = f"{CHAIR_CONFIRMED}: {detail}" if detail else CHAIR_CONFIRMED
+    _log(db, org_id, kind, record_id, actor_id=actor_id, from_status=status, to_status=status, reason=reason)
 
 
 def may_confirm_vague(db: Session, org_id: str, kind: str, record_id: str, name: str | None) -> bool:

@@ -1,0 +1,58 @@
+"""Chair mode API: list a meeting's decisions and поручения, confirm owner/deadline before closing."""
+
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy.orm import Session
+
+from ..database import UserRole
+from ..meetings import chair, ledger
+from .scoping import actor_name, request_db
+
+router = APIRouter(tags=["chair"])
+
+
+class ConfirmIn(BaseModel):
+    record_id: str = Field(min_length=1, max_length=200)
+    owner_id: str | None = Field(default=None, max_length=200)
+    deadline: datetime | None = None
+
+
+@router.get("/api/meetings/{meeting_id}/chair")
+def get_chair(meeting_id: str, require_confirmed: bool = False, db: Session = Depends(request_db)) -> dict:
+    org_id = db.info["actor"].org_id
+    items = chair.list_items(db, org_id, meeting_id)
+    pending = [i for i in items if not i.confirmed]
+    if require_confirmed and pending:
+        raise HTTPException(409, f"{len(pending)} item(s) need the chair's owner/deadline confirmation")
+    return {"items": [asdict(i) for i in items], "unconfirmed": len(pending), "can_close": not pending}
+
+
+def _may_confirm(db: Session, actor, meeting_id: str, record_id: str) -> bool:
+    if actor.user_id is None or actor.role == UserRole.ADMIN.value:
+        return True
+    # action_item and poruchenie share a table but are looked up by their own kind
+    for kind in ("decision", "action_item", "poruchenie", "commitment"):
+        try:
+            return ledger.may_confirm_vague(db, actor.org_id, kind, record_id, actor_name(db))
+        except ledger.RecordNotFoundError:
+            continue
+    return False  # unknown record: a non-admin gets 403, which does not reveal whether the id exists
+
+
+@router.post("/api/meetings/{meeting_id}/chair/confirm")
+def confirm(meeting_id: str, body: ConfirmIn, db: Session = Depends(request_db)) -> dict:
+    actor = db.info["actor"]
+    if not _may_confirm(db, actor, meeting_id, body.record_id):
+        raise HTTPException(403, "Only the chair (a named reviewer of the minutes) or an admin can confirm")
+    try:
+        item = chair.confirm(db, actor.org_id, meeting_id, body.record_id, body.owner_id, body.deadline, actor.user_id)
+    except chair.ChairNotFoundError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    except chair.ChairError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return asdict(item)
