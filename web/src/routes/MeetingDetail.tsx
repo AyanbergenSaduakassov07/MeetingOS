@@ -775,7 +775,7 @@ function MeetingRecord({
               <MeetingRecordPane
                 meetingId={data.id}
                 orgId={data.org_id}
-                canRename={data.status === 'completed'}
+                canRename={data.status === 'completed' && !data.closed_at}
                 segments={segments}
                 pane={pane}
                 onHide={() => {

@@ -902,5 +902,11 @@
     "revokeBody": "The guest link stops working at once. Existing confirmations are kept.",
     "notFound": "This set no longer exists.",
     "failed": "Could not load or revoke."
+  },
+  "closed": {
+    "locked": "This meeting is closed. An admin can reopen it.",
+    "reopen": "Reopen meeting",
+    "reopenConfirm": "Reopen this meeting? Its decisions, title and speakers become editable again.",
+    "reopenDone": "Meeting reopened."
   }
 }

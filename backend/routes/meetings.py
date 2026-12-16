@@ -111,6 +111,7 @@ class MeetingDetail(MeetingSummary):
     consent_confirmed_at: datetime | None = None
     consent_note: str | None = None
     updated_at: datetime | None = None
+    closed_at: datetime | None = None
 
 
 class TopicOut(BaseModel):

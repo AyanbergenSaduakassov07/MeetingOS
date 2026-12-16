@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, type ChairItem, type MyWorkPerson, api } from '@/lib/api';
+import { ApiError, type ChairItem, isMeetingClosedError, type MyWorkPerson, api } from '@/lib/api';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from './ui/alert-dialog';
+import { useSession } from '@/lib/session';
 import { ErrorNotice } from './ErrorNotice';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -24,6 +25,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 function useMessage() {
   const { t } = useTranslation();
   return (error: unknown) => {
+    if (isMeetingClosedError(error)) return t('closed.locked');
     if (error instanceof ApiError) {
       if (error.status === 403) return t('chair.forbidden');
       if (error.status === 404) return t('chair.notFound');
@@ -41,10 +43,12 @@ function ChairRow({
   meetingId,
   item,
   people,
+  closed,
 }: {
   meetingId: string;
   item: ChairItem;
   people: MyWorkPerson[];
+  closed: boolean;
 }) {
   const { t } = useTranslation();
   const message = useMessage();
@@ -123,7 +127,7 @@ function ChairRow({
               />
             </div>
           )}
-          <Button type="button" size="sm" disabled={!ready || confirm.isPending} onClick={() => confirm.mutate()}>
+          <Button type="button" size="sm" disabled={closed || !ready || confirm.isPending} onClick={() => confirm.mutate()}>
             {confirm.isPending ? t('chair.confirming') : t('chair.confirm')}
           </Button>
         </div>
@@ -145,6 +149,19 @@ function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; ca
       return queryClient.invalidateQueries({ queryKey: ['chair', meetingId] });
     },
   });
+  const { isAdmin } = useSession();
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const reopen = useMutation({
+    mutationFn: () => api.reopenMeeting(meetingId),
+    onSuccess: () => {
+      setReopenOpen(false);
+      return Promise.all(
+        [['chair', meetingId], ['meeting', meetingId], ['meetings'], ['ledger'], ['ledger-events'], ['record-details']].map(
+          (queryKey) => queryClient.invalidateQueries({ queryKey }),
+        ),
+      );
+    },
+  });
   const blocked = close.error instanceof ApiError && close.error.status === 409;
   const forbidden = close.error instanceof ApiError && close.error.status === 403;
   const count = queryClient.getQueryData<{ unconfirmed: number }>(['chair', meetingId])?.unconfirmed ?? 0;
@@ -152,10 +169,17 @@ function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; ca
   return (
     <div className="space-y-2">
       {closedAt ? (
-        <Badge variant="secondary" data-testid="chair-closed">
-          <Check aria-hidden="true" className="mr-1 size-3" />
-          {t('chair.closedOn', { date: new Date(closedAt).toLocaleDateString() })}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="secondary" data-testid="chair-closed">
+            <Check aria-hidden="true" className="mr-1 size-3" />
+            {t('chair.closedOn', { date: new Date(closedAt).toLocaleDateString() })}
+          </Badge>
+          {isAdmin && (
+            <Button type="button" size="sm" variant="outline" onClick={() => setReopenOpen(true)}>
+              {t('closed.reopen')}
+            </Button>
+          )}
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" size="sm" disabled={close.isPending} onClick={() => close.mutate(false)}>
@@ -168,6 +192,7 @@ function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; ca
           )}
         </div>
       )}
+      {reopen.isSuccess && <output className="block text-sm">{t('closed.reopenDone')}</output>}
       {close.isSuccess && <output className="block text-sm">{t('chair.closed')}</output>}
       {!open &&
         (blocked ? (
@@ -177,6 +202,31 @@ function CloseMeeting({ meetingId, canForce, closedAt }: { meetingId: string; ca
         ) : (
           close.error && <ErrorNotice message={message(close.error)} error={close.error} />
         ))}
+      <AlertDialog open={reopenOpen} onOpenChange={setReopenOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('closed.reopen')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('closed.reopenConfirm')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          {reopen.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {message(reopen.error)}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={reopen.isPending}>{t('common.cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={reopen.isPending}
+              onClick={(event) => {
+                event.preventDefault(); // keep the dialog open until the call settles
+                reopen.mutate();
+              }}
+            >
+              {t('closed.reopen')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={open} onOpenChange={setOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -231,7 +281,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
       ) : (
         <ul className="space-y-2">
           {items.map((item) => (
-            <ChairRow key={`${item.id}:${item.owner_id}:${item.deadline}`} meetingId={meetingId} item={item} people={people.data?.people ?? []} />
+            <ChairRow key={`${item.id}:${item.owner_id}:${item.deadline}`} meetingId={meetingId} item={item} people={people.data?.people ?? []} closed={Boolean(closedAt)} />
           ))}
         </ul>
       )}

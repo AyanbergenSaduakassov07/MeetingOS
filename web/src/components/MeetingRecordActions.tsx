@@ -3,7 +3,7 @@ import { MoreHorizontal } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
-import { ApiError, api, type MeetingDetail } from '@/lib/api';
+import { ApiError, api, isMeetingClosedError, type MeetingDetail } from '@/lib/api';
 import { cn } from '@/lib/utils';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog';
@@ -68,8 +68,9 @@ function RecordActionForm({
     },
   });
 
-  const errorKey =
-    save.error instanceof ApiError && save.error.status === 501
+  const errorKey = isMeetingClosedError(save.error)
+    ? 'closed.locked'
+    : save.error instanceof ApiError && save.error.status === 501
       ? 'record.actionUnavailable'
       : 'record.actionFailed';
   const canSubmit = action === 'delete' ? value === meeting.title : Boolean(value.trim());
@@ -167,7 +168,10 @@ export function MeetingRecordActions({ meeting }: { meeting: MeetingDetail }) {
         <DropdownMenuContent align="end" className={cn('rounded-2xl p-1.5 shadow-lg', GLASS)}>
           {/* shortcut: Delete is hidden until the API deletes under a retention policy (it returns 501). */}
           {(['rename', 'link'] as const).map((item) => (
-            <DropdownMenuItem key={item} onSelect={() => setAction(item)}>
+            <DropdownMenuItem
+              key={item}
+              disabled={item === 'rename' && Boolean(meeting.closed_at)}
+              onSelect={() => setAction(item)}>
               {t(ACTIONS[item])}
             </DropdownMenuItem>
           ))}

@@ -2,7 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Search, X } from 'lucide-react';
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { api, type TranscriptSegment } from '@/lib/api';
+import { api, isMeetingClosedError, type TranscriptSegment } from '@/lib/api';
 import { usePlayback } from '@/lib/playback';
 import { cn } from '@/lib/utils';
 import { CitationTime } from './CitationTime';
@@ -137,7 +137,7 @@ function RenameSpeakerDialog({
           />
           {save.isError && (
             <p role="alert" className="text-sm text-destructive">
-              {t('record.actionFailed')}
+              {t(isMeetingClosedError(save.error) ? 'closed.locked' : 'record.actionFailed')}
             </p>
           )}
           <Button type="submit" disabled={!canSave}>
