@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from ..database import Meeting, UserRole
 from ..meetings import chair, ledger
 from ..meetings.audit import AccessEvent
-from .scoping import actor_name, request_db
+from .scoping import actor_name, ensure_meeting_open, request_db
 
 router = APIRouter(tags=["chair"])
 
@@ -61,6 +61,7 @@ def _may_confirm(db: Session, actor, meeting_id: str, record_id: str) -> bool:
 
 @router.post("/api/meetings/{meeting_id}/chair/confirm")
 def confirm(meeting_id: str, body: ConfirmIn, db: Session = Depends(request_db)) -> dict:
+    ensure_meeting_open(db, meeting_id)
     actor = db.info["actor"]
     if not _may_confirm(db, actor, meeting_id, body.record_id):
         raise HTTPException(403, "Only the chair (a named reviewer of the minutes) or an admin can confirm")
@@ -106,3 +107,23 @@ def close_meeting(meeting_id: str, request: Request, body: CloseIn | None = None
         if won:
             request.state.access_event = AccessEvent("close_forced" if pending else "close", "meeting", meeting_id)
     return {"meeting_id": meeting_id, "closed_at": meeting.closed_at.isoformat()}
+
+
+@router.post("/api/meetings/{meeting_id}/reopen")
+def reopen_meeting(meeting_id: str, request: Request, db: Session = Depends(request_db)):
+    """Admin only: clear ``closed_at`` so records can change again. No-op when not closed."""
+    meeting = db.get(Meeting, meeting_id)
+    if not _is_admin(db.info["actor"]):
+        raise HTTPException(403, "Only an administrator can reopen a meeting")
+    if meeting.closed_at is not None:
+        # Conditional update: of two concurrent reopeners only one audits.
+        won = (
+            db.query(Meeting).filter(Meeting.id == meeting_id, Meeting.closed_at.is_not(None)).update(
+                {"closed_at": None}, synchronize_session=False
+            )
+            == 1
+        )
+        db.commit()
+        if won:
+                request.state.access_event = AccessEvent("reopen", "meeting", meeting_id)
+    return {"meeting_id": meeting_id, "closed_at": None}

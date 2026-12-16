@@ -20,6 +20,7 @@ from ..database.models import (
     User,
     UserRole,
 )
+from ..meetings import ledger
 from ..meetings.accounts import OrgUser
 from ..meetings.audit import AccessEvent
 from ..meetings.scope import require_record, scoped_session
@@ -83,3 +84,18 @@ def require_admin(db: Session, message: str) -> None:
     actor = db.info["actor"]
     if actor.user_id is not None and actor.role != UserRole.ADMIN.value:
         raise HTTPException(403, message)
+
+
+def ensure_meeting_open(db: Session, meeting_id: str | None) -> None:
+    """409 ``meeting_closed`` when the meeting was closed: closing locks records (decisions, chair confirmation, title, agreed points, speaker names), not the minutes text."""
+    if meeting_id and (meeting := db.get(Meeting, meeting_id)) is not None and meeting.closed_at is not None:
+        raise HTTPException(409, "meeting_closed")
+
+
+def ensure_record_open(db: Session, kind: str, record_id: str) -> None:
+    """Same guard for a ledger record, via the meeting that owns it (``meeting_id`` on the row itself)."""
+    try:
+        row = ledger._get(db, db.info["actor"].org_id, kind, record_id)
+    except (ledger.RecordNotFoundError, ledger.LedgerError):
+        return  # the handler reports unknown records itself
+    ensure_meeting_open(db, getattr(row, "meeting_id", None))
