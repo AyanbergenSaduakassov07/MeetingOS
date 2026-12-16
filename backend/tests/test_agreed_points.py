@@ -147,6 +147,25 @@ def test_revoke_makes_guest_link_404_but_staff_still_sees_confirmations(env, db)
     assert db.query(AuditLog).filter_by(object_type="agreed_points", action="revoke", org_id=org.id).count() == 1
 
 
+def test_teams_user_who_cannot_see_private_meeting_gets_404_on_revoke(env, db, monkeypatch):
+    from backend.database.models import User
+    from backend.meetings.accounts import issue_credential
+
+    client, meeting, org = env
+    body, _ = _create(client, meeting)
+    monkeypatch.setenv("SAIDKEEP_TEAMS", "1")
+    outsider = User(org_id=org.id, email="o@x.kz", full_name="Olga", role="employee")
+    db.add(outsider)
+    db.flush()
+    meeting.visibility = "private"
+    headers = {"Authorization": f"Bearer {issue_credential(db, org.id, outsider.id, 'api')[1]}"}
+    db.commit()
+    url = f"/api/meetings/{meeting.id}/agreed-points/{body['set_id']}/revoke"
+    assert client.post(url, headers=headers).status_code == 404
+    db.expire_all()
+    assert db.get(AgreedPointSet, body["set_id"]).revoked_at is None
+
+
 def test_revoke_is_idempotent(env, db):
     client, meeting, _ = env
     body, _ = _create(client, meeting)
@@ -190,3 +209,25 @@ def test_confirmation_cap_has_distinct_detail_from_rate_limit(env):
         client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": f"g{i}"})
     r = client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "g20"})
     assert r.status_code == 429 and r.json()["detail"] == "confirmation_limit" and "Retry-After" not in r.headers
+
+
+def test_revoke_between_confirm_and_audit_still_returns_201_and_audits(env, db, monkeypatch):
+    from datetime import UTC, datetime
+
+    from backend.database.models import AuditLog
+    from backend.meetings import agreed_points as svc
+
+    client, meeting, _ = env
+    body, token = _create(client, meeting)
+    real = svc.confirm
+
+    def confirm_then_revoke(session, *args):
+        item = real(session, *args)
+        session.get(AgreedPointSet, body["set_id"]).revoked_at = datetime.now(UTC)
+        session.commit()
+        return item
+
+    monkeypatch.setattr(svc, "confirm", confirm_then_revoke)
+    r = client.post(f"/api/guest/agreed/{token}/confirm", json={"status": "confirmed", "guest_name": "Ivan"})
+    assert r.status_code == 201
+    assert db.query(AuditLog).filter_by(object_type="agreed_points", action="confirm").count() == 1

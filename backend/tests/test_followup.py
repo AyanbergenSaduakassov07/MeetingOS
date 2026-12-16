@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import inspect
 from fastapi.testclient import TestClient
 
 from backend.ai.base import Completion, ProviderConfig, Usage
@@ -182,3 +183,75 @@ def test_retention_purge_removes_followup_approval(env, db):
     db.commit()
     retention.purge_expired(db, commit=True)
     assert db.query(Approval).filter_by(artifact_type="followup").count() == 0
+
+
+def test_losing_a_send_race_hits_the_unique_index_and_returns_the_first_record(env, db, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+
+    client, meeting, party, _, _ = env
+    approval_id = _draft(client, meeting, party).json()["id"]
+    _approve(client, approval_id)
+    first = followup.send(db, approval_id)
+    real = followup._sent_run
+    calls = []
+
+    def blind_first_lookup(session, aid):  # the racer checked before the winner committed
+        calls.append(aid)
+        return None if len(calls) == 1 else real(session, aid)
+
+    monkeypatch.setattr(followup, "_sent_run", blind_first_lookup)
+    second = followup.send(db, approval_id)
+    assert len(calls) == 2 and second == first
+    assert db.query(AgentRun).filter_by(agent="followup", action="sent", trigger_id=approval_id).count() == 1
+    db.add(AgentRun(org_id=db.query(Organization).first().id, agent="followup", action="sent", trigger_id=approval_id))
+    with pytest.raises(IntegrityError):
+        db.commit()
+    db.rollback()
+
+
+def test_sent_once_migration_is_idempotent_and_tolerates_duplicates(env, db):
+    from backend.database import migrations
+    from backend.database.models import SENT_ONCE_INDEX
+
+    engine = db.get_bind()
+    migrations._migrate_sent_once(engine, {"agent_runs"})
+    migrations._migrate_sent_once(engine, {"agent_runs"})  # repeat is a no-op
+
+    def index_names():
+        return {i["name"] for i in inspect(engine).get_indexes("agent_runs")}
+
+    assert SENT_ONCE_INDEX in index_names()
+    with engine.begin() as conn:
+        conn.exec_driver_sql(f"DROP INDEX {SENT_ONCE_INDEX}")
+        org = db.query(Organization).first().id
+        for i in (1, 2):
+            conn.exec_driver_sql(
+                "INSERT INTO agent_runs (id, org_id, agent, action, trigger_id, created_at) "
+                f"VALUES ('d{i}', '{org}', 'followup', 'sent', 'dup', CURRENT_TIMESTAMP)"
+            )
+    migrations._migrate_sent_once(engine, {"agent_runs"})  # duplicates: logged, not raised
+    assert SENT_ONCE_INDEX not in index_names()
+    with engine.connect() as conn:
+        assert conn.exec_driver_sql("SELECT count(*) FROM agent_runs WHERE trigger_id = 'dup'").scalar() == 2
+
+
+def test_position_compiles_per_dialect():
+    from sqlalchemy import column
+    from sqlalchemy.dialects import postgresql, sqlite
+
+    from backend.meetings.scope import _position
+
+    expr = _position(column("a"), ":")
+    assert str(expr.compile(dialect=sqlite.dialect())).startswith("instr(")
+    assert str(expr.compile(dialect=postgresql.dialect())).startswith("strpos(")
+
+
+def test_followup_scope_guards_negative_substr_length():
+    from sqlalchemy import column
+    from sqlalchemy.dialects import postgresql, sqlite
+
+    from backend.meetings.scope import _followup_meeting_id
+
+    expr = _followup_meeting_id(column("a"))
+    assert "CASE WHEN (instr(" in str(expr.compile(dialect=sqlite.dialect()))
+    assert "CASE WHEN (strpos(" in str(expr.compile(dialect=postgresql.dialect()))

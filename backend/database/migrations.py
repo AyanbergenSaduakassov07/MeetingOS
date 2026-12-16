@@ -22,9 +22,11 @@ import logging
 import uuid
 
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from .models import (
+    SENT_ONCE_INDEX,
     Base,
     DocumentChunk,
     Evidence,
@@ -73,6 +75,29 @@ def run_migrations(engine) -> None:
     _migrate_legal_hold(engine, inspector, tables)
     _ensure_column(engine, inspector, tables, "agreed_point_sets", "revoked_at", "revoked_at DATETIME")
     _migrate_record_event_chain(engine, inspector, tables)
+    _migrate_sent_once(engine, tables)
+
+
+def _migrate_sent_once(engine, tables: set[str]) -> None:
+    """Unique "sent" run per (agent, trigger_id) on databases created before the index existed."""
+    if "agent_runs" not in tables:
+        return
+    try:
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    f"CREATE UNIQUE INDEX IF NOT EXISTS {SENT_ONCE_INDEX} "
+                    "ON agent_runs (agent, trigger_id) WHERE action = 'sent'"
+                )
+            )
+    except IntegrityError:
+        # Existing duplicate "sent" rows (append-only, so we do not delete them) block the index.
+        logger.warning(
+            "Could not create %s: duplicate sent runs exist; the send race guard is OFF until they are resolved by hand",
+            SENT_ONCE_INDEX,
+        )
+    except SQLAlchemyError:
+        logger.exception("Could not create %s; the send race guard is OFF", SENT_ONCE_INDEX)
 
 
 def _migrate_record_event_chain(engine, inspector, tables: set[str]) -> None:
