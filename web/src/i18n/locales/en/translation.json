@@ -839,6 +839,10 @@
     "confirm": "Confirm",
     "confirming": "Confirming...",
     "empty": "No decisions or instructions to confirm.",
+    "unnamedUser": "Unnamed user",
+    "forbidden": "You cannot confirm this item.",
+    "notFound": "Meeting or item not found.",
+    "invalid": "This confirmation is not valid.",
     "peopleFailed": "Could not load the list of people.",
     "failed": "Could not load or confirm.",
     "kind": {

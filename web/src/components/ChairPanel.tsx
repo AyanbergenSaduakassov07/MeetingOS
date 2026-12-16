@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ApiError, type ChairItem, api } from '@/lib/api';
+import { ApiError, type ChairItem, type MyWorkPerson, api } from '@/lib/api';
 import { ErrorNotice } from './ErrorNotice';
 import { Badge } from './ui/badge';
 import { Button } from './ui/button';
@@ -10,13 +10,21 @@ import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
-/** 403/404/422 show the backend's own detail; anything else gets a generic line. */
+/** Translated line by status; ErrorNotice shows the backend detail (a plain string only) as secondary text. */
 function useMessage() {
   const { t } = useTranslation();
   return (error: unknown) => {
-    if (error instanceof ApiError && [403, 404, 422].includes(error.status) && error.message) return error.message;
+    if (error instanceof ApiError) {
+      if (error.status === 403) return t('chair.forbidden');
+      if (error.status === 404) return t('chair.notFound');
+      if (error.status === 422) return t('chair.invalid');
+    }
     return t('chair.failed');
   };
+}
+
+function ownerName(person: MyWorkPerson | undefined, t: (key: string) => string): string {
+  return person ? (person.name ?? t('chair.unnamedUser')) : '';
 }
 
 function ChairRow({
@@ -26,23 +34,31 @@ function ChairRow({
 }: {
   meetingId: string;
   item: ChairItem;
-  people: { id: string; name: string | null }[];
+  people: MyWorkPerson[];
 }) {
   const { t } = useTranslation();
   const message = useMessage();
   const queryClient = useQueryClient();
   const isDecision = item.kind === 'decision';
   const [owner, setOwner] = useState(item.owner_id ?? '');
-  const [date, setDate] = useState(item.deadline ? item.deadline.slice(0, 10) : '');
+  const originalDate = item.deadline ? item.deadline.slice(0, 10) : '';
+  const [date, setDate] = useState(originalDate);
+  const textId = `chair-text-${item.id}`;
   const confirm = useMutation({
     mutationFn: () =>
       api.confirmChair(meetingId, {
         record_id: item.id,
         ...(owner ? { owner_id: owner } : {}),
-        // Only non-decisions take a deadline (the backend answers 422 otherwise).
-        ...(!isDecision && date ? { deadline: `${date}T00:00:00Z` } : {}),
+        // Only non-decisions take a deadline (422 otherwise); resend it only when the date changed so an
+        // owner-only confirm keeps the existing due time.
+        ...(!isDecision && date && date !== originalDate ? { deadline: `${date}T00:00:00Z` } : {}),
       }),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['chair', meetingId] }),
+    onSuccess: () =>
+      Promise.all(
+        [['chair', meetingId], ['my-work'], ['ledger'], ['ledger-events'], ['record-details']].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
   const ready = Boolean(owner) && (isDecision || Boolean(date));
 
@@ -51,25 +67,34 @@ function ChairRow({
       <div className="flex flex-wrap items-center gap-2">
         <Badge variant="outline">{t(`chair.kind.${item.kind}`, { defaultValue: item.kind })}</Badge>
         {item.confirmed && (
-          <Badge variant="secondary" data-testid="chair-confirmed">
-            <Check aria-hidden="true" className="mr-1 size-3" />
-            {t('chair.confirmed')}
-          </Badge>
+          <>
+            <Badge variant="secondary" data-testid="chair-confirmed">
+              <Check aria-hidden="true" className="mr-1 size-3" />
+              {t('chair.confirmed')}
+            </Badge>
+            <span className="text-xs text-muted-foreground" data-testid="chair-confirmed-detail">
+              {[ownerName(people.find((p) => p.id === item.owner_id), t), originalDate].filter(Boolean).join(' · ')}
+            </span>
+          </>
         )}
       </div>
-      <p className="text-sm">{item.text}</p>
+      <p id={textId} className="text-sm">
+        {item.text}
+      </p>
       {!item.confirmed && (
         <div className="flex flex-wrap items-end gap-3">
           <div className="space-y-1.5">
             <Label htmlFor={`chair-owner-${item.id}`}>{t('chair.owner')}</Label>
             <Select value={owner} onValueChange={setOwner}>
-              <SelectTrigger id={`chair-owner-${item.id}`} className="w-52">
+              <SelectTrigger id={`chair-owner-${item.id}`} aria-describedby={textId} className="w-52">
                 <SelectValue placeholder={t('chair.chooseOwner')} />
               </SelectTrigger>
               <SelectContent>
-                {people.map((person) => (
+                {people
+                  .filter((person) => person.is_active)
+                  .map((person) => (
                   <SelectItem key={person.id} value={person.id}>
-                    {person.name ?? person.id}
+                    {ownerName(person, t)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -81,6 +106,7 @@ function ChairRow({
               <Input
                 id={`chair-deadline-${item.id}`}
                 type="date"
+                aria-describedby={textId}
                 className="w-40"
                 value={date}
                 onChange={(event) => setDate(event.target.value)}
@@ -102,7 +128,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
   const message = useMessage();
   const chair = useQuery({ queryKey: ['chair', meetingId], queryFn: () => api.getChair(meetingId) });
   // The org's people list: the same source the My work owner picker uses.
-  const people = useQuery({ queryKey: ['my-work-people'], queryFn: () => api.getMyWork() });
+  const people = useQuery({ queryKey: ['my-work', 'people'], queryFn: () => api.getMyWork() });
 
   if (chair.isError) {
     return <ErrorNotice message={message(chair.error)} error={chair.error} onRetry={() => chair.refetch()} />;
@@ -122,7 +148,7 @@ export function ChairPanel({ meetingId }: { meetingId: string }) {
       ) : (
         <ul className="space-y-2">
           {items.map((item) => (
-            <ChairRow key={item.id} meetingId={meetingId} item={item} people={people.data?.people ?? []} />
+            <ChairRow key={`${item.id}:${item.owner_id}:${item.deadline}`} meetingId={meetingId} item={item} people={people.data?.people ?? []} />
           ))}
         </ul>
       )}

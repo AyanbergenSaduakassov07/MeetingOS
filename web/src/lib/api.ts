@@ -209,6 +209,7 @@ export interface LedgerList extends Omit<CommitmentList, 'items'> {
 export interface MyWorkPerson {
   id: string;
   name: string | null;
+  is_active: boolean;
 }
 
 export interface MyWork {

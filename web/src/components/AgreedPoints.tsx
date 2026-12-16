@@ -16,8 +16,11 @@ import {
 } from './ui/alert-dialog';
 import { Button } from './ui/button';
 
+/** The backend sends naive ISO stamps that are UTC; add the zone so the browser does not read them as local. */
+const utc = (stamp: string) => new Date(/(Z|[+-]\d\d:?\d\d)$/.test(stamp) ? stamp : `${stamp}Z`);
+
 function SetCard({ meetingId, set, language }: { meetingId: string; set: AgreedSet; language: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
   const revoke = useMutation({
@@ -35,14 +38,14 @@ function SetCard({ meetingId, set, language }: { meetingId: string; set: AgreedS
       <div className="flex flex-wrap items-center gap-2">
         {revoked ? (
           <Badge variant="secondary" data-testid="agreed-revoked">
-            {t('agreedStaff.revokedAt', { date: new Date(set.revoked_at as string).toLocaleString() })}
+            {t('agreedStaff.revokedAt', { date: utc(set.revoked_at as string).toLocaleString(i18n.language) })}
           </Badge>
         ) : (
           <Badge variant="outline">{t('agreedStaff.active')}</Badge>
         )}
         {set.expires_at && (
           <span className="text-xs text-muted-foreground">
-            {t('agreedStaff.expires', { date: new Date(set.expires_at).toLocaleDateString() })}
+            {t('agreedStaff.expires', { date: utc(set.expires_at).toLocaleDateString(i18n.language) })}
           </span>
         )}
         <span className="text-xs text-muted-foreground">
@@ -66,7 +69,7 @@ function SetCard({ meetingId, set, language }: { meetingId: string; set: AgreedS
       </div>
       <ul className="list-disc space-y-1 pl-5 text-sm">
         {set.points.map((point, index) => (
-          <li key={point.id ?? index}>{point.text[language] ?? Object.values(point.text)[0]}</li>
+          <li key={point.id ?? index}>{point.text[language.split('-')[0]] ?? Object.values(point.text)[0]}</li>
         ))}
       </ul>
       <AlertDialog open={open} onOpenChange={setOpen}>
