@@ -13,6 +13,7 @@ import { AuditLog } from './routes/AuditLog';
 import { Commitments } from './routes/Commitments';
 import { Dashboard } from './routes/Dashboard';
 import { DecisionRecord } from './routes/DecisionRecord';
+import { GuestAgreed } from './routes/GuestAgreed';
 import { IntegrationsSettings } from './routes/IntegrationsSettings';
 import { Library } from './routes/Library';
 import { LiveHost } from './routes/LiveHost';
@@ -31,6 +32,8 @@ export default function App() {
     <Routes>
       {/* Guest caption viewers hold a join token, not the API key. */}
       <Route path="/watch/:sessionId" element={<LiveViewer />} />
+      {/* Agreed-points guests hold a link token too. */}
+      <Route path="/guest/agreed/:token" element={<GuestAgreed />} />
       <Route path="*" element={<Shell />} />
     </Routes>
   );
